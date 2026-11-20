@@ -1,5 +1,6 @@
 import { initAlertsView }   from './alertsView.js';
 import { initSettingsView } from './settingsView.js';
+import { stopJourneyTracking } from './journeyTracker.js';
 
 const VIEWS = ['home', 'alerts', 'settings'];
 let _activeView = 'home';
@@ -10,6 +11,8 @@ function _getEl(view) {
 }
 
 function _hideAll() {
+  /* Leaving via the nav must also stop the journey tracker's interval */
+  stopJourneyTracking();
   const home = document.querySelector('.home-container');
   if (home) home.style.display = 'none';
   ['journeyTracker', 'alertsView', 'settingsView'].forEach(id => {
