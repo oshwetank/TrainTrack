@@ -39,7 +39,7 @@ const TrainTrack = (() => {
      1. CONFIG
      ========================================================================= */
   const Config = Object.freeze({
-    VERSION: '1.5.3',
+    VERSION: '1.5.4',
 
     /* Static dataset - served from same origin, always available */
     SCHEDULES_URL:    './schedules.json',
@@ -118,6 +118,7 @@ const TrainTrack = (() => {
         to:       ls_get(Config.LS_TO,      null),
         clock24:  ls_get(Config.LS_CLOCK24, true),
         autoref:  ls_get(Config.LS_REFRESH, true),
+        walkTime: ls_get(Config.WALK_TIME_KEY, Config.DEFAULT_WALK_TIME),
       };
     }
     function savePrefs(patch) {
@@ -469,20 +470,20 @@ const TrainTrack = (() => {
       /* Empty state */
       if (upcoming.length === 0) {
         const lineNames = {
-          western: 'Western',
-          central: 'Central',
-          harbour: 'Harbour',
-          trans_harbour: 'Trans-Harbour',
+          western: 'the Western line',
+          central: 'the Central line',
+          harbour: 'the Harbour line',
+          trans_harbour: 'the Trans-Harbour line',
           metro_aqua: 'Metro Line 1 (Aqua)',
           metro_red: 'Metro Line 2A (Red)',
           metro_yellow: 'Metro Line 7 (Yellow)'
         };
-        const displayName = lineNames[line] || line.replace('_', '-');
+        const displayName = lineNames[line] || `the ${line.replace('_', '-')} line`;
 
         list.innerHTML = `
           <div class="empty-state" role="status">
             <span class="empty-icon" aria-hidden="true">🚉</span>
-            <p>No upcoming trains on the <strong>${displayName}</strong> line.</p>
+            <p>No upcoming trains on <strong>${displayName}</strong>.</p>
             <p class="empty-hint">Try a different line or check back soon.</p>
           </div>`;
         const hero = document.getElementById('nextTrainCard');
@@ -619,7 +620,7 @@ const TrainTrack = (() => {
       const depTime    = next.departures?.[0]?.time || next.departureTime;
       if (!depTime) return;
 
-      const walkMins   = ls_get_raw(Config.WALK_TIME_KEY) ?? Config.DEFAULT_WALK_TIME;
+      const walkMins   = Number(prefs.walkTime) || Config.DEFAULT_WALK_TIME;
       const threshold  = walkMins + 10;
       const nowMins    = new Date().getHours() * 60 + new Date().getMinutes();
       const [dh, dm]   = depTime.split(':').map(Number);
@@ -643,10 +644,6 @@ const TrainTrack = (() => {
       if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
         Notification.requestPermission();
       }
-    }
-
-    function ls_get_raw(key) {
-      try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
     }
 
     const _LINE_VAR = {

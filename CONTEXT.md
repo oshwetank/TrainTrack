@@ -14,7 +14,7 @@
 | Description | Zero-ads, zero-framework Mumbai Local + Metro train tracker PWA |
 | Live URL | https://oshwetank.github.io/TrainTrack/ |
 | Repo | https://github.com/oshwetank/TrainTrack |
-| Current version | **v1.5.3** |
+| Current version | **v1.5.4** |
 | Stack | Vanilla ES6+, CSS custom properties, Service Worker, IndexedDB |
 | Deploy | GitHub Pages from `main` branch — push to main = live in ~60 seconds |
 
@@ -293,7 +293,7 @@ Safari has different SW update semantics. On iOS, users must remove and re-add t
 
 ### Known remaining issues
 - **Empty state when no station is selected**: shows first 5 trains from JSON regardless of current time. Some may show "Departed". Expected for new users — prompt them to search for a station.
-- **Journey tracker + bottom nav**: if user opens a train's journey tracker and then clicks bottom nav Alerts, the journey tracker keeps running in background (tracking interval still active). Minor UX gap — back button on journey tracker cleans it up.
+- ~~**Journey tracker + bottom nav**~~: fixed in v1.5.4 — `bottomNav.js` `_hideAll()` now calls `stopJourneyTracking()`.
 
 ---
 
