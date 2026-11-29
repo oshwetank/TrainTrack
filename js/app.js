@@ -70,9 +70,9 @@ const TrainTrack = (() => {
     LINES: ['western', 'central', 'harbour', 'trans_harbour', 'metro_aqua', 'metro_red', 'metro_yellow'],
     /* Metro Lines (operational 2026) */
     METRO_LINES: [
-      { id: 'metro_aqua',   name: 'Metro Line 1 (Aqua)',   color: '#06b6d4' },
-      { id: 'metro_red',    name: 'Metro Line 2A (Red)',   color: '#ef4444' },
-      { id: 'metro_yellow', name: 'Metro Line 7 (Yellow)', color: '#eab308' },
+      { id: 'metro_aqua',   name: 'Metro Line 1 (Blue)',   color: '#17629a' },
+      { id: 'metro_red',    name: 'Metro Line 2A (Yellow)',   color: '#f4c450' },
+      { id: 'metro_yellow', name: 'Metro Line 7 (Red)', color: '#b12e39' },
     ],
 
     /* Peak hour windows - 24-hour format */
@@ -460,6 +460,9 @@ const TrainTrack = (() => {
     function renderHome() {
       const route = prefs();
       const { line, from, to, clock24 } = route;
+      document.getElementById('scheduleSource').textContent = String(line).startsWith('metro_')
+        ? 'Sample Metro timetable. Confirm departures with the operator.'
+        : 'Indicative offline timetable. Use Live board for reported times.';
       const available = Boolean(scheduleData);
       lines.forEach(button => {
         const active = button.dataset.line === line;
@@ -522,7 +525,7 @@ const TrainTrack = (() => {
       const tomorrow = isFollowingDay(journey.at);
       hero.hidden = false;
       hero.innerHTML = `
-        <p class="hero-label">${icon('shuttle')} Next scheduled train</p>
+        <p class="hero-label">${icon('shuttle')} ${String(line).startsWith('metro_') ? 'Sample Metro departure' : 'Next scheduled train'}</p>
         <div class="hero-body">
           <div class="hero-route-info">
             <h2>${from} → ${to}</h2>

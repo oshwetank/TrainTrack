@@ -17,7 +17,7 @@
 
 ## What It Does
 
-- Next departures across **7 rail lines**: Western, Central, Harbour, Trans-Harbour, Metro 1 (Aqua), Metro 2A (Red), Metro 7 (Yellow)
+- Next departures across **7 rail lines**: Western, Central, Harbour, Trans-Harbour, Metro 1 (Blue), Metro 2A (Yellow), Metro 7 (Red)
 - **RailRadar** — live station boards and train details, coach positions, journey planning, and service changes
 - **Quick navigation** — open station and train details in sheets and reach the live board, train search, and planner from Home
 - **Sunset train scene** — one brief CSS animation with optional replay and a static reduced-motion view

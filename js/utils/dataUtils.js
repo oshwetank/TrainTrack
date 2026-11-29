@@ -5,9 +5,9 @@ export const LINE_NAMES = Object.freeze({
   central: 'Central line',
   harbour: 'Harbour line',
   trans_harbour: 'Trans-Harbour line',
-  metro_aqua: 'Metro Line 1 (Aqua)',
-  metro_red: 'Metro Line 2A (Red)',
-  metro_yellow: 'Metro Line 7 (Yellow)',
+  metro_aqua: 'Metro Line 1 (Blue)',
+  metro_red: 'Metro Line 2A (Yellow)',
+  metro_yellow: 'Metro Line 7 (Red)',
 });
 
 /**

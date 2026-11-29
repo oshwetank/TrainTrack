@@ -227,6 +227,6 @@ html:has(.app-sheet[open]) { overflow: hidden; }
 
 .hero-label .ui-icon { width:17px; height:17px; margin-right:3px; }
 .line-tab.tab-western.active { background:#b64224; }
-.line-tab.tab-metro-aqua.active { background:#00766b; }
-.line-tab.tab-metro-red.active { background:#c02b2e; }
-.line-tab.tab-metro-yellow.active { color:#322a13; }
+.line-tab.tab-metro-aqua.active { background:#17629a; }
+.line-tab.tab-metro-red.active { background:#f4c450; color:#322a13; }
+.line-tab.tab-metro-yellow.active { background:#b12e39; color:white; }

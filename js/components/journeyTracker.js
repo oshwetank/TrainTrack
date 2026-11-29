@@ -72,7 +72,7 @@ export function initJourneyTracker(container, journey, { back, clock24, stationN
     rows.push({ kind: 'destination', caption: 'Your stop', name: to, platform: destination.platform, detail: timing(destination) });
     const headline = boarding ? `Board at ${from}` : finished ? 'Scheduled journey ended' : next >= 0 ? `Due at ${stops[next].name}` : `Towards ${to}`;
     const detail = boarding ? `Scheduled departure · ${formatTime(journey.at, clock24)} IST` : 'Position and delay are unavailable on this timetable.';
-    progress.innerHTML = positionHeader({ source: metro ? 'Metro timetable' : 'Local timetable', headline, detail }) + routeDiagram(rows);
+    progress.innerHTML = positionHeader({ source: metro ? 'Sample Metro timetable' : 'Local timetable', headline, detail }) + routeDiagram(rows);
   }
   renderTimeline();
   stopJourneyTracking();
