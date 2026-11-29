@@ -73,3 +73,29 @@ test('liveState is defined for every record state (no blank note — R4)', () =>
   assert.equal(liveState(fail(429), T0, max), 'quota');
   assert.equal(liveState(fail(502), T0, max), 'error');
 });
+
+test('liveState says "stale" for shown-but-old data (e.g. replayed offline)', () => {
+  const r = ready(T0);
+  assert.equal(liveState(r, T0 + 1 * MIN, policy.maxAgeMs, policy.ttlMs), 'live');
+  assert.equal(liveState(r, T0 + 6 * MIN, policy.maxAgeMs, policy.ttlMs), 'stale');
+  assert.equal(liveState(r, T0 + 16 * MIN, policy.maxAgeMs, policy.ttlMs), 'timetable');
+});
+
+test('an old answer (offline replay / fast device clock) never causes a fetch loop', () => {
+  /* received now, but produced 20 min ago: not showable … */
+  const r = resourceReducer(resourceReducer(resourceInitial(), { type: 'FETCH_START' }),
+    { type: 'FETCH_OK', data: 'old', now: T0, dataAt: T0 - 20 * MIN });
+  assert.equal(usableData(r, T0, policy.maxAgeMs), null);
+  /* … and not re-asked until ttl has passed since we received it */
+  assert.equal(shouldFetch(r, T0, policy), false);
+  assert.equal(shouldFetch(r, T0 + 4 * MIN, policy), false);
+  assert.equal(shouldFetch(r, T0 + 5 * MIN, policy), true);
+  assert.equal(liveState(r, T0, policy.maxAgeMs, policy.ttlMs), 'timetable');
+});
+
+test('age shown is the source age, not the arrival time', () => {
+  const r = resourceReducer(resourceReducer(resourceInitial(), { type: 'FETCH_START' }),
+    { type: 'FETCH_OK', data: 'x', now: T0, dataAt: T0 - 7 * MIN });
+  assert.equal(liveState(r, T0, policy.maxAgeMs, policy.ttlMs), 'stale');
+  assert.equal(usableData(r, T0, policy.maxAgeMs), 'x');
+});
