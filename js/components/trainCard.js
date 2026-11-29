@@ -6,16 +6,19 @@ const BOOKMARK_FILLED  = `<svg width="16" height="16" viewBox="0 0 24 24" fill="
 
 /**
  * @param {object} train
- * @param {{ onSave?: (nowSaved:boolean) => void, isSaved?: boolean }} opts
+ * @param {{ onSave?: () => boolean, isSaved?: boolean, journeyKey?: string }} opts
+ *   onSave toggles the journey in storage and returns whether it is now
+ *   saved; the button only ever reflects that answer (ISM-04).
  */
 export function createTrainCard(train, opts = {}) {
-  const { onSave, isSaved = false } = opts;
+  const { onSave, isSaved = false, journeyKey = '' } = opts;
 
   const tpl = document.createElement('div');
   tpl.className = 'train-card';
   const trainNo = train.trainNo || train.number || train.train_id || '';
   tpl.dataset.trainNumber = escapeHTML(trainNo);
   tpl.dataset.trainId = escapeHTML(trainNo);
+  if (journeyKey) tpl.dataset.journey = journeyKey;
 
   const tName    = escapeHTML(train.name || 'Local Train');
   const tTypeRaw = train.type || 'Local';
@@ -64,15 +67,20 @@ export function createTrainCard(train, opts = {}) {
     </div>
   `;
 
-  if (onSave) {
+  /* Reflect a saved state decided by storage */
+  tpl.setSaved = (saved) => {
     const btn = tpl.querySelector('.save-btn');
-    btn.addEventListener('click', (e) => {
+    if (!btn) return;
+    btn.classList.toggle('saved', saved);
+    btn.innerHTML = saved ? BOOKMARK_FILLED : BOOKMARK_OUTLINE;
+    btn.setAttribute('aria-label', saved ? 'Remove saved journey' : 'Save journey');
+    btn.title = saved ? 'Saved' : 'Save journey';
+  };
+
+  if (onSave) {
+    tpl.querySelector('.save-btn').addEventListener('click', (e) => {
       e.stopPropagation();
-      const nowSaved = btn.classList.toggle('saved');
-      btn.innerHTML = nowSaved ? BOOKMARK_FILLED : BOOKMARK_OUTLINE;
-      btn.setAttribute('aria-label', nowSaved ? 'Remove saved journey' : 'Save journey');
-      btn.title = nowSaved ? 'Saved' : 'Save journey';
-      onSave(nowSaved);
+      tpl.setSaved(onSave());
     });
   }
 

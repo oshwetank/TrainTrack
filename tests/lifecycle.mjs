@@ -1,0 +1,229 @@
+/**
+ * Lifecycle / race-condition tests in a real browser (Playwright + Chromium).
+ *
+ *   node tests/lifecycle.mjs
+ *
+ * Needs Playwright with Chromium installed (not a project dependency). The
+ * app is served from this checkout through request interception — no server
+ * — and the RailRadar proxy is mocked with tests/fixtures/board-ADH.json,
+ * a real response for Andheri. Time is driven with Playwright's fake clock.
+ * Each case reproduces a race from the state audit (R1–R8) or a router
+ * invariant (R9–R10) and asserts the fixed behaviour. Exit code 1 on failure.
+ */
+import { createRequire } from 'node:module';
+import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const ROOT  = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BOARD = readFileSync(path.join(ROOT, 'tests/fixtures/board-ADH.json'), 'utf8');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
+const PROXY = 'traintrack-proxy.oshwetank.workers.dev';
+const BOARD_NOW = '2026-11-29T21:06:22+05:30';      /* when the fixture was captured */
+
+let failures = 0;
+function check(name, ok, detail = '') {
+  console.log(`${ok ? 'ok    ' : 'FAIL  '} ${name}${detail ? ` — ${detail}` : ''}`);
+  if (!ok) failures++;
+}
+
+async function session({ prefs = {}, at = BOARD_NOW, failDisruptions = false, proxyDelayMs = 300, init } = {}) {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Asia/Kolkata', serviceWorkers: 'block' });
+  const hits = [];
+  const proxy = { delayMs: proxyDelayMs, hold: null };
+  await ctx.route('**/*', async route => {
+    const u = new URL(route.request().url());
+    const cors = { 'Access-Control-Allow-Origin': '*' };
+    if (u.hostname === PROXY) {
+      hits.push(u.pathname);
+      if (proxy.hold) await proxy.hold;
+      await new Promise(r => setTimeout(r, proxy.delayMs));
+      if (u.pathname === '/proxy/stations/ADH/live') {
+        return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: BOARD });
+      }
+      return route.fulfill({ status: 404, headers: cors, contentType: 'application/json', body: '{}' });
+    }
+    if (u.hostname !== 'traintrack.test') return route.abort();
+    if (failDisruptions && u.pathname === '/disruptions.json') return route.abort();
+    const f = path.join(ROOT, u.pathname === '/' ? 'index.html' : u.pathname);
+    return route.fulfill({ status: existsSync(f) ? 200 : 404, contentType: TYPES[path.extname(f)] || 'text/plain', body: existsSync(f) ? readFileSync(f) : '' });
+  });
+  await ctx.addInitScript(p => {
+    for (const [k, v] of Object.entries(p)) localStorage.setItem(k, JSON.stringify(v));
+  }, prefs);
+  const page = await ctx.newPage();
+  await page.clock.install({ time: new Date(at) });
+  /* After the fake clock, so wrappers around timers see its setInterval */
+  if (init) await page.addInitScript(init);
+  const boardHits = () => hits.filter(h => h.startsWith('/proxy/stations/')).length;
+  return { browser, page, hits, boardHits, proxy };
+}
+
+const setHidden = (page, hidden) => page.evaluate(h => {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+  document.dispatchEvent(new Event('visibilitychange'));
+}, hidden);
+const text = (page, sel) => page.$eval(sel, e => e.innerText.replace(/\s+/g, ' ').trim());
+const ADH = { tt_line: 'western', tt_from: 'ADH' };
+
+/* R1 · one board request per start, cold and warm (IDB-cached) */
+{
+  const { browser, page, boardHits, hits } = await session({ prefs: ADH });
+  await page.goto('http://traintrack.test/'); await page.waitForTimeout(1500);
+  check('R1 cold start fetches the board once', boardHits() === 1, `${boardHits()} requests`);
+  hits.length = 0;
+  await page.reload(); await page.waitForTimeout(1500);
+  check('R1 warm start fetches the board once', boardHits() === 1, `${boardHits()} requests`);
+
+  /* R2 · returning to the foreground after the board went stale */
+  await setHidden(page, true);
+  await page.clock.runFor(6 * 60_000);
+  hits.length = 0;
+  await setHidden(page, false); await page.waitForTimeout(1500);
+  check('R2 foreground return fetches the board once', boardHits() === 1, `${boardHits()} requests`);
+  await browser.close();
+}
+
+/* R3 · booted in a background tab, then shown: exactly one set of timers */
+{
+  const { browser, page } = await session({
+    prefs: ADH,
+    init: () => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      const si = window.setInterval, ci = window.clearInterval;
+      window.__timers = new Set();
+      window.setInterval = (f, ms, ...a) => { const id = si(f, ms, ...a); if (ms === 60000) window.__timers.add(id); return id; };
+      window.clearInterval = id => { window.__timers.delete(id); return ci(id); };
+    },
+  });
+  await page.goto('http://traintrack.test/'); await page.waitForTimeout(1200);
+  const hidden = await page.evaluate(() => window.__timers.size);
+  await setHidden(page, false); await page.waitForTimeout(300);
+  await setHidden(page, false); await page.waitForTimeout(300);   /* duplicate event */
+  const visible = await page.evaluate(() => window.__timers.size);
+  check('R3 no timers while booted hidden; two once visible (even after a repeated event)', hidden === 0 && visible === 2, `hidden=${hidden} visible=${visible}`);
+  await browser.close();
+}
+
+/* R4 · auto-refresh off: an expired board is replaced, not stuck */
+{
+  const { browser, page, boardHits, hits } = await session({ prefs: { ...ADH, tt_autorefresh: false } });
+  await page.goto('http://traintrack.test/'); await page.waitForTimeout(1500);
+  /* Let the board expire while hidden (a request started mid fast-forward
+     would hit its 8 s timeout instantly), then come back. */
+  await setHidden(page, true);
+  await page.clock.runFor(20 * 60_000);
+  hits.length = 0;
+  await setHidden(page, false); await page.waitForTimeout(1500);
+  const bar = await text(page, '#stationBar');
+  check('R4 auto-refresh off: expired board refetched and shown live', boardHits() >= 1 && /Live/.test(bar), `requests=${boardHits()} bar="${bar}"`);
+  await browser.close();
+}
+
+/* R5 · alerts load failure is shown as a failure, then recovers */
+{
+  const { browser, page } = await session({ failDisruptions: true });
+  await page.goto('http://traintrack.test/'); await page.waitForTimeout(800);
+  await page.click('.bottom-nav [data-view=alerts]'); await page.waitForTimeout(800);
+  const t = await text(page, '#alertsList');
+  check('R5 failed alerts load says so (not "running normally")', /Couldn.t load/.test(t) && !/running normally/.test(t), `"${t}"`);
+  await browser.close();
+}
+
+/* R6 · two cards for one journey always agree with storage */
+{
+  const { browser, page } = await session({ prefs: ADH });
+  await page.goto('http://traintrack.test/'); await page.waitForTimeout(1500);
+  const dests = await page.$$eval('.train-card', els => els.map(e => e.dataset.journey));
+  const dup = dests.find((d, i) => d && dests.indexOf(d) !== i);
+  if (!dup) {
+    check('R6 fixture has two cards for one journey', false, JSON.stringify(dests));
+  } else {
+    const idx = dests.reduce((a, d, i) => (d === dup ? [...a, i] : a), []);
+    const flags = () => page.$$eval('.train-card .save-btn', els => els.map(e => e.classList.contains('saved')));
+    await page.click(`.train-card >> nth=${idx[0]} >> .save-btn`);
+    let f = await flags();
+    const afterSave = idx.every(i => f[i]);
+    await page.click(`.train-card >> nth=${idx[1]} >> .save-btn`);
+    f = await flags();
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('tt_favs') || '[]').length);
+    check('R6 bookmark state is shared by same-journey cards and matches storage',
+      afterSave && idx.every(i => !f[i]) && stored === 0, `afterSave=${afterSave} flags=${idx.map(i => f[i])} stored=${stored}`);
+  }
+  await browser.close();
+}
+
+/* R8 · departure alerts: catchable trains only, one at a time */
+{
+  const { browser, page } = await session({
+    prefs: { ...ADH, traintrack_walk_time: 10 },
+    at: '2026-11-30T08:20:00+05:30',
+    init: () => {
+      window.__notes = [];
+      window.Notification = class {
+        static permission = 'granted';
+        static requestPermission() { return Promise.resolve('granted'); }
+        constructor(title, o) { window.__notes.push(o.body); }
+      };
+    },
+  });
+  await page.route(`**://${PROXY}/**`, r => r.abort());      /* timetable mode */
+  await page.goto('http://traintrack.test/'); await page.waitForTimeout(1000);
+  await page.clock.runFor(15 * 60_000); await page.waitForTimeout(300);
+  const notes = await page.evaluate(() => window.__notes);
+  const mins = notes.map(n => Number(/\(in (\d+) min\)/.exec(n)?.[1]));
+  check('R8 at most 2 alerts in 15 min, all for catchable trains (≥ walk time)',
+    notes.length >= 1 && notes.length <= 2 && mins.every(m => m >= 10), JSON.stringify(notes));
+  await browser.close();
+}
+
+/* R9 · leaving the tracker by the bottom nav ends its session: a late live
+       response must not redraw it */
+{
+  const { browser, page, proxy } = await session({ prefs: ADH });
+  await page.goto('http://traintrack.test/'); await page.waitForTimeout(1500);
+  let release; proxy.hold = new Promise(r => { release = r; });
+  await page.click('.train-card >> nth=0'); await page.waitForTimeout(200);
+  await page.click('.bottom-nav [data-view=alerts]'); await page.waitForTimeout(200);
+  const before = await page.$eval('#journeyTracker', e => e.innerHTML.length);
+  release(); proxy.hold = null; await page.waitForTimeout(1000);
+  const after = await page.$eval('#journeyTracker', e => e.innerHTML.length);
+  const visible = await page.isVisible('#journeyTracker');
+  const view = await page.$eval('.nav-item.active', e => e.dataset.view);
+  check('R9 late tracker response after leaving is ignored', before === after && !visible && view === 'alerts', `before=${before} after=${after} visible=${visible} nav=${view}`);
+  await browser.close();
+}
+
+/* R10 · router: exactly one view visible; a fast Alerts→Settings switch
+        leaves no stale fade class on Alerts */
+{
+  const { browser, page } = await session({});
+  await page.goto('http://traintrack.test/'); await page.waitForTimeout(800);
+  await page.evaluate(() => {
+    document.querySelector('.bottom-nav [data-view=alerts]').click();
+    document.querySelector('.bottom-nav [data-view=settings]').click();
+  });
+  await page.waitForTimeout(400);
+  const state = await page.evaluate(() => ({
+    alertsActive: document.getElementById('alertsView').classList.contains('view-active'),
+    visible: ['.home-container', '#journeyTracker', '#searchContainer', '#alertsView', '#settingsView']
+      .filter(s => getComputedStyle(document.querySelector(s)).display !== 'none'),
+  }));
+  await page.click('#btnHeaderSearch').catch(() => {});        /* hidden behind settings: no-op */
+  await page.click('.bottom-nav [data-view=home]'); await page.click('#btnHeaderSearch'); await page.waitForTimeout(200);
+  const searchOnly = await page.evaluate(() => ['.home-container', '#searchContainer']
+    .map(s => getComputedStyle(document.querySelector(s)).display));
+  check('R10 one view at a time; no stale fade class',
+    !state.alertsActive && state.visible.length === 1 && state.visible[0] === '#settingsView' && searchOnly[0] === 'none' && searchOnly[1] === 'flex',
+    JSON.stringify({ ...state, searchOnly }));
+  await browser.close();
+}
+
+console.log(failures ? `\n${failures} lifecycle check(s) failed` : '\nall lifecycle checks passed');
+process.exit(failures ? 1 : 0);

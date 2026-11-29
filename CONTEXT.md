@@ -14,7 +14,7 @@
 | Description | Zero-ads, zero-framework Mumbai Local + Metro train tracker PWA |
 | Live URL | https://oshwetank.github.io/TrainTrack/ |
 | Repo | https://github.com/oshwetank/TrainTrack |
-| Current version | **v1.7.0** |
+| Current version | **v1.8.0** |
 | Stack | Vanilla ES6+, CSS custom properties, Service Worker, IndexedDB |
 | Deploy | GitHub Pages from `main` branch — push to main = live in ~60 seconds |
 
@@ -95,7 +95,7 @@ The entire app lives in one IIFE that exposes `window.TrainTrack`. Internal modu
 
 | File | Role |
 |------|------|
-| `bottomNav.js` | Wires bottom nav clicks → shows/hides views. Exports `initBottomNav()` and `setActiveViewToHome()` |
+| `bottomNav.js` | **View router** (since v1.8.0) — the only code that shows/hides home, tracker, search, alerts, settings. `showView(name)`, `registerViewHooks(name, { onShow, onHide })`, `currentView()`, `initBottomNav()`, `setActiveViewToHome()` |
 | `trainCard.js` | `createTrainCard(train, opts)` — returns a `<div>` with live-update method |
 | `journeyTracker.js` | Full-screen journey tracker. `initJourneyTracker(train, backCallback)`, `renderJourneyTimeline(train)`, `updateETA()` |
 | `alertsView.js` | Async loads `disruptions.json`, renders alert cards into container |
@@ -107,7 +107,8 @@ The entire app lives in one IIFE that exposes `window.TrainTrack`. Internal modu
 | File | Role |
 |------|------|
 | `timeUtils.js` | `getGreeting()`, `calculateCountdown(HH:MM)` → "45 minutes"/"Departed"/"Departing now", `parseTimeString()`, `formatTime()`, `calculateETA()` |
-| `dataUtils.js` | `getNextDepartures(trains, station, limit)` — 2-hour filter, `sortTrainsByDeparture()`, `filterTrainsByRoute()`, `escapeHTML()`, `timeoutSignal(ms)` |
+| `dataUtils.js` | `getNextDepartures()`, `normalizeSchedules()`, `stationName()`, `boardToTrains()`, `liveTrainToTrain()`, `escapeHTML()`, `timeoutSignal(ms)` |
+| `stateMachines.js` | Pure, DOM-free state models (since v1.8.0): live/alerts resource record (`resourceReducer`, `shouldFetch`, `liveState`), `createScheduler`, departure `alertStep`, favourites `toggleFavourite`, `createSession`, router `routeTransition`. Unit-tested in `tests/`. |
 
 ### `proxy/`
 
@@ -259,8 +260,8 @@ The saved station (`prefs.from`) does not record its line. `_resolveStation()` i
 ### Landmine 5: `calculateCountdown()` returns a string with words
 `calculateCountdown("12:30")` returns `"45 minutes"`, not `45`. In `_updateCountdowns()`, use `parseInt(raw, 10)` to extract the number. `parseInt("45 minutes", 10)` = 45. `parseInt("Departed", 10)` = NaN. Always check `isNaN()` before using the numeric value.
 
-### Landmine 6: Journey tracker and home-container
-When a train card is clicked, `app.js` hides home-container and shows `#journeyTracker`. After the nav was moved outside home-container (v1.5.3), hiding home-container no longer hides the nav — the nav remains visible. But the journey tracker does not use the `bottomNav.js` view system — it manages its own show/hide directly. If a user is in the journey tracker and clicks the bottom nav, it goes through `bottomNav.js` and calls `_hideAll()`, which will hide `#journeyTracker` correctly (it's in the `forEach` list).
+### Landmine 6: View visibility belongs to the router (since v1.8.0)
+Never set a view container's `style.display` directly. Call `showView('home' | 'tracker' | 'search' | 'alerts' | 'settings')` from `js/components/bottomNav.js`. Put set-up/tear-down in `registerViewHooks()` — e.g. the tracker's `onHide` closes its session and stops its timer, so it runs however the tracker is left (Back or bottom nav). Async work tied to a view must check a `createSession()` token before touching the DOM.
 
 ### Landmine 7: Safari / PWA
 Safari has different SW update semantics. On iOS, users must remove and re-add the home screen icon to get the newest SW. This is a browser limitation, not an app bug.
@@ -296,6 +297,23 @@ Live data had never worked: the proxy called `railradar.in/api/...` (404 for eve
 - **Tracker**: opening a live train fetches its run (`/trains/{no}/live?haltsOnly=true`, mapped by `liveTrainToTrain()`) and shows its real stops and delay.
 - The timetable's train numbers (900xx) are made up and collide with real RailRadar numbers — never look up a timetable train on RailRadar by number. Harbour `_H` codes map to real codes via `liveStationCode()`.
 - With a destination set, live trains are kept if the destination lies between the station and the train's terminus; a fast train might still skip it (the board doesn't list stops).
+
+### November 2026 — v1.8.0: explicit state machines
+
+A state-architecture audit found implicit state machines with confirmed races (R1–R8). Each now has an explicit model in `js/utils/stateMachines.js`:
+
+| ID | Was | Now |
+|---|---|---|
+| ISM-01 live board | `_live` map, no "loading" state; render, tick and two visibility listeners each fetched (2 requests per start, 3 per foreground return); with auto-refresh off an expired board was never refetched and the live note vanished | resource record (`idle/loading/ready/failed`), in-flight requests shared, `shouldFetch()` guard, `liveState()` covers every state ("Checking live data…" added) |
+| ISM-02 timers | `_pollId`/`_alertId` + 2 listeners; a page booted hidden stacked duplicate intervals | `createScheduler()` with idempotent start/pause/resume, one listener |
+| ISM-03 departure alert | alerted for every train within walk+10 min, including ones you can't catch (4 in 15 min) | `alertStep()`: first catchable train only (≥ walk time), when within walk+5 min, keyed by scheduled time, one active alert until that train departs |
+| ISM-04 bookmarks | each card's DOM class was the truth; same-journey cards disagreed with storage | storage decides (`toggleFavourite`); all cards for that journey update |
+| ISM-05 tracker | async result guarded by train number + DOM display; nav exit left `_trackerFor` set | `createSession()` token, closed by the router's `onHide` |
+| ISM-06 alerts | a failed load was cached as "no disruptions" | resource record; failure shows "Couldn't load service alerts" with retry; 30-min reuse |
+| ISM-07 views | three modules set `display`; a fast Alerts→Settings tap left a stale fade class | central router + guarded animation frame |
+| ISM-08 proxy | concurrent misses all went upstream; any 1–10 char code forwarded; 404s uncached; unbounded maps | shared in-flight requests, `KNOWN_STATIONS` allowlist (keep in sync — a test checks), 400/404 cached 10 min, bounded maps. Sharing is per Worker isolate: simultaneous requests landing on different isolates can still both reach RailRadar (needs a Durable Object/KV to fix) |
+
+Departure alerts still only run while the app is open on screen (timers pause when hidden); background delivery would need push.
 
 ## 7. Current Feature Status (after v1.5.3)
 
@@ -377,6 +395,13 @@ After a `git push origin main`, GitHub Pages deploys in ~60 seconds. To see chan
 1. Chrome DevTools → Application → Service Workers → "Unregister"
 2. DevTools → Application → Storage → "Clear site data"
 3. Hard refresh (Ctrl+Shift+R)
+
+### Automated tests (since v1.8.0)
+```bash
+node --test tests/*.test.mjs   # unit tests for the state models + proxy helpers (no dependencies)
+node tests/lifecycle.mjs       # browser lifecycle/race tests R1–R10 (needs Playwright + Chromium)
+```
+`tests/fixtures/board-ADH.json` is a real RailRadar board for Andheri used as the proxy mock.
 
 ### Quality gate checklist (run before every push)
 - [ ] No JS errors in Chrome DevTools console

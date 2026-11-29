@@ -1,4 +1,5 @@
 import { escapeHTML, stationName, timeoutSignal } from '../utils/dataUtils.js';
+import { resourceInitial, resourceReducer, usableData, shouldFetch } from '../utils/stateMachines.js';
 
 const SEV_LABEL = { high: 'High', medium: 'Medium', low: 'Low', info: 'Info' };
 const SEV_CLASS = { high: 'sev-high', medium: 'sev-medium', low: 'sev-low', info: 'sev-info' };
@@ -17,18 +18,35 @@ const RECURRENCE = {
   daily:            { days: [0, 1, 2, 3, 4, 5, 6], label: 'Daily' },
 };
 
-let _disruptions = null;
+/* ISM-06: an explicit resource record. A failed load is its own state —
+   never cached as "no disruptions" — and is retried on the next open. */
+const ALERTS_TTL_MS = 30 * 60_000;
+let _rec = resourceInitial();
+let _inflight = null;
 
+/* Resolves to the disruptions data, or null when it couldn't be loaded */
 async function loadDisruptions() {
-  if (_disruptions) return _disruptions;
-  try {
-    const res = await fetch('./disruptions.json', { signal: timeoutSignal(8000) });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    _disruptions = await res.json();
-  } catch {
-    _disruptions = { disruptions: [] };
+  const now = Date.now();
+  const policy = { ttlMs: ALERTS_TTL_MS, maxAgeMs: ALERTS_TTL_MS, autoref: true, visible: true };
+  if (!shouldFetch(_rec, now, policy)) {
+    return _inflight ?? usableData(_rec, now, ALERTS_TTL_MS) ?? _rec.data;
   }
-  return _disruptions;
+  _rec = resourceReducer(_rec, { type: 'FETCH_START' });
+  _inflight = (async () => {
+    try {
+      const res = await fetch('./disruptions.json', { signal: timeoutSignal(8000) });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      _rec = resourceReducer(_rec, { type: 'FETCH_OK', data, now: Date.now() });
+      return data;
+    } catch {
+      _rec = resourceReducer(_rec, { type: 'FETCH_FAIL', status: null, now: Date.now(), backoffMs: 0 });
+      return _rec.data;   /* an older good copy, if any */
+    } finally {
+      _inflight = null;
+    }
+  })();
+  return _inflight;
 }
 
 /* Current weekday and minutes-since-midnight in Mumbai, whatever the device timezone */
@@ -88,6 +106,19 @@ export async function initAlertsView(container) {
 
   const data = await loadDisruptions();
   const list  = container.querySelector('#alertsList');
+
+  if (!data) {
+    list.innerHTML = `
+      <div class="empty-state" role="alert">
+        <span class="empty-icon" aria-hidden="true">⚠️</span>
+        <p>Couldn’t load service alerts.</p>
+        <p class="empty-hint">Check your connection.</p>
+        <button class="station-link" type="button" id="btnRetryAlerts">Try again</button>
+      </div>`;
+    list.querySelector('#btnRetryAlerts')?.addEventListener('click', () => initAlertsView(container));
+    return;
+  }
+
   const subtitle = container.querySelector('.view-subtitle');
   const updated = data.meta?.generated;
   if (subtitle && updated) {

@@ -1,97 +1,102 @@
+/**
+ * View router + bottom navigation (ISM-07).
+ *
+ * The router is the single owner of which view is on screen: home, the
+ * journey tracker, the search overlay, alerts or settings. Nothing else sets
+ * a view container's `display`. Exactly one view is visible at a time;
+ * transitions come from routeTransition() in stateMachines.js, and each view
+ * can register onShow/onHide hooks for its own setup and teardown (e.g. the
+ * tracker stops its timer and closes its session when it is hidden — however
+ * it is left).
+ */
+
 import { initAlertsView }   from './alertsView.js';
 import { initSettingsView } from './settingsView.js';
-import { stopJourneyTracking } from './journeyTracker.js';
+import { routeTransition }  from '../utils/stateMachines.js';
 
-const VIEWS = ['home', 'alerts', 'settings'];
-let _activeView = 'home';
+const VIEW_EL = {
+  home:     () => document.querySelector('.home-container'),
+  tracker:  () => document.getElementById('journeyTracker'),
+  search:   () => document.getElementById('searchContainer'),
+  alerts:   () => document.getElementById('alertsView'),
+  settings: () => document.getElementById('settingsView'),
+};
+const VIEW_DISPLAY = { search: 'flex' };          /* default: block */
+const FADES        = new Set(['alerts', 'settings']);
 
-function _getEl(view) {
-  if (view === 'home') return document.querySelector('.home-container');
-  return document.getElementById(view === 'alerts' ? 'alertsView' : 'settingsView');
+let _current = 'home';
+const _hooks = {
+  alerts:   { onShow: el => initAlertsView(el) },
+  settings: { onShow: el => initSettingsView(el) },
+};
+
+/** Add onShow/onHide hooks for a view (merged with any already set) */
+export function registerViewHooks(view, hooks) {
+  _hooks[view] = { ...(_hooks[view] ?? {}), ...hooks };
 }
 
-function _hideAll() {
-  /* Leaving via the nav must also stop the journey tracker's interval */
-  stopJourneyTracking();
-  const home = document.querySelector('.home-container');
-  if (home) home.style.display = 'none';
-  ['journeyTracker', 'alertsView', 'settingsView'].forEach(id => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.style.display = 'none';
-    el.classList.remove('view-active');
+export function currentView() {
+  return _current;
+}
+
+function _syncNav(navView) {
+  document.querySelectorAll('.bottom-nav .nav-item').forEach(n => {
+    const active = n.dataset.view === navView;
+    n.classList.toggle('active', active);
+    if (active) n.setAttribute('aria-current', 'page');
+    else        n.removeAttribute('aria-current');
   });
 }
 
-function _show(el) {
-  el.style.display = 'block';
-  /* Double rAF: ensures element is in the render tree at opacity:0 before transition */
-  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('view-active')));
-}
+/** Show `view`, hiding whichever view is current. No-op if already shown. */
+export function showView(view) {
+  const t = routeTransition(_current, view);
+  if (!t) return false;
 
-function _hide(el) {
-  if (!el) return;
-  el.classList.remove('view-active');
+  const prevEl = VIEW_EL[t.hide]();
+  _current = t.show;                       /* commit first: hooks may route again */
+
+  if (prevEl) {
+    prevEl.style.display = 'none';
+    prevEl.classList.remove('view-active');
+  }
+  _hooks[t.hide]?.onHide?.(prevEl);
+
+  const el = VIEW_EL[t.show]();
+  if (el) {
+    el.style.display = VIEW_DISPLAY[t.show] ?? 'block';
+    if (FADES.has(t.show)) {
+      /* Double rAF puts the element in the render tree at opacity 0 before
+         the transition. Guard: only if this view is still current (ISM-07a). */
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (_current === t.show) el.classList.add('view-active');
+      }));
+    }
+  }
+  _syncNav(t.nav);
+  _hooks[t.show]?.onShow?.(el);
+  return true;
 }
 
 export function initBottomNav() {
-  const navItems = document.querySelectorAll('.bottom-nav .nav-item');
-
-  /* Apply base transition class to all views */
   ['alertsView', 'settingsView'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.classList.add('view-transition');
+    document.getElementById(id)?.classList.add('view-transition');
   });
 
-  navItems.forEach(item => {
-    item.addEventListener('click', async () => {
-      const view = item.dataset.view;
-      /* Home stays tappable while it is "active": the journey tracker is
-         shown on top of it without changing _activeView. */
-      if (view === _activeView && view !== 'home') return;
-      _activeView = view;
+  /* Start from a known state: only home visible */
+  Object.entries(VIEW_EL).forEach(([view, getEl]) => {
+    const el = getEl();
+    if (el && view !== 'home') el.style.display = 'none';
+  });
+  _current = 'home';
+  _syncNav('home');
 
-      /* Update aria-current and active class */
-      navItems.forEach(n => {
-        n.classList.remove('active');
-        n.removeAttribute('aria-current');
-      });
-      item.classList.add('active');
-      item.setAttribute('aria-current', 'page');
-
-      /* Hide current, show target */
-      _hideAll();
-
-      if (view === 'home') {
-        const el = document.querySelector('.home-container');
-        _show(el);
-        return;
-      }
-
-      if (view === 'alerts') {
-        const el = document.getElementById('alertsView');
-        _show(el);
-        await initAlertsView(el);
-        return;
-      }
-
-      if (view === 'settings') {
-        const el = document.getElementById('settingsView');
-        _show(el);
-        initSettingsView(el);
-        return;
-      }
-    });
+  document.querySelectorAll('.bottom-nav .nav-item').forEach(item => {
+    item.addEventListener('click', () => showView(item.dataset.view));
   });
 }
 
+/** Kept for existing callers: return to the home view */
 export function setActiveViewToHome() {
-  _activeView = 'home';
-  const navItems = document.querySelectorAll('.bottom-nav .nav-item');
-  navItems.forEach(n => {
-    const isHome = n.dataset.view === 'home';
-    n.classList.toggle('active', isHome);
-    if (isHome) n.setAttribute('aria-current', 'page');
-    else n.removeAttribute('aria-current');
-  });
+  showView('home');
 }
