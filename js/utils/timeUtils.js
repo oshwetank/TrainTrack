@@ -9,25 +9,36 @@ export function getGreeting() {
   return 'Good evening';
 }
 
-export function calculateCountdown(departureTime) {
+/**
+ * Whole minutes from `now` until the next occurrence of an "HH:MM" time,
+ * wrapping across midnight: the result is kept within ±12 hours, so at 23:30
+ * a "00:20" train is 50 minutes away (not 23 hours ago), and at 06:00 a
+ * "23:00" train has departed (-420).
+ */
+export function minutesUntil(timeStr, now = new Date()) {
+  const dep = parseTimeString(timeStr, now);
+  let diffMs = dep - now;
+  const HALF_DAY = 12 * 60 * 60 * 1000;
+  if (diffMs < -HALF_DAY) diffMs += 2 * HALF_DAY;
+  else if (diffMs > HALF_DAY) diffMs -= 2 * HALF_DAY;
+  return Math.floor(diffMs / 60000);
+}
+
+export function calculateCountdown(departureTime, now = new Date()) {
   // departureTime format: "HH:MM" or Date object
-  const now = new Date();
-  const departure = typeof departureTime === 'string' 
-    ? parseTimeString(departureTime)
-    : departureTime;
-  
-  const diff = departure - now;
-  const minutes = Math.floor(diff / 60000);
-  
+  const minutes = typeof departureTime === 'string'
+    ? minutesUntil(departureTime, now)
+    : Math.floor((departureTime - now) / 60000);
+
   if (minutes < 0) return 'Departed';
   if (minutes === 0) return 'Departing now';
   if (minutes === 1) return '1 minute';
   return `${minutes} minutes`;
 }
 
-export function parseTimeString(timeStr) {
+export function parseTimeString(timeStr, base = new Date()) {
   const [hours, minutes] = timeStr.split(':').map(Number);
-  const date = new Date();
+  const date = new Date(base.getTime());
   date.setHours(hours, minutes, 0, 0);
   return date;
 }
@@ -38,25 +49,4 @@ export function formatTime(date) {
     minute: '2-digit',
     hour12: true 
   });
-}
-
-export function calculateETA(currentStation, destinationStation, train) {
-  // Calculate ETA based on train schedule and current position
-  // Placeholder implementation for real-time calculation
-  if (!train) return '--:--';
-
-  const route = train.route || train.stops || [];
-  if (!route.length) return '--:--';
-  
-  // Simple heuristic: 3 mins per station
-  const cIdx = route.indexOf(currentStation);
-  const dIdx = route.indexOf(destinationStation);
-  
-  if(cIdx !== -1 && dIdx !== -1 && dIdx > cIdx) {
-    const stopsLeft = dIdx - cIdx;
-    const now = new Date();
-    now.setMinutes(now.getMinutes() + (stopsLeft * 3));
-    return formatTime(now);
-  }
-  return '--:--';
 }

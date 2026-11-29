@@ -1,8 +1,8 @@
 import { createTrainCard } from './components/trainCard.js';
-import { initJourneyTracker, updateETA, stopJourneyTracking } from './components/journeyTracker.js';
+import { initJourneyTracker, stopJourneyTracking } from './components/journeyTracker.js';
 import { initBottomNav, setActiveViewToHome } from './components/bottomNav.js';
 import { initSearch } from './components/searchUI.js';
-import { getGreeting, calculateCountdown, calculateETA } from './utils/timeUtils.js';
+import { getGreeting, calculateCountdown } from './utils/timeUtils.js';
 import { getNextDepartures, escapeHTML, timeoutSignal } from './utils/dataUtils.js';
 
 /**
@@ -39,7 +39,7 @@ const TrainTrack = (() => {
      1. CONFIG
      ========================================================================= */
   const Config = Object.freeze({
-    VERSION: '1.5.4',
+    VERSION: '1.5.5',
 
     /* Static dataset - served from same origin, always available */
     SCHEDULES_URL:    './schedules.json',
@@ -322,7 +322,17 @@ const TrainTrack = (() => {
       return _stations.find(s => s.code === code && s.line === line) ?? null;
     }
 
-    return { index, query, getByCode };
+    /* Same code on any line — prefs.from does not record its line */
+    function getAnyByCode(code) {
+      return _stations.find(s => s.code === code) ?? null;
+    }
+
+    function getByName(name, line) {
+      const n = String(name).toLowerCase();
+      return _stations.find(s => s.line === line && s.name.toLowerCase() === n) ?? null;
+    }
+
+    return { index, query, getByCode, getAnyByCode, getByName };
   })();
 
   /* =========================================================================
@@ -332,7 +342,7 @@ const TrainTrack = (() => {
   // Initialize Amber Dawn UI
   const App = (() => {
     let _scheduleData = null;
-    let _activeTrainPoll = null;
+    let _renderedKey = null;   /* identity of the train list currently on screen */
     let _pollId = null;
     let _alertId = null;
 
@@ -350,34 +360,45 @@ const TrainTrack = (() => {
     }
 
     /* -- 5b. Wire line-tab buttons; restore active tab from saved prefs -- */
-    function _initLineTabs() {
-      const tabs = document.querySelectorAll('.line-tab');
-      const savedLine = Store.getPrefs().line || 'western';
-
-      /* Restore active state */
-      tabs.forEach(tab => {
-        const isActive = tab.dataset.line === savedLine;
+    /* Highlight the tab for `line` (also used after a search changes the line) */
+    function _syncLineTabs(line) {
+      document.querySelectorAll('.line-tab').forEach(tab => {
+        const isActive = tab.dataset.line === line;
         tab.classList.toggle('active', isActive);
         if (isActive) tab.setAttribute('aria-current', 'page');
         else           tab.removeAttribute('aria-current');
       });
+    }
 
-      /* Click handler */
-      tabs.forEach(tab => {
+    function _initLineTabs() {
+      _syncLineTabs(Store.getPrefs().line || 'western');
+
+      document.querySelectorAll('.line-tab').forEach(tab => {
         tab.addEventListener('click', () => {
           _requestNotifPermission();
           const selectedLine = tab.dataset.line;
-
-          tabs.forEach(t => {
-            t.classList.remove('active');
-            t.removeAttribute('aria-current');
-          });
-          tab.classList.add('active');
-          tab.setAttribute('aria-current', 'page');
-
+          _syncLineTabs(selectedLine);
+          /* The chosen station is kept; _resolveStation() maps it onto the
+             new line (or falls back to all departures) at render time. */
           Store.savePrefs({ line: selectedLine });
           if (_scheduleData) _renderHome();
         });
+      });
+    }
+
+    /* Station bar: "Change" opens search, "×" clears the station */
+    function _initStationBar() {
+      const bar = document.getElementById('stationBar');
+      if (!bar) return;
+      bar.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-action]');
+        if (!btn) return;
+        if (btn.dataset.action === 'change') {
+          document.getElementById('btnHeaderSearch')?.click();
+        } else if (btn.dataset.action === 'clear') {
+          Store.savePrefs({ from: null, to: null });
+          _renderHome();
+        }
       });
     }
 
@@ -386,6 +407,7 @@ const TrainTrack = (() => {
 
       initBottomNav();
       _initLineTabs();
+      _initStationBar();
       initSearch(App, Store, Search);
 
       const greetingEl = document.getElementById('greeting');
@@ -425,8 +447,8 @@ const TrainTrack = (() => {
         }
       }
 
-      _updateCountdowns();
-      _pollId  = setInterval(_updateCountdowns, 60_000);
+      _tick();
+      _pollId  = setInterval(_tick, 60_000);
       _scheduleDepartureAlert();
       _alertId = setInterval(_scheduleDepartureAlert, 60_000);
 
@@ -435,9 +457,9 @@ const TrainTrack = (() => {
           clearInterval(_pollId);
           clearInterval(_alertId);
         } else {
-          _updateCountdowns();
+          _tick();
           _scheduleDepartureAlert();
-          _pollId  = setInterval(_updateCountdowns, 60_000);
+          _pollId  = setInterval(_tick, 60_000);
           _alertId = setInterval(_scheduleDepartureAlert, 60_000);
         }
       });
@@ -448,46 +470,106 @@ const TrainTrack = (() => {
       });
 
       window.addEventListener('traintrack:station-changed', () => {
+        _syncLineTabs(Store.getPrefs().line || 'western');
         _renderHome();
         _renderSavedJourneys();
       });
     }
 
+    const _LINE_NAMES = {
+      western: 'Western line',
+      central: 'Central line',
+      harbour: 'Harbour line',
+      trans_harbour: 'Trans-Harbour line',
+      metro_aqua: 'Metro Line 1 (Aqua)',
+      metro_red: 'Metro Line 2A (Red)',
+      metro_yellow: 'Metro Line 7 (Yellow)',
+    };
+
+    /**
+     * Map the saved station (prefs.from) onto `line`. Interchanges are matched
+     * by name (Dadar is DDR on Western but DR on Central). Returns
+     * { code, name, offLine } — offLine is true when a station is saved but
+     * does not exist on this line, in which case code is null.
+     */
+    function _resolveStation(from, line) {
+      if (!from) return { code: null, name: null, offLine: false };
+      const direct = Search.getByCode(from, line);
+      if (direct) return { code: direct.code, name: direct.name, offLine: false };
+      const known = Search.getAnyByCode(from);
+      const twin  = known && Search.getByName(known.name, line);
+      if (twin) return { code: twin.code, name: twin.name, offLine: false };
+      return { code: null, name: known?.name ?? from, offLine: true };
+    }
+
+    /* Everything the home view shows, derived from prefs + the current time */
+    function _computeHome() {
+      const prefs    = Store.getPrefs();
+      const line     = prefs.line || 'western';
+      const station  = _resolveStation(prefs.from, line);
+      const upcoming = getNextDepartures(_scheduleData?.trains?.[line] || [], station.code, 5);
+      const key = [line, station.code ?? '', station.offLine,
+        ...upcoming.map(t => `${t.trainNo || t.number}@${t.stationDeparture.time}`)].join('|');
+      return { prefs, line, station, upcoming, key };
+    }
+
+    function _renderStationBar(line, station) {
+      const bar = document.getElementById('stationBar');
+      if (!bar) return;
+      const lineName = escapeHTML(_LINE_NAMES[line] || line);
+      if (station.code) {
+        bar.innerHTML = `
+          <span class="station-bar-label">From</span>
+          <button class="station-chip" type="button" data-action="change" aria-label="Change station, currently ${escapeHTML(station.name)}">${escapeHTML(station.name)}</button>
+          <button class="station-clear" type="button" data-action="clear" aria-label="Clear station">×</button>`;
+      } else if (station.offLine) {
+        bar.innerHTML = `
+          <span class="station-bar-hint">${escapeHTML(station.name)} isn’t on the ${lineName} — showing all departures</span>
+          <button class="station-link" type="button" data-action="change">Change</button>`;
+      } else {
+        bar.innerHTML = `
+          <button class="station-chip station-chip-empty" type="button" data-action="change">Choose your station</button>
+          <span class="station-bar-hint">Showing all departures on the ${lineName}</span>`;
+      }
+    }
+
+    function _openTracker(train) {
+      const hc = document.querySelector('.home-container');
+      const jt = document.getElementById('journeyTracker');
+      if (hc) hc.style.display = 'none';
+      if (jt) jt.style.display = 'block';
+      initJourneyTracker(train, () => {
+        stopJourneyTracking();
+        if (jt) jt.style.display = 'none';
+        if (hc) hc.style.display = 'block';
+        setActiveViewToHome();
+      });
+    }
+
     function _renderHome() {
-      const prefs  = Store.getPrefs();
-      const line   = prefs.line || 'western';
-      const allTrains = _scheduleData?.trains?.[line] || [];
-      const list   = document.getElementById('trainList');
+      const list = document.getElementById('trainList');
       if (!list) return;
+      const { prefs, line, station, upcoming, key } = _computeHome();
+      _renderedKey = key;
 
-      /* Filter to upcoming trains within 2-hour window from saved from-station */
-      const upcoming = prefs.from
-        ? getNextDepartures(allTrains, prefs.from, 5)
-        : allTrains.slice(0, 5);
-
+      _renderStationBar(line, station);
       list.innerHTML = '';
 
       /* Empty state */
       if (upcoming.length === 0) {
-        const lineNames = {
-          western: 'the Western line',
-          central: 'the Central line',
-          harbour: 'the Harbour line',
-          trans_harbour: 'the Trans-Harbour line',
-          metro_aqua: 'Metro Line 1 (Aqua)',
-          metro_red: 'Metro Line 2A (Red)',
-          metro_yellow: 'Metro Line 7 (Yellow)'
-        };
-        const displayName = lineNames[line] || `the ${line.replace('_', '-')} line`;
-
+        const lineName = escapeHTML(_LINE_NAMES[line] || line);
+        const where = station.code
+          ? `from <strong>${escapeHTML(station.name)}</strong> on the ${lineName}`
+          : `on the <strong>${lineName}</strong>`;
         list.innerHTML = `
           <div class="empty-state" role="status">
             <span class="empty-icon" aria-hidden="true">🚉</span>
-            <p>No upcoming trains on <strong>${displayName}</strong>.</p>
+            <p>No trains ${where} in the next 2 hours.</p>
             <p class="empty-hint">Try a different line or check back soon.</p>
           </div>`;
         const hero = document.getElementById('nextTrainCard');
         if (hero) {
+          hero.style.setProperty('--progress', '0%');
           hero.innerHTML = `
             <div class="empty-hero">
               <span class="empty-hero-icon" aria-hidden="true">🕰️</span>
@@ -515,26 +597,7 @@ const TrainTrack = (() => {
           },
         });
 
-        card.addEventListener('click', () => {
-          const hc = document.querySelector('.home-container');
-          const jt = document.getElementById('journeyTracker');
-          if (hc) hc.style.display = 'none';
-          if (jt) jt.style.display = 'block';
-
-          initJourneyTracker(t, () => {
-            stopJourneyTracking();
-            if (_activeTrainPoll) clearInterval(_activeTrainPoll);
-            if (jt) jt.style.display = 'none';
-            if (hc) hc.style.display = 'block';
-            setActiveViewToHome();
-          });
-
-          const route = t.route || t.stops || [];
-          const origin      = route[0] ?? t.from ?? '';
-          const destination = route.length ? route[route.length - 1] : (t.to ?? '');
-          updateETA(calculateETA(origin, destination, t));
-        });
-
+        card.addEventListener('click', () => _openTracker(t));
         list.appendChild(card);
 
         /* Hydrate with live delay status */
@@ -555,22 +618,25 @@ const TrainTrack = (() => {
         }
       });
 
-      /* Hero "next train" card */
+      /* Hero "next train" card — times and platform at the user's station */
       const hero = document.getElementById('nextTrainCard');
-      if (hero && upcoming.length > 0) {
+      if (hero) {
         const next  = upcoming[0];
         const route = next.route || next.stops || [];
         const fromLabel = escapeHTML(next.from || route[0] || '');
         const toLabel   = escapeHTML(next.to || (route.length ? route[route.length - 1] : ''));
         const typeStr   = escapeHTML(next.type || 'Local');
-        
-        const depTimeRaw   = next.departures?.[0]?.time || '00:00';
+
+        const depTimeRaw   = next.stationDeparture.time;
         const countdownRaw = calculateCountdown(depTimeRaw);
         const countdownNum = parseInt(countdownRaw, 10);
         const isStatusText = isNaN(countdownNum);
         const displayStr   = isStatusText ? escapeHTML(countdownRaw) : String(countdownNum);
         const pct          = isStatusText ? 0 : Math.max(0, Math.min(100, ((120 - countdownNum) / 120) * 100));
-        const platform     = escapeHTML(String(next.departures?.[0]?.platform || 1));
+        const platformRaw  = next.stationDeparture.platform;
+        const platformHtml = platformRaw != null && platformRaw !== ''
+          ? `<span class="hero-platform">Platform ${escapeHTML(String(platformRaw))}</span>` : '';
+        const departsHtml  = `<span class="hero-platform">Departs ${station.code ? escapeHTML(station.name) + ' ' : ''}${escapeHTML(depTimeRaw)}</span>`;
 
         hero.style.setProperty('--progress', `${pct}%`);
         hero.innerHTML = `
@@ -578,7 +644,8 @@ const TrainTrack = (() => {
             <div class="hero-route-info">
               <h2>${fromLabel} → ${toLabel}</h2>
               <span class="hero-train-type">${typeStr}</span>
-              <span class="hero-platform">Platform ${platform}</span>
+              ${departsHtml}
+              ${platformHtml}
             </div>
             <div class="hero-ring-wrapper" aria-label="${displayStr}${isStatusText ? '' : ' minutes until departure'}">
               <div class="hero-ring">
@@ -589,19 +656,16 @@ const TrainTrack = (() => {
           </div>
           <button class="cta-button" id="btnHeroLeavNow">Leave Now</button>`;
 
-        document.getElementById('btnHeroLeavNow')?.addEventListener('click', () => {
-          const hc = document.querySelector('.home-container');
-          const jt = document.getElementById('journeyTracker');
-          initJourneyTracker(next, () => {
-            stopJourneyTracking();
-            if (jt) jt.style.display = 'none';
-            if (hc) hc.style.display = 'block';
-            setActiveViewToHome();
-          });
-          if (hc) hc.style.display = 'none';
-          if (jt) jt.style.display = 'block';
-        });
+        document.getElementById('btnHeroLeavNow')?.addEventListener('click', () => _openTracker(next));
       }
+    }
+
+    /* Every minute: rebuild the list if the set of upcoming trains changed
+       (one departed, a new one entered the 2-hour window), otherwise only
+       update the countdown text. */
+    function _tick() {
+      if (_scheduleData && _computeHome().key !== _renderedKey) _renderHome();
+      _updateCountdowns();
     }
 
     /* Segment C: departure alert — fires when next train is ≤ walkTime+10 min away */
@@ -610,28 +674,21 @@ const TrainTrack = (() => {
       if (!_scheduleData) return;
       if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
 
-      const prefs     = Store.getPrefs();
-      const line      = prefs.line || 'western';
-      const allTrains = _scheduleData?.trains?.[line] || [];
-      const upcoming  = prefs.from ? getNextDepartures(allTrains, prefs.from, 1) : [];
-      if (!upcoming.length) return;
+      const { prefs, station, upcoming } = _computeHome();
+      if (!station.code || !upcoming.length) return;
 
-      const next       = upcoming[0];
-      const depTime    = next.departures?.[0]?.time || next.departureTime;
-      if (!depTime) return;
+      const next      = upcoming[0];
+      const depTime   = next.stationDeparture.time;
+      const minsAway  = next.minutesUntil;
+      const walkMins  = Number(prefs.walkTime) || Config.DEFAULT_WALK_TIME;
+      const threshold = walkMins + 10;
 
-      const walkMins   = Number(prefs.walkTime) || Config.DEFAULT_WALK_TIME;
-      const threshold  = walkMins + 10;
-      const nowMins    = new Date().getHours() * 60 + new Date().getMinutes();
-      const [dh, dm]   = depTime.split(':').map(Number);
-      const depMins    = dh * 60 + dm;
-      const minsAway   = depMins - nowMins;
-
-      const alertKey = `${next.trainNo}:${depTime}`;
+      const alertKey = `${next.trainNo || next.number}:${depTime}`;
       if (minsAway > 0 && minsAway <= threshold && _lastAlertedTrain !== alertKey) {
         _lastAlertedTrain = alertKey;
+        /* Notification bodies are plain text — no HTML escaping */
         new Notification('TrainTrack — Time to leave!', {
-          body: `${escapeHTML(next.name || 'Your train')} departs in ${minsAway} min. Walk time: ${walkMins} min.`,
+          body: `${next.name || 'Your train'} departs ${station.name} in ${minsAway} min. Walk time: ${walkMins} min.`,
           icon: './icons/icon-192.png',
           badge: './icons/icon-192.png',
           tag: 'departure-alert',

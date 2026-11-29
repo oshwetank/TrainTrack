@@ -310,6 +310,73 @@ section h3 {
   background: rgba(0,0,0,0.02);
 }
 
+/* ── Station Bar (selected boarding station) ─────────────────────────────── */
+.station-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+  margin: calc(-1 * var(--space-sm)) 0 var(--space-md);
+  min-height: 32px;
+}
+
+.station-bar-label {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.station-bar-hint {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.station-chip {
+  font: inherit;
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  padding: var(--space-xs) var(--space-md);
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+}
+
+.station-chip-empty {
+  color: var(--primary-dark);
+  border-color: var(--primary);
+  box-shadow: none;
+}
+
+.station-clear,
+.station-link {
+  font: inherit;
+  font-size: var(--font-size-sm);
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-secondary);
+  padding: var(--space-xs);
+}
+
+.station-clear { font-size: var(--font-size-lg); line-height: 1; }
+.station-link  { color: var(--primary-dark); font-weight: 600; text-decoration: underline; }
+
+.station-chip:focus-visible,
+.station-clear:focus-visible,
+.station-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+[data-theme="dark"] .station-chip-empty,
+[data-theme="dark"] .station-link { color: var(--primary); }
+@media (prefers-color-scheme: dark) {
+  .station-chip-empty,
+  .station-link { color: var(--primary); }
+}
+
 /* ── Line Tab Groups ─────────────────────────────────────────────────────── */
 .line-tabs {
   display: flex;

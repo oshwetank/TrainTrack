@@ -2,6 +2,8 @@
  * Data utilities for train filtering and route manipulation
  */
 
+import { minutesUntil } from './timeUtils.js';
+
 /* AbortSignal.timeout polyfill for Chrome <103, older Android WebViews */
 export function timeoutSignal(ms) {
   if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) return AbortSignal.timeout(ms);
@@ -37,36 +39,49 @@ export function sortTrainsByDeparture(trains) {
   });
 }
 
-export function getNextDepartures(trains, station, limit = 5) {
-  const now = new Date();
-  const currentMins = now.getHours() * 60 + now.getMinutes();
-  const windowEnd   = currentMins + 120; // 2-hour forward window
+/**
+ * The departure of `train` from `station` — { station, time, platform } — or
+ * null if the train does not halt there (fast trains list skipped stations in
+ * `route` but only real halts in `departures`), terminates there, or has no
+ * known time there. With no station, returns the departure from the origin.
+ */
+export function getStationDeparture(train, station = null) {
+  const deps = train.departures;
+  if (Array.isArray(deps) && deps.length) {
+    if (!station) return deps[0];
+    if (deps[deps.length - 1].station === station) return null; // terminates here
+    return deps.find(d => d.station === station && d.time) ?? null;
+  }
 
-  // Find trains passing through the station that depart within the next 2 hours
-  let passing = trains.filter(t => {
-    const routeArray = t.route || t.stops || [];
-    if (!routeArray.includes(station)) return false;
+  /* Legacy entries: a single origin `departure` and no per-station times */
+  const route  = train.route || train.stops || [];
+  const origin = route[0];
+  const time   = train.departure?.time || train.departureTime;
+  if (!time || !origin) return null;
+  if (station && station !== origin) return null;
+  return { station: origin, time, platform: train.departure?.platform ?? train.platform };
+}
 
-    // Extract origin departure time (HH:MM format)
-    const timeStr = t.departures?.[0]?.time || t.departureTime || t.departure?.time;
-    if (!timeStr) return true; // Include if no time data — don't exclude unknown trains
+/**
+ * Trains departing `station` (or their origin, when no station is given)
+ * within the next 2 hours, soonest first. Each result is a shallow copy of the
+ * train with `stationDeparture` ({ station, time, platform }) and
+ * `minutesUntil` added.
+ */
+export function getNextDepartures(trains, station, limit = 5, now = new Date()) {
+  const WINDOW_MINS = 120;
+  const upcoming = [];
 
-    const parts = timeStr.split(':');
-    const h = parseInt(parts[0], 10);
-    const m = parseInt(parts[1], 10);
-    if (isNaN(h) || isNaN(m)) return true;
-
-    const depMins = h * 60 + m;
-
-    // Handle midnight crossing (windowEnd > 1440)
-    if (windowEnd > 1440) {
-      return depMins >= currentMins || depMins <= (windowEnd - 1440);
-    }
-    return depMins >= currentMins && depMins <= windowEnd;
+  (trains || []).forEach(t => {
+    const dep = getStationDeparture(t, station);
+    if (!dep?.time) return;
+    const mins = minutesUntil(dep.time, now);
+    if (isNaN(mins) || mins < 0 || mins > WINDOW_MINS) return;
+    upcoming.push({ ...t, stationDeparture: dep, minutesUntil: mins });
   });
 
-  passing = sortTrainsByDeparture(passing);
-  return passing.slice(0, limit);
+  upcoming.sort((a, b) => a.minutesUntil - b.minutesUntil);
+  return upcoming.slice(0, limit);
 }
 
 /**

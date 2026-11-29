@@ -14,7 +14,7 @@
 | Description | Zero-ads, zero-framework Mumbai Local + Metro train tracker PWA |
 | Live URL | https://oshwetank.github.io/TrainTrack/ |
 | Repo | https://github.com/oshwetank/TrainTrack |
-| Current version | **v1.5.4** |
+| Current version | **v1.5.5** |
 | Stack | Vanilla ES6+, CSS custom properties, Service Worker, IndexedDB |
 | Deploy | GitHub Pages from `main` branch — push to main = live in ~60 seconds |
 
@@ -251,8 +251,10 @@ How the SW update works: old SW stays active until ALL tabs are closed. New SW i
 ### Landmine 3: `display: none` on a parent hides position: fixed children
 CSS spec: `display: none` removes an element from rendering entirely, including all descendants even if they have `position: fixed` or `position: absolute`. This is why the bottom nav must be a SIBLING of the view containers, not a child of any of them.
 
-### Landmine 4: The `getNextDepartures()` function
-When `prefs.from` is null (new user, no station selected), `_renderHome()` falls through to `allTrains.slice(0, 5)`. This shows the first 5 trains in the JSON regardless of time — some may have departed. This is expected behavior for a new user. The fix is not to change this logic — it is to prompt new users to select a station via Search.
+### Landmine 4: Departure times are per-station (since v1.5.5)
+`getNextDepartures(trains, station)` uses the train's time **at `station`** from `train.departures`, not its origin time. `route` lists every station a train passes, including ones a fast train skips; only `departures` lists real halts, so never use `route` to decide whether a train serves a station. Each result carries `stationDeparture` ({ station, time, platform }) and `minutesUntil`; the hero, train cards and alerts read these. With no station selected, `station` is null and origin departures are used, still limited to the 2-hour window. Times wrap across midnight via `minutesUntil()` in `timeUtils.js`.
+
+The saved station (`prefs.from`) does not record its line. `_resolveStation()` in `app.js` maps it onto the active line, matching interchanges by name (Dadar = DDR on Western, DR on Central); if the station isn't on that line, the home view shows all departures and says so in the station bar.
 
 ### Landmine 5: `calculateCountdown()` returns a string with words
 `calculateCountdown("12:30")` returns `"45 minutes"`, not `45`. In `_updateCountdowns()`, use `parseInt(raw, 10)` to extract the number. `parseInt("45 minutes", 10)` = 45. `parseInt("Departed", 10)` = NaN. Always check `isNaN()` before using the numeric value.
@@ -264,6 +266,10 @@ When a train card is clicked, `app.js` hides home-container and shows `#journeyT
 Safari has different SW update semantics. On iOS, users must remove and re-add the home screen icon to get the newest SW. This is a browser limitation, not an app bug.
 
 ---
+
+### November 2026 — v1.5.5
+
+Fixed: countdowns, sorting and platform now use the time at the user's station (they used the origin time, so trains at Andheri read "Departing now" ~20 min early); fast trains no longer listed at stations they skip; trains terminating at the station no longer listed; midnight wrap (00:20 at 23:30 was "Departed"); switching lines no longer shows a false "no trains" state; search updates the active line tab; new station bar shows/changes/clears the selected station; the list re-renders each minute when the set of upcoming trains changes; tracker shows scheduled arrival from the timetable (was a "3 min per stop from now" guess, and blank via Leave Now); bottom-nav Home works from the tracker.
 
 ## 7. Current Feature Status (after v1.5.3)
 

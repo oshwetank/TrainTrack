@@ -12,6 +12,13 @@ export function stopJourneyTracking() {
   currentTrain = null;
 }
 
+/* Scheduled arrival at the train's last stop, from its timetable */
+function _scheduledArrival(train) {
+  const deps = train.departures || [];
+  const last = deps[deps.length - 1];
+  return last?.time || '--:--';
+}
+
 export function initJourneyTracker(train, backCallback) {
   const container = document.getElementById('journeyTracker');
   if (!container) return;
@@ -37,8 +44,8 @@ export function initJourneyTracker(train, backCallback) {
     </div>
     
     <div class="eta-display" id="etaDisplay">
-      <div class="eta-label">Estimated Arrival</div>
-      <div class="eta-time">--:--</div>
+      <div class="eta-label">Scheduled arrival at ${toStr}</div>
+      <div class="eta-time">${escapeHTML(_scheduledArrival(train))}</div>
       <div class="status-container" style="margin-top: 8px;"></div>
     </div>
     

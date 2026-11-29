@@ -27,9 +27,12 @@ export function createTrainCard(train, opts = {}) {
   if (rawLine) tpl.classList.add(`line-${rawLine.replace(/_/g, '-')}`);
   const tOrigin  = escapeHTML(rawFrom);
   const tDest    = escapeHTML(rawTo);
-  const depTimeRaw = train.departures?.[0]?.time || train.departureTime || '';
-  const tTime    = escapeHTML(depTimeRaw || '00:00');
-  const tPlatform = escapeHTML(train.departures?.[0]?.platform || train.platform || '-');
+  /* stationDeparture (set by getNextDepartures) is the departure from the
+     user's station; fall back to the origin departure */
+  const dep        = train.stationDeparture || train.departures?.[0] || train.departure || {};
+  const depTimeRaw = dep.time || train.departureTime || '';
+  const tTime    = escapeHTML(depTimeRaw || '--:--');
+  const tPlatform = escapeHTML(String(dep.platform ?? train.platform ?? '-'));
   const stopsLen = escapeHTML(String(route.length));
   const initialCountdown = (() => {
     if (!depTimeRaw) return '';
