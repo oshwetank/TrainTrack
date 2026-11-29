@@ -188,7 +188,7 @@ export function renderJourneyTimeline(train) {
           <span class="stop-name">${escapeHTML(stationName(s.code))}</span>
           ${s.time ? `<span class="stop-time">${escapeHTML(formatClock(s.time))}</span>` : ''}
         </div>
-        <span class="stop-platform">${s.platform != null && s.platform !== '' ? `Pf ${escapeHTML(String(s.platform))}` : ''}</span>
+        ${s.platform != null && s.platform !== '' ? `<span class="stop-platform">Pf ${escapeHTML(String(s.platform))}</span>` : ''}
         ${marker}
       </div>`;
   }).join('');

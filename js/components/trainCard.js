@@ -59,6 +59,7 @@ export function createTrainCard(train, opts = {}) {
       <span class="arrow">→</span>
       <span class="destination">${tDest}</span>
     </div>
+    ${train.unconfirmedStop ? `<p class="stop-hint">Check it stops at ${escapeHTML(stationName(train.unconfirmedStop))} — tap for stops</p>` : ''}
     <div class="train-details">
       <span class="departure-time"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg> ${tTime}</span>
       <span class="platform">Plat ${tPlatform}</span>

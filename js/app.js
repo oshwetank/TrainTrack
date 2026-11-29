@@ -48,7 +48,7 @@ const TrainTrack = (() => {
      1. CONFIG
      ========================================================================= */
   const Config = Object.freeze({
-    VERSION: '1.8.0',
+    VERSION: '1.9.0',
 
     /* Static dataset - served from same origin, always available */
     SCHEDULES_URL:    './schedules.json',
@@ -427,6 +427,19 @@ const TrainTrack = (() => {
       });
     }
 
+    /* Notification.requestPermission() returns a promise in current browsers,
+       but older Safari only accepts a callback and returns undefined. */
+    function _requestPermission() {
+      return new Promise(resolve => {
+        try {
+          const ret = Notification.requestPermission(resolve);
+          if (ret && typeof ret.then === 'function') ret.then(resolve, () => resolve('default'));
+        } catch {
+          resolve('default');
+        }
+      });
+    }
+
     /* Station bar: change / clear station, clear destination, enable reminders */
     function _initStationBar() {
       const bar = document.getElementById('stationBar');
@@ -445,7 +458,7 @@ const TrainTrack = (() => {
           _renderHome();
         } else if (action === 'notify') {
           if (typeof Notification === 'undefined') return;
-          Notification.requestPermission().then(() => {
+          _requestPermission().then(() => {
             _renderHome();
             _scheduleDepartureAlert();
           });

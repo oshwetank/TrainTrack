@@ -8,7 +8,8 @@
  * — and the RailRadar proxy is mocked with tests/fixtures/board-ADH.json,
  * a real response for Andheri. Time is driven with Playwright's fake clock.
  * Each case reproduces a race from the state audit (R1–R8) or a router
- * invariant (R9–R10) and asserts the fixed behaviour. Exit code 1 on failure.
+ * invariant (R9–R10) or a compatibility case (R11) and asserts the fixed
+ * behaviour. Exit code 1 on failure.
  */
 import { createRequire } from 'node:module';
 import { readFileSync, existsSync } from 'node:fs';
@@ -222,6 +223,30 @@ const ADH = { tt_line: 'western', tt_from: 'ADH' };
   check('R10 one view at a time; no stale fade class',
     !state.alertsActive && state.visible.length === 1 && state.visible[0] === '#settingsView' && searchOnly[0] === 'none' && searchOnly[1] === 'flex',
     JSON.stringify({ ...state, searchOnly }));
+  await browser.close();
+}
+
+/* R11 · old Safari: requestPermission takes a callback and returns undefined */
+{
+  const { browser, page } = await session({
+    prefs: ADH,
+    init: () => {
+      window.__errors = [];
+      window.addEventListener('error', e => window.__errors.push(e.message));
+      window.addEventListener('unhandledrejection', e => window.__errors.push(String(e.reason)));
+      let perm = 'default';
+      window.Notification = class {
+        static get permission() { return perm; }
+        static requestPermission(cb) { perm = 'granted'; setTimeout(() => cb?.('granted'), 0); return undefined; }
+        constructor() {}
+      };
+    },
+  });
+  await page.goto('http://traintrack.test/'); await page.waitForTimeout(1200);
+  await page.click('[data-action=notify]'); await page.waitForTimeout(400);
+  const errors = await page.evaluate(() => window.__errors);
+  const stillOffered = await page.$('[data-action=notify]');
+  check('R11 callback-style requestPermission works (no error, prompt cleared)', errors.length === 0 && !stillOffered, JSON.stringify(errors));
   await browser.close();
 }
 

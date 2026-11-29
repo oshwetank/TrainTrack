@@ -14,7 +14,7 @@
 | Description | Zero-ads, zero-framework Mumbai Local + Metro train tracker PWA |
 | Live URL | https://oshwetank.github.io/TrainTrack/ |
 | Repo | https://github.com/oshwetank/TrainTrack |
-| Current version | **v1.8.0** |
+| Current version | **v1.9.0** |
 | Stack | Vanilla ES6+, CSS custom properties, Service Worker, IndexedDB |
 | Deploy | GitHub Pages from `main` branch — push to main = live in ~60 seconds |
 
@@ -244,7 +244,7 @@ The live test also revealed a routing bug: Alerts and Settings views were "appen
 ### Landmine 1: SW cache version
 Every time you change CSS or JS, you MUST bump `CACHE_VERSION` in `sw.js` AND `Config.VERSION` in `app.js` AND `APP_VERSION` in `settingsView.js`. All three must match. Without this, returning users see old cached code.
 
-How the SW update works: old SW stays active until ALL tabs are closed. New SW installs but waits. On next tab open after all tabs closed, new SW activates and deletes old caches. First hard refresh after a deploy does NOT guarantee new code — user must close all tabs.
+How the SW update works: `sw.js` calls `self.skipWaiting()` on install and `clients.claim()` on activate, so a new SW takes over open tabs immediately and deletes the old caches. Pages that are already open keep running the JS they loaded; they get the new code on their next load (any reload). Bumping `CACHE_VERSION` is what makes the new SW install at all.
 
 ### Landmine 2: CSS import order
 `legacy.css` is imported last in `styles.css` and is intentionally empty. If you add rules to it, they will override everything. If you need a new CSS file, import it BEFORE `legacy.css`. The rule: **later in the cascade = wins**.
@@ -311,9 +311,16 @@ A state-architecture audit found implicit state machines with confirmed races (R
 | ISM-05 tracker | async result guarded by train number + DOM display; nav exit left `_trackerFor` set | `createSession()` token, closed by the router's `onHide` |
 | ISM-06 alerts | a failed load was cached as "no disruptions" | resource record; failure shows "Couldn't load service alerts" with retry; 30-min reuse |
 | ISM-07 views | three modules set `display`; a fast Alerts→Settings tap left a stale fade class | central router + guarded animation frame |
-| ISM-08 proxy | concurrent misses all went upstream; any 1–10 char code forwarded; 404s uncached; unbounded maps | shared in-flight requests, `KNOWN_STATIONS` allowlist (keep in sync — a test checks), 400/404 cached 10 min, bounded maps. Sharing is per Worker isolate: simultaneous requests landing on different isolates can still both reach RailRadar (needs a Durable Object/KV to fix) |
+| ISM-08 proxy | concurrent misses all went upstream; any 1–10 char code forwarded; 404s uncached; unbounded maps | `KNOWN_STATIONS` allowlist (keep in sync — a test checks), bounded maps; since v1.9.0 every upstream call goes through **one global Durable Object** (`RailRadarGate`, binding `GATE`): shared cache, shared in-flight requests and a persisted 429 backoff across all Worker instances |
 
 Departure alerts still only run while the app is open on screen (timers pause when hidden); background delivery would need push.
+
+### November 2026 — v1.9.0
+
+- Proxy: the `createGate()` logic runs in a single Durable Object (`wrangler.toml` binding `GATE`, migration `v1`, SQLite-backed — works on the Workers free plan). Verified live: 5 simultaneous requests for one station → 1 RailRadar request.
+- Live boards with a destination: trains that pass the destination on the way to somewhere else show "Check it stops at X — tap for stops" (a fast train may skip it; the board doesn't list stops). `unconfirmedStop` in `boardToTrains()`.
+- Old Safari: `Notification.requestPermission` callback form handled (`_requestPermission()` in `app.js`).
+- Tracker: no empty platform pills.
 
 ## 7. Current Feature Status (after v1.5.3)
 

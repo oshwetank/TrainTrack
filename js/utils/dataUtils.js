@@ -199,7 +199,8 @@ export function registerStationNames(pairs) {
  *    and drops long-distance trains, which start or end elsewhere.
  *  - to: optional destination code; kept when the train terminates there or
  *    `to` lies between the station and the train's destination on the line.
- *    (A fast train may still run through `to`; the board can't tell.)
+ *    A fast train may still run through `to` and the board can't tell, so
+ *    such trains carry `unconfirmedStop: to` and the card says so.
  * Only locals that halt and depart within the next `windowMins` are kept.
  */
 export function boardToTrains(board, { stationCode, lineStations, line, to = null, now = new Date(), windowMins = 120, limit = 5 }) {
@@ -245,6 +246,9 @@ export function boardToTrains(board, { stationCode, lineStations, line, to = nul
       minutesUntil: mins,
       isLive: true,
       live: { type: live.type, delayMinutes: live.type === 'scheduled' ? null : delay },
+      /* `to` lies on the way but isn't the terminus: the board can't say
+         whether this (possibly fast) train stops there */
+      unconfirmedStop: to && train.destination !== to ? to : null,
     });
   });
 

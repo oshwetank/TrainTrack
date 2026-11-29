@@ -10,11 +10,14 @@
  * TrainTrack user shares, so the proxy:
  *   - only forwards the two endpoints the app uses (ROUTES below), and only
  *     for station codes the app knows (KNOWN_STATIONS);
- *   - shares one upstream request between concurrent callers (coalesce);
- *   - caches each answer — 200s for CACHE_TTL_S, 400/404s for NEGATIVE_TTL_S —
- *     so repeated questions don't reach RailRadar;
- *   - remembers a 429 from RailRadar and stops calling upstream until
- *     Retry-After (or QUOTA_BACKOFF_S) has passed;
+ *   - sends every upstream call through ONE gate — a single, global Durable
+ *     Object (RailRadarGate, binding GATE) — so that, across all Worker
+ *     instances and data centres:
+ *       · concurrent callers share one upstream request (coalesce);
+ *       · answers are cached — 200s for CACHE_TTL_S, 400/404s for
+ *         NEGATIVE_TTL_S — so repeated questions don't reach RailRadar;
+ *       · after a 429 nothing calls upstream until Retry-After (or
+ *         QUOTA_BACKOFF_S); this state survives the object being evicted;
  *   - rate limits each IP to RATE_LIMIT_REQUESTS per minute.
  * All in-memory maps are bounded (MAX_ENTRIES, oldest evicted first).
  *
@@ -105,12 +108,107 @@ export function matchRoute(path) {
   return null;
 }
 
-// In-memory stores (per Worker isolate; reset when the isolate restarts)
+/**
+ * The single path to RailRadar. Holds the answer cache, in-flight requests
+ * and quota backoff. Pure apart from the injected fetchImpl, clock and
+ * (optional, persistent) storage, so it is unit-testable; RailRadarGate
+ * runs exactly one instance of it for the whole deployment.
+ * get() resolves to { status, body?, retryAfter?, cache, quota }.
+ */
+export function createGate({ fetchImpl, apiKey, now = () => Date.now(), storage = null }) {
+  const answers  = createTtlCache(MAX_ENTRIES);
+  const inflight = new Map();
+  let blockedUntil = 0;
+  let quota = null;
+  let loaded = !storage;
+
+  async function load() {
+    if (loaded) return;
+    loaded = true;
+    blockedUntil = (await storage.get('blockedUntil')) ?? 0;
+    quota = (await storage.get('quota')) ?? null;
+  }
+
+  async function upstream(url, key) {
+    let res;
+    try {
+      res = await fetchImpl(url, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+          'Accept': 'application/json',
+          'User-Agent': 'TrainTrack-PWA/1.9',
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch (err) {
+      return { status: err?.name === 'TimeoutError' ? 504 : 502 };
+    }
+
+    const remaining = res.headers.get('X-RateLimit-Remaining-Month');
+    if (remaining != null) {
+      quota = Number(remaining);
+      await storage?.put('quota', quota);
+    }
+
+    if (res.status === 429) {
+      const retry = Number(res.headers.get('Retry-After')) || QUOTA_BACKOFF_S;
+      blockedUntil = now() + retry * 1000;
+      await storage?.put('blockedUntil', blockedUntil);
+      return { status: 429, retryAfter: retry };
+    }
+
+    const answer = res.ok ? { status: 200, body: await res.text() } : { status: res.status };
+    if (answer.status === 200) answers.set(key, answer, CACHE_TTL_S * 1000, now());
+    else if (answer.status === 400 || answer.status === 404) answers.set(key, answer, NEGATIVE_TTL_S * 1000, now());
+    return answer;
+  }
+
+  return {
+    async get(url, key) {
+      await load();
+      const hit = answers.get(key, now());
+      if (hit) return { ...hit, cache: 'HIT', quota };
+      if (now() < blockedUntil) {
+        return { status: 429, retryAfter: Math.ceil((blockedUntil - now()) / 1000), cache: 'BLOCKED', quota };
+      }
+      const answer = await coalesce(inflight, key, () => upstream(url, key));
+      return { ...answer, cache: 'MISS', quota };
+    },
+  };
+}
+
+/** Durable Object hosting the one global gate (see wrangler.toml) */
+export class RailRadarGate {
+  constructor(ctx, env) {
+    this.gate = createGate({
+      fetchImpl: (url, opts) => fetch(url, opts),
+      apiKey: env.RAILRADAR_API_KEY,
+      storage: ctx.storage,
+    });
+  }
+
+  async fetch(request) {
+    const { url, key } = await request.json();
+    return Response.json(await this.gate.get(url, key));
+  }
+}
+
+/* Fallback when the GATE binding is missing (e.g. a local run without
+   Durable Objects): one gate per isolate. */
+let _localGate = null;
+async function askGate(env, url, key) {
+  if (env.GATE) {
+    const stub = env.GATE.get(env.GATE.idFromName('railradar'));
+    const res = await stub.fetch('https://gate.invalid/', { method: 'POST', body: JSON.stringify({ url, key }) });
+    return res.json();
+  }
+  _localGate ??= createGate({ fetchImpl: (u, o) => fetch(u, o), apiKey: env.RAILRADAR_API_KEY });
+  return _localGate.get(url, key);
+}
+
+// Per-isolate rate limits (approximate by design; quota protection is global)
 const rateLimits = createTtlCache(MAX_ENTRIES);   /* ip → { count } per window */
-const answers    = createTtlCache(MAX_ENTRIES);   /* cacheKey → { status, body } */
-const inflight   = new Map();                     /* cacheKey → Promise<answer> */
-let   upstreamBlockedUntil = 0;   /* epoch ms; set when RailRadar returns 429 */
-let   lastQuota = null;           /* last X-RateLimit-Remaining-Month seen */
 
 function isRateLimited(ip) {
   const entry = rateLimits.get(ip);
@@ -147,66 +245,34 @@ function errorResponse(status, message, origin, extra = {}) {
   );
 }
 
-function answerResponse(answer, origin, cacheState) {
-  if (answer.status !== 200) {
-    return errorResponse(answer.status, `RailRadar returned ${answer.status}`, origin, { 'X-TrainTrack-Cache': cacheState });
-  }
-  const headers = {
-    'Content-Type': 'application/json',
-    'Cache-Control': `public, max-age=${CACHE_TTL_S}`,
-    'X-TrainTrack-Cache': cacheState,
-    ...corsHeaders(origin),
-  };
-  if (lastQuota != null) headers['X-RateLimit-Remaining-Month'] = String(lastQuota);
-  return new Response(answer.body, { status: 200, headers });
-}
-
-/* One upstream request → { status, body } or a thrown error carrying the
-   response to send. 200/400/404 answers are cached. */
-async function fetchUpstream(upstreamUrl, cacheKey, env, ctx) {
-  let res;
-  try {
-    res = await fetch(upstreamUrl, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${env.RAILRADAR_API_KEY}`,
-        'Accept': 'application/json',
-        'User-Agent': 'TrainTrack-PWA/1.8',
-      },
-      signal: AbortSignal.timeout(8000),
-    });
-  } catch (err) {
-    return { status: err.name === 'TimeoutError' ? 504 : 502, body: null };
-  }
-
-  const remaining = res.headers.get('X-RateLimit-Remaining-Month');
-  if (remaining != null) lastQuota = Number(remaining);
-
-  if (res.status === 429) {
-    const retry = Number(res.headers.get('Retry-After')) || QUOTA_BACKOFF_S;
-    upstreamBlockedUntil = Date.now() + retry * 1000;
-    return { status: 429, body: null, retryAfter: retry };
-  }
-
-  const body = res.ok ? await res.text() : null;
-  const answer = { status: res.ok ? 200 : res.status, body };
-
-  if (answer.status === 200) {
-    answers.set(cacheKey.url, answer, CACHE_TTL_S * 1000);
-    if (globalThis.caches?.default) {
-      const toCache = new Response(body, {
-        headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${CACHE_TTL_S}` },
+/* Turn a gate answer into the response the app sees */
+function gateResponse(answer, origin) {
+  const extra = { 'X-TrainTrack-Cache': answer.cache };
+  if (answer.quota != null) extra['X-RateLimit-Remaining-Month'] = String(answer.quota);
+  switch (answer.status) {
+    case 200:
+      return new Response(answer.body, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': `public, max-age=${CACHE_TTL_S}`,
+          ...corsHeaders(origin),
+          ...extra,
+        },
       });
-      ctx?.waitUntil?.(caches.default.put(cacheKey, toCache).catch(() => {}));
-    }
-  } else if (answer.status === 400 || answer.status === 404) {
-    answers.set(cacheKey.url, answer, NEGATIVE_TTL_S * 1000);
+    case 429:
+      return errorResponse(429, 'Live data quota exhausted', origin, { ...extra, 'Retry-After': String(answer.retryAfter) });
+    case 502:
+      return errorResponse(502, 'RailRadar API unreachable', origin, extra);
+    case 504:
+      return errorResponse(504, 'RailRadar API timed out', origin, extra);
+    default:
+      return errorResponse(answer.status, `RailRadar returned ${answer.status}`, origin, extra);
   }
-  return answer;
 }
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env) {
     const origin = request.headers.get('Origin') || '';
     const url = new URL(request.url);
 
@@ -241,37 +307,17 @@ export default {
     const upstreamPath = route.build(match);
     const upstreamUrl = `${RAILRADAR_BASE}${upstreamPath}${qs ? '?' + qs : ''}`;
 
-    // Shared cache: memory first, then the Cloudflare cache
-    const cacheKey = new Request(`https://traintrack-cache.invalid${upstreamPath}?${qs}`);
-    const mem = answers.get(cacheKey.url);
-    if (mem) return answerResponse(mem, origin, 'HIT');
-    const edge = globalThis.caches?.default ? await caches.default.match(cacheKey).catch(() => null) : null;
-    if (edge) {
-      const answer = { status: 200, body: await edge.text() };
-      answers.set(cacheKey.url, answer, CACHE_TTL_S * 1000);
-      return answerResponse(answer, origin, 'HIT');
-    }
-
-    // Quota exhausted recently — don't spend more requests
-    if (Date.now() < upstreamBlockedUntil) {
-      const wait = Math.ceil((upstreamBlockedUntil - Date.now()) / 1000);
-      return errorResponse(429, 'Live data quota exhausted', origin, { 'Retry-After': String(wait) });
-    }
-
-    // Rate limiting by IP (cache hits above are free)
+    // Rate limiting by IP
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
     if (isRateLimited(ip)) {
       return errorResponse(429, 'Rate limit exceeded. Max 60 requests per minute.', origin, { 'Retry-After': '60' });
     }
 
-    // One upstream request per key at a time; concurrent callers share it
-    const answer = await coalesce(inflight, cacheKey.url, () => fetchUpstream(upstreamUrl, cacheKey, env, ctx));
-    if (answer.status === 429) {
-      return errorResponse(429, 'Live data quota exhausted', origin, { 'Retry-After': String(answer.retryAfter) });
+    // Everything else — cache, shared requests, quota backoff — is global
+    try {
+      return gateResponse(await askGate(env, upstreamUrl, `${upstreamPath}?${qs}`), origin);
+    } catch {
+      return errorResponse(502, 'Live data gate unavailable', origin);
     }
-    if (answer.status === 502 || answer.status === 504) {
-      return errorResponse(answer.status, answer.status === 504 ? 'RailRadar API timed out' : 'RailRadar API unreachable', origin);
-    }
-    return answerResponse(answer, origin, 'MISS');
   },
 };

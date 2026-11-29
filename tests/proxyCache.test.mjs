@@ -53,3 +53,69 @@ test('allowlist covers every suburban station the app can ask about (no drift)',
     .filter(c => !KNOWN_STATIONS.has(c));
   assert.deepEqual(missing, []);
 });
+
+/* ── Global gate (runs inside one Durable Object in production) ─────────── */
+import { createGate } from '../proxy/worker.js';
+
+function fakeUpstream(responses) {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    await new Promise(r => setTimeout(r, 5));
+    const r = responses.shift() ?? { status: 200, body: '{"ok":1}' };
+    return new Response(r.body ?? null, { status: r.status, headers: r.headers ?? {} });
+  };
+  return { calls, fetchImpl };
+}
+
+test('gate: concurrent requests for one key make one upstream call', async () => {
+  const up = fakeUpstream([]);
+  const gate = createGate({ fetchImpl: up.fetchImpl, apiKey: 'k' });
+  const answers = await Promise.all([1, 2, 3].map(() => gate.get('https://x/a', 'a')));
+  assert.equal(up.calls.length, 1);
+  assert.ok(answers.every(a => a.status === 200 && a.body === '{"ok":1}'));
+});
+
+test('gate: cached answer is served without an upstream call', async () => {
+  let t = 0;
+  const up = fakeUpstream([]);
+  const gate = createGate({ fetchImpl: up.fetchImpl, apiKey: 'k', now: () => t });
+  await gate.get('https://x/a', 'a');
+  t = 60_000;
+  assert.equal((await gate.get('https://x/a', 'a')).cache, 'HIT');
+  t = 121_000;
+  assert.equal((await gate.get('https://x/a', 'a')).cache, 'MISS');
+  assert.equal(up.calls.length, 2);
+});
+
+test('gate: 404 is cached; 502 is not', async () => {
+  const up = fakeUpstream([{ status: 404 }, { status: 502 }, { status: 200, body: '{}' }]);
+  const gate = createGate({ fetchImpl: up.fetchImpl, apiKey: 'k' });
+  assert.equal((await gate.get('u1', 'nf')).status, 404);
+  assert.equal((await gate.get('u1', 'nf')).cache, 'HIT');
+  assert.equal((await gate.get('u2', 'flaky')).status, 502);
+  assert.equal((await gate.get('u2', 'flaky')).status, 200);
+});
+
+test('gate: 429 blocks every key until Retry-After, and the block persists', async () => {
+  let t = 0;
+  const store = new Map();
+  const storage = { get: async k => store.get(k), put: async (k, v) => { store.set(k, v); } };
+  const up = fakeUpstream([{ status: 429, headers: { 'Retry-After': '600', 'X-RateLimit-Remaining-Month': '0' } }]);
+  const gate = createGate({ fetchImpl: up.fetchImpl, apiKey: 'k', now: () => t, storage });
+  assert.equal((await gate.get('u', 'a')).status, 429);
+  const blocked = await gate.get('u', 'b');
+  assert.equal(blocked.cache, 'BLOCKED'); assert.equal(blocked.quota, 0);
+  assert.equal(up.calls.length, 1);
+  /* a fresh gate (object evicted and recreated) still honours the block */
+  const gate2 = createGate({ fetchImpl: up.fetchImpl, apiKey: 'k', now: () => t + 1000, storage });
+  assert.equal((await gate2.get('u', 'c')).cache, 'BLOCKED');
+  t = 600_001;
+  const gate3 = createGate({ fetchImpl: up.fetchImpl, apiKey: 'k', now: () => t, storage });
+  assert.equal((await gate3.get('u', 'd')).status, 200);
+});
+
+test('gate: network failure is a 502 answer, not a thrown error', async () => {
+  const gate = createGate({ fetchImpl: async () => { throw new TypeError('network'); }, apiKey: 'k' });
+  assert.equal((await gate.get('u', 'a')).status, 502);
+});

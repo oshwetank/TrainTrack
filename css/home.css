@@ -584,3 +584,11 @@ section h3 {
 
 /* Keep the bookmark at the right edge when the card header wraps */
 .train-header .save-btn { margin-left: auto; }
+
+/* Destination filter on live boards: the board can't confirm this stop */
+.stop-hint {
+  margin-top: var(--space-xs);
+  font-size: var(--font-size-sm);
+  font-style: italic;
+  color: var(--text-secondary);   /* --warning fails AA contrast at this size */
+}
