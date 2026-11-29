@@ -24,10 +24,12 @@
 }
 
 .btn-secondary {
-  background: white;
-  color: var(--primary);
-  border-color: var(--primary);
+  background: var(--surface);
+  color: var(--focus-ring);
+  border-color: currentColor;
 }
+
+.btn-secondary:hover { background: var(--surface-low); }
 
 /* Badge Components */
 .badge {
@@ -168,32 +170,6 @@
   color: var(--text-tertiary);
   padding: var(--space-xs) 0;
   white-space: nowrap;
-}
-
-/* ── View Transitions ────────────────────────────────────────────────────── */
-.view-transition {
-  opacity: 0;
-  transform: translateY(6px);
-  transition: opacity var(--transition-base), transform var(--transition-base);
-  pointer-events: none;
-}
-
-.view-active {
-  opacity: 1 !important;
-  transform: translateY(0) !important;
-  pointer-events: auto !important;
-}
-
-.home-container {
-  transition: opacity var(--transition-base);
-}
-
-/* ── Journey Badge Enhancements ──────────────────────────────────────────── */
-.journey-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
 }
 
 .journey-swap {

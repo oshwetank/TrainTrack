@@ -1,9 +1,13 @@
-/* Amber Dawn Design System — Transit Flow v1.5.1 */
+/* TrainTrack coastal palette */
 :root {
   /* ── Brand ────────────────────────────────────────────────── */
-  --primary:       #E55934;
-  --primary-dark:  #7A3F25;   /* WCAG AA on light bg; used for text/borders */
-  --primary-light: #FAC9BB;   /* True light tint of #E55934 */
+  --primary:       #09776F;
+  --primary-dark:  #175957;   /* WCAG AA on light bg; used for text/borders */
+  --primary-light: #A2ECDD;   /* True light tint of #E55934 */
+
+  --hero-bg:       #C6F2DE;
+  --hero-shade:    #BDE5F4;
+  --focus-ring:    #076B67;
 
   /* ── Line Colours ─────────────────────────────────────────── */
   --western:       #E55934;
@@ -20,12 +24,12 @@
   --interstate:    #4361EE;
 
   /* ── Neutrals (light mode) ────────────────────────────────── */
-  --background:    #FDFBF7;
+  --background:    #F4FBF9;
   --surface:       #FFFFFF;
-  --surface-low:   #F5F3EE;
-  --text-primary:  #2B2A29;
-  --text-secondary:#6B6B6B;
-  --text-tertiary: #9E9E9E;
+  --surface-low:   #E6F4F1;
+  --text-primary:  #173F47;
+  --text-secondary:#47646A;
+  --text-tertiary: #56757A;
   --border:        rgba(0,0,0,0.08);
 
   /* ── Status ───────────────────────────────────────────────── */
@@ -86,10 +90,11 @@
 
 /* ── Dark Mode ──────────────────────────────────────────────── */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background:    #12121D;
-    --surface:       #1E1E2E;
-    --surface-low:   #16162A;
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --background:    #10282D;
+    --surface:       #19373B;
+    --surface-low:   #21454A;
     --text-primary:  #E4E4E7;
     --text-secondary:#A1A1AA;
     --text-tertiary: #71717A;
@@ -101,9 +106,10 @@
 }
 
 [data-theme="dark"] {
-  --background:    #12121D;
-  --surface:       #1E1E2E;
-  --surface-low:   #16162A;
+  color-scheme: dark;
+  --background:    #10282D;
+  --surface:       #19373B;
+  --surface-low:   #21454A;
   --text-primary:  #E4E4E7;
   --text-secondary:#A1A1AA;
   --text-tertiary: #71717A;
@@ -140,4 +146,38 @@ h3 { font-size: var(--font-size-lg); }
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+[hidden] { display: none !important; }
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+[data-theme="dark"] { --focus-ring: var(--primary-light); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --focus-ring: var(--primary-light); }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.app-screen {
+  width: min(100%, 720px);
+  margin-inline: auto;
+  padding: max(var(--space-md), env(safe-area-inset-top)) var(--space-md)
+    calc(88px + env(safe-area-inset-bottom));
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.55;
 }

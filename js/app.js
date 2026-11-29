@@ -1,9 +1,11 @@
 import { createTrainCard } from './components/trainCard.js';
-import { initJourneyTracker, updateETA, stopJourneyTracking } from './components/journeyTracker.js';
-import { initBottomNav, setActiveViewToHome } from './components/bottomNav.js';
+import { initJourneyTracker, stopJourneyTracking } from './components/journeyTracker.js';
+import { initBottomNav } from './components/bottomNav.js';
 import { initSearch } from './components/searchUI.js';
-import { getGreeting, calculateCountdown, calculateETA } from './utils/timeUtils.js';
-import { getNextDepartures, escapeHTML, timeoutSignal } from './utils/dataUtils.js';
+import { initAlertsView } from './components/alertsView.js';
+import { initSettingsView } from './components/settingsView.js';
+import { calculateCountdown, formatTime, isFollowingDay, minutesUntil } from './utils/timeUtils.js';
+import { getJourney, getNextDepartures, icon, LINE_NAMES, trainId, escapeHTML, timeoutSignal } from './utils/dataUtils.js';
 
 /**
  * TrainTrack - app.js
@@ -11,7 +13,7 @@ import { getNextDepartures, escapeHTML, timeoutSignal } from './utils/dataUtils.
  *
  * Architecture: Single TrainTrack namespace, Vanilla JS (zero framework)
  * Strategy:    Stale-While-Revalidate - render schedules.json instantly,
- *              hydrate with RailRadar live data in background.
+ *              look up RailRadar reports separately on demand.
  *              Background Sync API for schedule refresh on reconnect.
  * Performance: All DOM mutations via requestAnimationFrame
  *              60-second live polling (paused on Page Visibility hidden)
@@ -20,7 +22,7 @@ import { getNextDepartures, escapeHTML, timeoutSignal } from './utils/dataUtils.
  * Modules:
  *   TrainTrack.Config    - constants, API endpoints, cache keys
  *   TrainTrack.Store     - localStorage prefs/favs + IndexedDB schedule cache
- *   TrainTrack.API       - fetch wrapper with in-memory SWR cache
+ *   TrainTrack.API       - bundled timetable loader
  *   TrainTrack.Search    - O(n) station prefix-match autocomplete
  *   TrainTrack.App       - bootstrap & event orchestration
  */
@@ -39,17 +41,11 @@ const TrainTrack = (() => {
      1. CONFIG
      ========================================================================= */
   const Config = Object.freeze({
-    VERSION: '1.5.4',
+    VERSION: '1.9.0',
 
     /* Static dataset - served from same origin, always available */
     SCHEDULES_URL:    './schedules.json',
     DISRUPTIONS_URL:  './disruptions.json',
-
-    /* Cloudflare Worker CORS proxy — forwards to railradar.in with API key */
-    RAILRADAR_BASE: 'https://traintrack-proxy.oshwetank.workers.dev/proxy',
-
-    /* How long (ms) before a live API response is considered stale */
-    CACHE_TTL_MS: 60_000,
 
     /* Polling interval for live hydration */
     POLL_INTERVAL_MS: 60_000,
@@ -61,7 +57,7 @@ const TrainTrack = (() => {
     LS_FAVS:       'tt_favs',
     LS_CLOCK24:    'tt_clock24',
     LS_REFRESH:    'tt_autorefresh',
-    LS_DISMISSED:  'tt_dismissed_disruptions',
+    LS_THEME:      '__theme',
     WALK_TIME_KEY: 'traintrack_walk_time',
     DEFAULT_WALK_TIME: 10,
 
@@ -119,6 +115,7 @@ const TrainTrack = (() => {
         clock24:  ls_get(Config.LS_CLOCK24, true),
         autoref:  ls_get(Config.LS_REFRESH, true),
         walkTime: ls_get(Config.WALK_TIME_KEY, Config.DEFAULT_WALK_TIME),
+        theme:    ls_get(Config.LS_THEME, null),
       };
     }
     function savePrefs(patch) {
@@ -127,10 +124,15 @@ const TrainTrack = (() => {
       if ('to'      in patch) ls_set(Config.LS_TO,      patch.to);
       if ('clock24' in patch) ls_set(Config.LS_CLOCK24, patch.clock24);
       if ('autoref' in patch) ls_set(Config.LS_REFRESH, patch.autoref);
+      if ('walkTime' in patch) ls_set(Config.WALK_TIME_KEY, patch.walkTime);
+      if ('theme' in patch) ls_set(Config.LS_THEME, patch.theme);
     }
 
     /* -- 2c. Favourites -- */
-    function getFavourites() { return ls_get(Config.LS_FAVS, []); }
+    function getFavourites() {
+      const saved = ls_get(Config.LS_FAVS, []);
+      return Array.isArray(saved) ? saved.filter(item => item?.from && item.to && item.line) : [];
+    }
     function addFavourite(from, to, line) {
       const favs = getFavourites();
       const key = `${from}|${to}|${line}`;
@@ -194,97 +196,13 @@ const TrainTrack = (() => {
     return { getPrefs, savePrefs, getFavourites, addFavourite, removeFavourite, cacheSchedules, getCachedSchedules };
   })();
 
-  /* =========================================================================
-     3. API - Fetch with Stale-While-Revalidate
-     ========================================================================= */
-  const API = (() => {
-    /* In-memory response cache: key → { data, ts } */
-    const _cache = new Map();
-
-    /* -- 3a. Core fetch wrapper - JSON only -- */
-    async function _fetch(url, opts = {}) {
-      const res = await fetch(url, {
-        signal: opts.signal ?? timeoutSignal(8000),
-        headers: { 'Accept': 'application/json', ...(opts.headers ?? {}) },
-        ...opts,
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}: ${url}`);
-      return res.json();
-    }
-
-    /* -- 3b. Stale-While-Revalidate wrapper -- */
-    async function fetchSWR(key, fetchFn, opts = {}) {
-      const cached = _cache.get(key);
-      const now = Date.now();
-      const fresh = cached && (now - cached.ts < (opts.ttl ?? Config.CACHE_TTL_MS));
-
-      if (fresh) return { data: cached.data, fromCache: true };
-
-      /* If we have stale data, return it immediately and refresh in background */
-      if (cached) {
-        fetchFn().then(data => {
-          _cache.set(key, { data, ts: Date.now() });
-          opts.onRevalidate?.(data);
-        }).catch(e => console.warn('[API] Background revalidation failed:', e));
-        return { data: cached.data, fromCache: true, revalidating: true };
-      }
-
-      /* No cache at all - must await */
-      const data = await fetchFn();
-      _cache.set(key, { data, ts: Date.now() });
-      return { data, fromCache: false };
-    }
-
-    /* -- 3c. Load static schedules.json (always succeeds - local file) -- */
-    async function loadSchedules() {
-      const key = 'local:schedules';
-      return fetchSWR(key, () => _fetch(Config.SCHEDULES_URL), { ttl: Infinity });
-    }
-
-    /* -- 3d. RailRadar live station arrivals -----------------------------
-       Endpoint: GET /api/station/{stationCode}/arrivals
-       Free public endpoint - no key required for basic lookup.
-       Returns array of { trainNo, name, eta, delay, platform }
-       Falls back silently on network error or CORS block.              -- */
-    async function fetchLiveArrivals(stationCode, signal) {
-      const key = `live:arrivals:${stationCode}`;
-      return fetchSWR(key, async () => {
-        const url = `${Config.RAILRADAR_BASE}/station/${stationCode}/arrivals`;
-        return _fetch(url, { signal });
-      }, { ttl: Config.CACHE_TTL_MS });
-    }
-
-    /* -- 3e. RailRadar live train status ---------------------------------
-       Endpoint: GET /api/trains/{trainNo}/live
-       Returns { trainNo, currentStation, delay, nextStation, platform }
-       NOTE: This endpoint may be rate-limited or blocked by CORS in browser.
-       When unavailable, cards show "Live N/A" — schedule data is still shown. -- */
-    async function fetchTrainLive(trainNo, signal) {
-      const key = `live:train:${trainNo}`;
-      return fetchSWR(key, async () => {
-        const url = `${Config.RAILRADAR_BASE}/trains/${trainNo}/live`;
-        return _fetch(url, { signal });
-      }, { ttl: Config.CACHE_TTL_MS });
-    }
-
-    /* -- 3f. Batch live hydration for visible train cards -- */
-    async function hydrateBatch(trainNumbers) {
-      const settled = await Promise.allSettled(
-        trainNumbers.map(n => fetchTrainLive(n, timeoutSignal(8000)))
-      );
-
-      /* Build a map: trainNo → live data (undefined if failed) */
-      const map = {};
-      settled.forEach((result, i) => {
-        if (result.status === 'fulfilled') {
-          map[trainNumbers[i]] = result.value.data;
-        }
-      });
-      return map;
-    }
-
-    return { loadSchedules, fetchLiveArrivals, fetchTrainLive, hydrateBatch };
-  })();
+  const API = {
+    async loadSchedules() {
+      const response = await fetch(Config.SCHEDULES_URL, { signal: timeoutSignal(8000) });
+      if (!response.ok) throw new Error(`Timetable HTTP ${response.status}`);
+      return { data: await response.json() };
+    },
+  };
 
   /* =========================================================================
      4. SEARCH - station prefix-match autocomplete
@@ -322,419 +240,526 @@ const TrainTrack = (() => {
       return _stations.find(s => s.code === code && s.line === line) ?? null;
     }
 
-    return { index, query, getByCode };
+    return { index, query, getByCode, getStations: () => _stations };
   })();
 
-  /* =========================================================================
-     5. UI - DOM binding, RAF render queue
-     ========================================================================= */
-
-  // Initialize Amber Dawn UI
   const App = (() => {
-    let _scheduleData = null;
-    let _activeTrainPoll = null;
-    let _pollId = null;
-    let _alertId = null;
+    const home = document.getElementById('homeView');
+    const list = document.getElementById('trainList');
+    const hero = document.getElementById('nextTrainCard');
+    const originButton = document.getElementById('btnChooseOrigin');
+    const destinationButton = document.getElementById('btnChooseDestination');
+    const swapRoute = document.getElementById('btnSwapRoute');
+    const lines = [...document.querySelectorAll('.line-tab')];
+    const stationBoard = document.getElementById('btnRailStation');
+    let navigation;
+    let renderSearch;
+    let scheduleData;
+    let loadError = false;
+    let loading = false;
+    let view = 'home';
+    let renderedCards = [];
+    let visibleDepartures = [];
+    let currentJourney = null;
+    let railView;
+    let railOverview;
+    let renderRailRadar;
+    let railModule;
+    let updateScene;
+    let lastAlerted;
+    let poll;
 
-    /* -- 5a. Show loading skeleton in the train list -- */
-    function _setLoading(loading) {
-      const list = document.getElementById('trainList');
-      if (!list) return;
-      if (loading) {
-        list.innerHTML = `
-          <div class="loading-state" aria-live="polite" aria-label="Loading trains">
-            <div class="spinner" aria-hidden="true"></div>
-            <p>Loading trains…</p>
-          </div>`;
+    function prefs() {
+      const saved = Store.getPrefs();
+      const line = Config.LINES.includes(saved.line) ? saved.line : 'western';
+      const from = Search.getByCode(saved.from, line)?.code ?? null;
+      const to = saved.to !== from ? Search.getByCode(saved.to, line)?.code ?? null : null;
+      return { ...saved, line, from, to };
+    }
+
+    function stationName(code, line) {
+      return Search.getByCode(code, line)?.name ?? code;
+    }
+
+    function writeRoute(line, from, to) {
+      Store.savePrefs({ line, from, to: from === to ? null : to });
+      renderHome();
+      scheduleDepartureAlert();
+    }
+
+    function setLine(line) {
+      const current = prefs();
+      if (line === current.line) return;
+      const from = Search.getByCode(current.from, line)?.code ?? null;
+      const to = from ? Search.getByCode(current.to, line)?.code ?? null : null;
+      writeRoute(line, from, to);
+    }
+
+    function openSearch(mode, trigger) {
+      navigation.go(mode, { trigger });
+    }
+
+    function applyShortcut() {
+      const url = new URL(location.href);
+      const line = url.searchParams.get('line');
+      const from = url.searchParams.get('from');
+      const to = url.searchParams.get('to');
+      if (!Config.LINES.includes(line) || !Search.getByCode(from, line)) return;
+      Store.savePrefs({ line, from, to: to !== from && Search.getByCode(to, line) ? to : null });
+      ['line', 'from', 'to'].forEach(key => url.searchParams.delete(key));
+      history.replaceState(history.state, '', url);
+    }
+
+    async function loadSchedules() {
+      if (loading) return;
+      loading = true;
+      loadError = false;
+      if (!scheduleData) renderHome();
+      try {
+        const fresh = API.loadSchedules().catch(error => ({ error }));
+        const cached = await Store.getCachedSchedules().catch(() => null);
+        if (cached && !scheduleData) {
+          scheduleData = cached;
+          Search.index(cached);
+          applyShortcut();
+          refreshScheduleViews();
+        }
+        const { data, error } = await fresh;
+        if (error) throw error;
+        scheduleData = data;
+        Search.index(data);
+        applyShortcut();
+        Store.cacheSchedules(data).catch(error => console.warn('[Store] IDB write failed:', error));
+      } catch (error) {
+        loadError = !scheduleData;
+        if (loadError) console.warn('[TrainTrack] Schedule data unavailable:', error);
+      } finally {
+        loading = false;
+        refreshScheduleViews();
+        scheduleDepartureAlert();
       }
     }
 
-    /* -- 5b. Wire line-tab buttons; restore active tab from saved prefs -- */
-    function _initLineTabs() {
-      const tabs = document.querySelectorAll('.line-tab');
-      const savedLine = Store.getPrefs().line || 'western';
+    function refreshScheduleViews() {
+      renderHome();
+      if (view === 'search-to' && scheduleData && !prefs().from) {
+        navigation.go('search-from', { replace: true });
+      } else if (view.startsWith('search-')) renderSearch(view, prefs(), false);
+      if (view === 'journey' && !currentJourney) renderJourney(history.state?.train)?.focus();
+    }
 
-      /* Restore active state */
-      tabs.forEach(tab => {
-        const isActive = tab.dataset.line === savedLine;
-        tab.classList.toggle('active', isActive);
-        if (isActive) tab.setAttribute('aria-current', 'page');
-        else           tab.removeAttribute('aria-current');
+    function showView(nextView, train, parts) {
+      railView = undefined;
+      if (view === 'journey') {
+        stopJourneyTracking();
+        currentJourney = null;
+      }
+      view = nextView;
+      updateScene?.();
+      if (view === 'home') {
+        if (needsDeparturesRefresh()) renderHome();
+        return home.querySelector('h1');
+      }
+      if (view === 'search-from' || view === 'search-to') {
+        if (view === 'search-to' && scheduleData && !prefs().from) {
+          navigation.go('search-from', { replace: true });
+          return;
+        }
+        return renderSearch(view, prefs());
+      }
+      if (view === 'journey') return renderJourney(train);
+      if (view === 'rail' || view === 'rail-train') return showRail(view === 'rail-train', parts);
+      if (view === 'alerts') return initAlertsView(document.getElementById('alertsView'), {
+        stationName, clock24: prefs().clock24,
+        openRailChanges: () => navigation.go('rail', { parts: ['changes'] }),
       });
+      return initSettingsView(document.getElementById('settingsView'), {
+        prefs: prefs(),
+        version: Config.VERSION,
+        onChange: patch => {
+          Store.savePrefs(patch);
+          if ('clock24' in patch) renderHome();
+          if ('walkTime' in patch) scheduleDepartureAlert();
+        },
+        onRemindersEnabled: scheduleDepartureAlert,
+      });
+    }
 
-      /* Click handler */
-      tabs.forEach(tab => {
-        tab.addEventListener('click', () => {
-          _requestNotifPermission();
-          const selectedLine = tab.dataset.line;
-
-          tabs.forEach(t => {
-            t.classList.remove('active');
-            t.removeAttribute('aria-current');
-          });
-          tab.classList.add('active');
-          tab.setAttribute('aria-current', 'page');
-
-          Store.savePrefs({ line: selectedLine });
-          if (_scheduleData) _renderHome();
+    function showRail(isTrain, parts) {
+      const container = document.getElementById(isTrain ? 'railTrainView' : 'railView');
+      if (!renderRailRadar) {
+        const label = isTrain ? 'Train details' : 'RailRadar';
+        container.innerHTML = `
+          <header class="view-header">
+            <h1 tabindex="-1">${label}</h1>
+            ${isTrain ? `<button type="button" class="sheet-close" aria-label="Close train details">${icon('close')}</button>` : ''}
+          </header>
+          <p class="rail-status" role="status">Loading RailRadar tools…</p>`;
+        container.querySelector('.sheet-close')?.addEventListener('click', () => navigation.backTo('rail'));
+        const heading = container.querySelector('h1');
+        const current = () => heading.isConnected && !container.hidden && (!isTrain || container.open);
+        railModule ??= import('./components/railRadarView.js')
+          .then(module => { renderRailRadar = module.initRailRadarView; })
+          .catch(error => { railModule = undefined; throw error; });
+        railModule.then(() => {
+          if (!current()) return;
+          const restoreFocus = document.activeElement === heading;
+          const nextHeading = showRail(isTrain, parts);
+          if (restoreFocus) nextHeading.focus({ preventScroll: true });
+        }, () => {
+          if (!current()) return;
+          container.querySelector('.rail-status').textContent = 'RailRadar tools could not load.';
+          const retry = document.createElement('button');
+          retry.className = 'btn btn-secondary';
+          retry.type = 'button';
+          retry.textContent = 'Try again';
+          retry.addEventListener('click', () => showRail(isTrain, parts).focus());
+          container.append(retry);
         });
+        return heading;
+      }
+
+      const clock24 = prefs().clock24;
+      const key = JSON.stringify([parts, clock24]);
+      if (isTrain && !railOverview) {
+        railOverview = {
+          key: JSON.stringify([[], clock24]),
+          instance: renderRailRadar(document.getElementById('railView'), { navigation, parts: [], clock24 }),
+        };
+      }
+      if (!isTrain && railOverview?.key === key) railView = railOverview.instance;
+      else {
+        railView = renderRailRadar(container, { navigation, parts, isTrain, clock24, homeDestination: prefs().to });
+        if (!isTrain) railOverview = { key, instance: railView };
+      }
+      return railView.heading;
+    }
+
+    function matchingDepartures(route = prefs()) {
+      if (!route.from) return [];
+      return getNextDepartures(scheduleData?.trains?.[route.line] ?? [], route.from, route.to);
+    }
+
+    function setEmpty(title, hint, label, onClick, busy = false) {
+      hero.hidden = true;
+      list.innerHTML = `
+        <div class="empty-state" role="status">
+          ${busy ? '<div class="spinner" aria-hidden="true"></div>' : ''}
+          <strong>${title}</strong>
+          <p class="empty-hint">${hint}</p>
+        </div>`;
+      if (!label) return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-secondary';
+      button.textContent = label;
+      button.addEventListener('click', () => onClick(button));
+      list.firstElementChild.append(button);
+    }
+
+    function renderHome() {
+      const route = prefs();
+      const { line, from, to, clock24 } = route;
+      const available = Boolean(scheduleData);
+      lines.forEach(button => {
+        const active = button.dataset.line === line;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+        button.disabled = !available;
       });
+      originButton.disabled = !available;
+      document.getElementById('btnHeaderSearch').disabled = !available;
+      destinationButton.disabled = !from;
+      swapRoute.disabled = !from || !to;
+      document.getElementById('originName').textContent = from ? stationName(from, line) : 'Choose station';
+      document.getElementById('destinationName').textContent = to ? stationName(to, line) : 'Any destination';
+      renderSavedJourneys();
+
+      renderedCards = [];
+      visibleDepartures = [];
+      if (!available) {
+        if (loadError) setEmpty('Train data unavailable', 'Reconnect to load the timetable.', 'Try again', loadSchedules);
+        else setEmpty('Loading timetable…', '', null, null, true);
+        return;
+      }
+      if (!from) {
+        setEmpty('Choose a departure station', `Select where you’ll board on ${escapeHTML(LINE_NAMES[line])}, or search across all lines.`, 'Choose station', () => openSearch('search-from', originButton));
+        return;
+      }
+
+      const departures = matchingDepartures(route);
+      if (!departures.length) {
+        if (to) setEmpty('No scheduled trains for this route', 'Choose another destination or see all departures from your station.', 'Show all destinations', () => {
+          writeRoute(line, from, null);
+          destinationButton.focus();
+        });
+        else setEmpty('No scheduled departures here', 'Choose another station to check the timetable.', 'Change departure station', () => openSearch('search-from', originButton));
+        return;
+      }
+
+      const soon = departures.filter(departure => minutesUntil(departure.at) <= 120);
+      visibleDepartures = (soon.length ? soon : departures).slice(0, 5);
+      list.replaceChildren();
+      const saved = Store.getFavourites();
+      for (const journey of visibleDepartures) {
+        const card = createTrainCard(journey, {
+          clock24,
+          stationName: code => stationName(code, line),
+          isSaved: saved.some(item => item.from === journey.from && item.to === journey.to && item.line === line),
+          onSave: () => toggleSaved(journey.from, journey.to, line),
+          onOpen: trigger => openJourney(journey, line, trigger),
+        });
+        renderedCards.push({ card, journey });
+        list.append(card);
+      }
+      renderHero(visibleDepartures[0], line, clock24);
+    }
+
+    function renderHero(journey, line, clock24) {
+      const from = escapeHTML(stationName(journey.from, line));
+      const to = escapeHTML(stationName(journey.to, line));
+      const time = formatTime(journey.at, clock24);
+      const tomorrow = isFollowingDay(journey.at);
+      hero.hidden = false;
+      hero.innerHTML = `
+        <p class="hero-label">${icon('shuttle')} Next scheduled train</p>
+        <div class="hero-body">
+          <div class="hero-route-info">
+            <h2>${from} → ${to}</h2>
+            <p class="hero-platform">${tomorrow ? 'Tomorrow · ' : ''}${time}${journey.platform ? ` · Platform ${escapeHTML(journey.platform)}` : ''}</p>
+          </div>
+          <div class="hero-ring-wrapper" id="hero-ring-label" role="img">
+            <div class="hero-ring" aria-hidden="true">
+              <span class="hero-countdown" id="hero-countdown"></span>
+              <span class="hero-unit">min</span>
+            </div>
+          </div>
+        </div>
+        <button class="cta-button hero-cta" type="button" id="btnHeroJourney" aria-haspopup="dialog">View journey${icon('right')}</button>`;
+      const button = document.getElementById('btnHeroJourney');
+      button.addEventListener('click', () => openJourney(journey, line, button));
+      updateCountdowns();
+    }
+
+    function openJourney(journey, line, trigger) {
+      const { id, from, to, at } = journey;
+      navigation.go('journey', { train: { id, line, from, to, at }, trigger });
+    }
+
+    function renderJourney(selection) {
+      const container = document.getElementById('journeyTracker');
+      const train = selection && scheduleData?.trains?.[selection.line]?.find(t => trainId(t) === selection.id);
+      const journey = train && getJourney(train, selection.from, selection.to);
+      if (!journey) {
+        container.innerHTML = `
+          <div class="view-header"><h1 tabindex="-1">Journey details</h1></div>
+          <div class="empty-state" role="status">
+            <p>${loading && selection ? 'Loading journey…' : 'Choose a departure from Home to see its journey.'}</p>
+            <button class="btn btn-secondary" type="button">Back to departures</button>
+          </div>`;
+        container.querySelector('button').addEventListener('click', navigation.backHome);
+        return container.querySelector('h1');
+      }
+      journey.at = selection.at;
+      currentJourney = journey;
+      const tracker = initJourneyTracker(container, journey, {
+        back: navigation.backHome,
+        clock24: prefs().clock24,
+        stationName: code => stationName(code, selection.line),
+        openStationBoard: () => openRailStation(journey.from, selection.line),
+      });
+      return tracker.heading;
+    }
+
+    function toggleSaved(from, to, line) {
+      const saved = Store.getFavourites().some(item => item.from === from && item.to === to && item.line === line);
+      if (saved) Store.removeFavourite(from, to, line);
+      else Store.addFavourite(from, to, line);
+      renderSavedJourneys();
+      updateSavedButtons();
+    }
+
+    function updateSavedButtons() {
+      const saved = Store.getFavourites();
+      const line = prefs().line;
+      renderedCards.forEach(({ card, journey }) => {
+        card.setSaved(saved.some(item => item.from === journey.from && item.to === journey.to && item.line === line));
+      });
+    }
+
+    function renderSavedJourneys() {
+      const container = document.querySelector('.journey-list');
+      container.replaceChildren();
+      for (const { from, to, line } of Store.getFavourites()) {
+        if (!Search.getByCode(from, line) || !Search.getByCode(to, line)) continue;
+        const names = `${stationName(from, line)} → ${stationName(to, line)}`;
+        const item = document.createElement('div');
+        item.className = 'journey-badge';
+        item.innerHTML = `
+          <button class="journey-select" type="button">${escapeHTML(names)}</button>
+          <button class="journey-swap" type="button" aria-label="Use reverse route" title="Use reverse route">${icon('swap')}</button>
+          <button class="journey-remove" type="button" aria-label="Remove saved journey" title="Remove saved journey">${icon('close')}</button>`;
+        item.querySelector('.journey-select').addEventListener('click', () => {
+          writeRoute(line, from, to);
+          originButton.focus();
+        });
+        item.querySelector('.journey-swap').addEventListener('click', () => {
+          writeRoute(line, to, from);
+          originButton.focus();
+        });
+        item.querySelector('.journey-remove').addEventListener('click', () => {
+          Store.removeFavourite(from, to, line);
+          renderSavedJourneys();
+          updateSavedButtons();
+          (container.querySelector('.journey-select') ?? originButton).focus();
+        });
+        container.append(item);
+      }
+      container.closest('section').hidden = !container.childElementCount;
+    }
+
+    function openRailStation(code, line) {
+      navigation.go('rail', { parts: ['station', '', stationName(code, line)] });
+    }
+
+    function refreshLive() {
+      if (!document.hidden) railView?.refresh(prefs().autoref);
+    }
+
+    function updateCountdowns() {
+      const next = visibleDepartures[0];
+      if (!next) return;
+      const remaining = minutesUntil(next.at);
+      const display = document.getElementById('hero-countdown');
+      hero.style.setProperty('--progress', `${Math.max(0, Math.min(100, (120 - remaining) / 1.2))}%`);
+      display.textContent = remaining > 120 ? '—' : String(Math.max(0, remaining));
+      hero.querySelector('.hero-unit').hidden = remaining > 120;
+      hero.querySelector('#hero-ring-label').setAttribute('aria-label', calculateCountdown(next.at));
+      renderedCards.forEach(({ card, journey }) => card.updateCountdown(journey.at));
+    }
+
+    function needsDeparturesRefresh() {
+      return visibleDepartures.length > 0 && minutesUntil(visibleDepartures[0].at) < 0;
+    }
+
+    async function scheduleDepartureAlert() {
+      if (!scheduleData || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      const route = prefs();
+      const next = matchingDepartures(route)[0];
+      if (!next) return;
+      const walk = Number(route.walkTime) || Config.DEFAULT_WALK_TIME;
+      const away = minutesUntil(next.at);
+      const key = `${next.id}:${next.from}:${next.at}`;
+      if (away <= 0 || away > walk + 10 || lastAlerted === key) return;
+      lastAlerted = key;
+      const title = 'TrainTrack · Time to leave';
+      const options = {
+        body: `${next.train.name || 'Your train'} departs in ${away} min. Walk time: ${walk} min.`,
+        icon: './icons/icon-192.png',
+        tag: 'departure-alert',
+        data: new URL('./#home', location.href).href,
+      };
+      try {
+        const registration = await navigator.serviceWorker?.getRegistration();
+        if (registration?.active) await registration.showNotification(title, options);
+        else new Notification(title, options);
+      } catch {
+        if (lastAlerted === key) lastAlerted = null;
+      }
+    }
+
+    function tick() {
+      if (view === 'home' && needsDeparturesRefresh()) renderHome();
+      else {
+        updateCountdowns();
+        refreshLive();
+      }
+      scheduleDepartureAlert();
+    }
+
+    function initTrainScene() {
+      const motion = matchMedia('(prefers-reduced-motion: no-preference)');
+      const scene = document.getElementById('railScene');
+      const replay = document.getElementById('replayTrain');
+      let played = false;
+      const play = () => {
+        if (!motion.matches || document.hidden) return;
+        played = true;
+        const animations = scene.getAnimations({ subtree: true });
+        if (!animations.length) scene.classList.add('scene-started', 'is-playing');
+        else animations.forEach(animation => { animation.currentTime = 0; animation.play(); });
+      };
+      function updateMotion() {
+        replay.hidden = !motion.matches;
+        if (!motion.matches || home.hidden || document.hidden) scene.classList.remove('is-playing');
+        else if (!played) play();
+      }
+      replay.addEventListener('click', play);
+      scene.querySelector('.rail-vehicle').addEventListener('animationend', () => scene.classList.remove('is-playing'));
+      motion.addEventListener('change', updateMotion);
+      document.addEventListener('visibilitychange', updateMotion);
+      return updateMotion;
     }
 
     async function boot() {
-      console.log(`[TrainTrack] Booting v${Config.VERSION} (Amber Dawn)…`);
+      navigation = initBottomNav(showView);
+      renderSearch = initSearch({
+        search: Search,
+        onBack: navigation.backHome,
+        onAnyDestination: () => {
+          const { line, from } = prefs();
+          writeRoute(line, from, null);
+          navigation.backHome();
+        },
+        onSelect: (station, mode) => {
+          const current = prefs();
+          if (mode === 'search-to') writeRoute(current.line, current.from, station.code);
+          else writeRoute(station.line, station.code, station.line === current.line ? current.to : null);
+          navigation.backHome();
+        },
+      });
 
-      initBottomNav();
-      _initLineTabs();
-      initSearch(App, Store, Search);
-
-      const greetingEl = document.getElementById('greeting');
-      if (greetingEl) greetingEl.textContent = getGreeting() + ', Traveler';
-
-      /* Show skeleton immediately */
-      _setLoading(true);
-
-      try {
-        const cached = await Store.getCachedSchedules();
-        if (cached) {
-          _scheduleData = cached;
-          Search.index(cached);
-          _renderHome();
-          _renderSavedJourneys();
-        }
-
-        const { data: freshData } = await API.loadSchedules();
-        _scheduleData = freshData;
-        await Store.cacheSchedules(freshData);
-        Search.index(freshData);
-        if (!cached) {
-          _renderHome();
-          _renderSavedJourneys();
-        }
-
-      } catch (e) {
-        console.error('[TrainTrack] Failed to load schedule data:', e);
-        const list = document.getElementById('trainList');
-        if (list) {
-          list.innerHTML = `
-            <div class="empty-state" role="alert">
-              <span class="empty-icon" aria-hidden="true">⚠️</span>
-              <p>Could not load train data.</p>
-              <p class="empty-hint">Check your connection and refresh.</p>
-            </div>`;
-        }
-      }
-
-      _updateCountdowns();
-      _pollId  = setInterval(_updateCountdowns, 60_000);
-      _scheduleDepartureAlert();
-      _alertId = setInterval(_scheduleDepartureAlert, 60_000);
-
+      const headerSearch = document.getElementById('btnHeaderSearch');
+      headerSearch.addEventListener('click', () => openSearch('search-from', headerSearch));
+      originButton.addEventListener('click', () => openSearch('search-from', originButton));
+      stationBoard.addEventListener('click', () => {
+        const { from, line } = prefs();
+        if (from && !line.startsWith('metro_')) openRailStation(from, line);
+        else navigation.go('rail', { parts: ['station'] });
+      });
+      document.querySelectorAll('[data-rail-tool]').forEach(button => {
+        button.addEventListener('click', () => {
+          const route = prefs();
+          const prefill = button.dataset.railTool === 'plan' && !route.line.startsWith('metro_')
+            ? [route.from ?? '', route.to ?? ''] : [];
+          navigation.go('rail', { parts: [button.dataset.railTool, ...prefill] });
+        });
+      });
+      destinationButton.addEventListener('click', () => openSearch('search-to', destinationButton));
+      swapRoute.addEventListener('click', () => {
+        const { line, from, to } = prefs();
+        if (from && to) writeRoute(line, to, from);
+      });
+      lines.forEach(button => button.addEventListener('click', () => setLine(button.dataset.line)));
+      const initialLoad = loadSchedules();
+      navigation.render();
+      await initialLoad;
+      updateScene = initTrainScene();
+      requestAnimationFrame(updateScene);
+      if (!document.hidden) poll = setInterval(tick, Config.POLL_INTERVAL_MS);
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) {
-          clearInterval(_pollId);
-          clearInterval(_alertId);
-        } else {
-          _updateCountdowns();
-          _scheduleDepartureAlert();
-          _pollId  = setInterval(_updateCountdowns, 60_000);
-          _alertId = setInterval(_scheduleDepartureAlert, 60_000);
-        }
+        clearInterval(poll);
+        if (document.hidden) return;
+        tick();
+        poll = setInterval(tick, Config.POLL_INTERVAL_MS);
       });
-
       window.addEventListener('online', () => {
-        console.log('[TrainTrack] Back online — refreshing…');
-        _renderHome();
-      });
-
-      window.addEventListener('traintrack:station-changed', () => {
-        _renderHome();
-        _renderSavedJourneys();
+        if (!scheduleData) loadSchedules();
+        else refreshLive();
       });
     }
 
-    function _renderHome() {
-      const prefs  = Store.getPrefs();
-      const line   = prefs.line || 'western';
-      const allTrains = _scheduleData?.trains?.[line] || [];
-      const list   = document.getElementById('trainList');
-      if (!list) return;
-
-      /* Filter to upcoming trains within 2-hour window from saved from-station */
-      const upcoming = prefs.from
-        ? getNextDepartures(allTrains, prefs.from, 5)
-        : allTrains.slice(0, 5);
-
-      list.innerHTML = '';
-
-      /* Empty state */
-      if (upcoming.length === 0) {
-        const lineNames = {
-          western: 'the Western line',
-          central: 'the Central line',
-          harbour: 'the Harbour line',
-          trans_harbour: 'the Trans-Harbour line',
-          metro_aqua: 'Metro Line 1 (Aqua)',
-          metro_red: 'Metro Line 2A (Red)',
-          metro_yellow: 'Metro Line 7 (Yellow)'
-        };
-        const displayName = lineNames[line] || `the ${line.replace('_', '-')} line`;
-
-        list.innerHTML = `
-          <div class="empty-state" role="status">
-            <span class="empty-icon" aria-hidden="true">🚉</span>
-            <p>No upcoming trains on <strong>${displayName}</strong>.</p>
-            <p class="empty-hint">Try a different line or check back soon.</p>
-          </div>`;
-        const hero = document.getElementById('nextTrainCard');
-        if (hero) {
-          hero.innerHTML = `
-            <div class="empty-hero">
-              <span class="empty-hero-icon" aria-hidden="true">🕰️</span>
-              <p>No trains in the next 2 hours.</p>
-            </div>`;
-        }
-        return;
-      }
-
-      /* Render train cards */
-      const favs = Store.getFavourites();
-      upcoming.forEach(t => {
-        const rawFrom = t.from || t.origin || (t.route || t.stops || [])[0] || '';
-        const rawTo   = t.to || t.destination || ((t.route || t.stops || []).at(-1)) || '';
-        const rawLine = t.line || prefs.line;
-        const savedKey = `${rawFrom}|${rawTo}|${rawLine}`;
-        const isSaved  = favs.some(f => `${f.from}|${f.to}|${f.line}` === savedKey);
-
-        const card = createTrainCard(t, {
-          isSaved,
-          onSave: (from, to, line, nowSaved) => {
-            if (nowSaved) Store.addFavourite(from, to, line);
-            else          Store.removeFavourite(from, to, line);
-            _renderSavedJourneys();
-          },
-        });
-
-        card.addEventListener('click', () => {
-          const hc = document.querySelector('.home-container');
-          const jt = document.getElementById('journeyTracker');
-          if (hc) hc.style.display = 'none';
-          if (jt) jt.style.display = 'block';
-
-          initJourneyTracker(t, () => {
-            stopJourneyTracking();
-            if (_activeTrainPoll) clearInterval(_activeTrainPoll);
-            if (jt) jt.style.display = 'none';
-            if (hc) hc.style.display = 'block';
-            setActiveViewToHome();
-          });
-
-          const route = t.route || t.stops || [];
-          const origin      = route[0] ?? t.from ?? '';
-          const destination = route.length ? route[route.length - 1] : (t.to ?? '');
-          updateETA(calculateETA(origin, destination, t));
-        });
-
-        list.appendChild(card);
-
-        /* Hydrate with live delay status */
-        const trainId = t.trainNo || t.number || t.train_id;
-        if (trainId) {
-          API.fetchTrainLive(trainId, timeoutSignal(8000))
-            .then(res => {
-              const liveData  = res.data;
-              const delayInfo = liveData
-                ? { delayed: liveData.delay > 0, delayMinutes: liveData.delay }
-                : null;
-              card.updateStatus(delayInfo, false);
-            })
-            .catch(() => {
-              /* RailRadar unavailable (CORS block or offline) - show subtle indicator */
-              card.updateStatus(null, true);
-            });
-        }
-      });
-
-      /* Hero "next train" card */
-      const hero = document.getElementById('nextTrainCard');
-      if (hero && upcoming.length > 0) {
-        const next  = upcoming[0];
-        const route = next.route || next.stops || [];
-        const fromLabel = escapeHTML(next.from || route[0] || '');
-        const toLabel   = escapeHTML(next.to || (route.length ? route[route.length - 1] : ''));
-        const typeStr   = escapeHTML(next.type || 'Local');
-        
-        const depTimeRaw   = next.departures?.[0]?.time || '00:00';
-        const countdownRaw = calculateCountdown(depTimeRaw);
-        const countdownNum = parseInt(countdownRaw, 10);
-        const isStatusText = isNaN(countdownNum);
-        const displayStr   = isStatusText ? escapeHTML(countdownRaw) : String(countdownNum);
-        const pct          = isStatusText ? 0 : Math.max(0, Math.min(100, ((120 - countdownNum) / 120) * 100));
-        const platform     = escapeHTML(String(next.departures?.[0]?.platform || 1));
-
-        hero.style.setProperty('--progress', `${pct}%`);
-        hero.innerHTML = `
-          <div class="hero-body">
-            <div class="hero-route-info">
-              <h2>${fromLabel} → ${toLabel}</h2>
-              <span class="hero-train-type">${typeStr}</span>
-              <span class="hero-platform">Platform ${platform}</span>
-            </div>
-            <div class="hero-ring-wrapper" aria-label="${displayStr}${isStatusText ? '' : ' minutes until departure'}">
-              <div class="hero-ring">
-                <span class="hero-countdown" id="hero-countdown" data-departure="${escapeHTML(depTimeRaw)}">${displayStr}</span>
-                ${isStatusText ? '' : '<span class="hero-unit">min</span>'}
-              </div>
-            </div>
-          </div>
-          <button class="cta-button" id="btnHeroLeavNow">Leave Now</button>`;
-
-        document.getElementById('btnHeroLeavNow')?.addEventListener('click', () => {
-          const hc = document.querySelector('.home-container');
-          const jt = document.getElementById('journeyTracker');
-          initJourneyTracker(next, () => {
-            stopJourneyTracking();
-            if (jt) jt.style.display = 'none';
-            if (hc) hc.style.display = 'block';
-            setActiveViewToHome();
-          });
-          if (hc) hc.style.display = 'none';
-          if (jt) jt.style.display = 'block';
-        });
-      }
-    }
-
-    /* Segment C: departure alert — fires when next train is ≤ walkTime+10 min away */
-    let _lastAlertedTrain = null;
-    function _scheduleDepartureAlert() {
-      if (!_scheduleData) return;
-      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-
-      const prefs     = Store.getPrefs();
-      const line      = prefs.line || 'western';
-      const allTrains = _scheduleData?.trains?.[line] || [];
-      const upcoming  = prefs.from ? getNextDepartures(allTrains, prefs.from, 1) : [];
-      if (!upcoming.length) return;
-
-      const next       = upcoming[0];
-      const depTime    = next.departures?.[0]?.time || next.departureTime;
-      if (!depTime) return;
-
-      const walkMins   = Number(prefs.walkTime) || Config.DEFAULT_WALK_TIME;
-      const threshold  = walkMins + 10;
-      const nowMins    = new Date().getHours() * 60 + new Date().getMinutes();
-      const [dh, dm]   = depTime.split(':').map(Number);
-      const depMins    = dh * 60 + dm;
-      const minsAway   = depMins - nowMins;
-
-      const alertKey = `${next.trainNo}:${depTime}`;
-      if (minsAway > 0 && minsAway <= threshold && _lastAlertedTrain !== alertKey) {
-        _lastAlertedTrain = alertKey;
-        new Notification('TrainTrack — Time to leave!', {
-          body: `${escapeHTML(next.name || 'Your train')} departs in ${minsAway} min. Walk time: ${walkMins} min.`,
-          icon: './icons/icon-192.png',
-          badge: './icons/icon-192.png',
-          tag: 'departure-alert',
-        });
-      }
-    }
-
-    /* Request notification permission on first meaningful interaction */
-    function _requestNotifPermission() {
-      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-        Notification.requestPermission();
-      }
-    }
-
-    const _LINE_VAR = {
-      western: '--western', central: '--central', harbour: '--harbour',
-      trans_harbour: '--trans-harbour', metro_aqua: '--metro-aqua',
-      metro_red: '--metro-red', metro_yellow: '--metro-yellow',
-    };
-
-    function _renderSavedJourneys() {
-      const container = document.querySelector('.journey-list');
-      if (!container) return;
-
-      const favs = Store.getFavourites();
-      container.innerHTML = '';
-
-      if (favs.length === 0) {
-        container.innerHTML = '<p class="no-saved-hint">Tap the bookmark on a train to save a journey.</p>';
-        return;
-      }
-
-      favs.forEach(({ from, to, line }) => {
-        const lineVar = _LINE_VAR[line] || '--primary';
-        const badge = document.createElement('div');
-        badge.className = 'journey-badge';
-        badge.tabIndex = 0;
-        badge.setAttribute('role', 'button');
-        badge.setAttribute('aria-label', `Select ${from} to ${to} journey`);
-        badge.innerHTML = `
-          <span class="journey-dot" style="background:var(${lineVar})" aria-hidden="true"></span>
-          <span class="journey-route">${escapeHTML(from)} → ${escapeHTML(to)}</span>
-          <button class="journey-swap" aria-label="Swap direction" title="Swap">⇄</button>
-          <button class="journey-remove" aria-label="Remove saved journey" title="Remove">×</button>
-        `;
-
-        badge.addEventListener('click', (e) => {
-          if (e.target.closest('.journey-remove') || e.target.closest('.journey-swap')) return;
-          Store.savePrefs({ from, to, line });
-          _renderHome();
-          _renderSavedJourneys();
-        });
-
-        badge.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            Store.savePrefs({ from, to, line });
-            _renderHome();
-            _renderSavedJourneys();
-          }
-        });
-
-        badge.querySelector('.journey-swap').addEventListener('click', (e) => {
-          e.stopPropagation();
-          Store.savePrefs({ from: to, to: from, line });
-          _renderHome();
-          _renderSavedJourneys();
-        });
-
-        badge.querySelector('.journey-remove').addEventListener('click', (e) => {
-          e.stopPropagation();
-          Store.removeFavourite(from, to, line);
-          _renderSavedJourneys();
-          _renderHome();
-        });
-
-        container.appendChild(badge);
-      });
-    }
-
-    function _updateCountdowns() {
-      /* Update hero countdown */
-      const heroEl = document.getElementById('hero-countdown');
-      if (heroEl?.dataset.departure) {
-        const raw = calculateCountdown(heroEl.dataset.departure);
-        const num = parseInt(raw, 10);
-        heroEl.textContent = isNaN(num) ? raw : String(num);
-        const hero = document.getElementById('nextTrainCard');
-        if (hero && !isNaN(num)) {
-          const pct = Math.max(0, Math.min(100, ((120 - num) / 120) * 100));
-          hero.style.setProperty('--progress', `${pct}%`);
-        }
-      }
-
-      /* Update all train card countdown pills */
-      document.querySelectorAll('.train-card-countdown[data-departure]').forEach(el => {
-        const raw = calculateCountdown(el.dataset.departure);
-        const num = parseInt(raw, 10);
-        el.textContent = isNaN(num) ? raw : `in ${num} min`;
-      });
-    }
-
-    return { boot, getScheduleData: () => _scheduleData };
+    return { boot, getScheduleData: () => scheduleData };
   })();
 
   return { Config, Store, API, Search, App };

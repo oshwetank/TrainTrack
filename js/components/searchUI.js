@@ -1,119 +1,128 @@
-import { escapeHTML } from '../utils/dataUtils.js';
+import { LINE_NAMES } from '../utils/dataUtils.js';
 
-/**
- * Search UI Component
- * Handles the display and logic of the Station Search modal.
- */
-
-const RECENT_KEY   = 'tt_recent_searches';
+const RECENT_KEY = 'tt_recent_searches';
 const RECENT_LIMIT = 5;
 
-function _getRecent() {
-  try { return JSON.parse(localStorage.getItem(RECENT_KEY)) ?? []; }
-  catch { return []; }
+function getRecent() {
+  try {
+    const recent = JSON.parse(localStorage.getItem(RECENT_KEY));
+    return Array.isArray(recent) ? recent : [];
+  } catch { return []; }
 }
 
-function _addRecent(station) {
-  const recent = _getRecent().filter(s => !(s.code === station.code && s.line === station.line));
-  recent.unshift({ code: station.code, name: station.name, line: station.line });
-  try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent.slice(0, RECENT_LIMIT))); }
+function saveRecent(recent) {
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent)); }
   catch {}
 }
 
-export function initSearch(App, Store, SearchModule) {
-  const btnHeaderSearch = document.getElementById('btnHeaderSearch');
-  const searchContainer = document.getElementById('searchContainer');
-  const btnSearchBack = document.getElementById('btnSearchBack');
-  const searchInput = document.getElementById('searchInput');
-  const btnClearSearch = document.getElementById('btnClearSearch');
-  const searchResults = document.getElementById('searchResults');
-  const homeContainer = document.querySelector('.home-container');
-  const journeyTracker = document.getElementById('journeyTracker');
+export function initSearch({ search, onSelect, onBack, onAnyDestination }) {
+  const input = document.getElementById('searchInput');
+  const title = document.getElementById('searchTitle');
+  const context = document.getElementById('searchContext');
+  const clear = document.getElementById('btnClearSearch');
+  const clearHistory = document.getElementById('btnClearRecents');
+  const heading = document.getElementById('searchResultsTitle');
+  const list = document.getElementById('searchResults');
+  const status = document.getElementById('searchStatus');
+  let options = [];
+  let mode;
 
-  if (!btnHeaderSearch || !searchContainer) return;
+  function render() {
+    const query = input.value.trim().toLowerCase();
+    const recent = getRecent().map(item => item && options.find(s => s.code === item.code && s.line === item.line)).filter(Boolean);
+    const showingRecent = !query && recent.length > 0;
+    const startsWithQuery = station => station.name.toLowerCase().startsWith(query) || station.code.toLowerCase().startsWith(query);
+    const matches = query
+      ? options.filter(s => startsWithQuery(s) || s.name.toLowerCase().includes(query))
+        .sort((a, b) => Number(startsWithQuery(b)) - Number(startsWithQuery(a)))
+      : showingRecent ? recent : options;
+    const results = matches.slice(0, 30);
+    clear.hidden = !input.value;
+    clearHistory.hidden = !!query || getRecent().length === 0;
+    heading.textContent = query ? 'Search results' : showingRecent ? 'Recent stations' : 'Stations';
+    list.replaceChildren();
+    status.textContent = results.length ? `${matches.length} stations${matches.length > results.length ? ', showing the first 30' : ''}` : 'No matching stations';
 
-  function openSearch() {
-    searchContainer.style.display = 'flex';
-    homeContainer.style.display = 'none';
-    if (journeyTracker) journeyTracker.style.display = 'none';
-    searchInput.setAttribute('aria-expanded', 'true');
-    setTimeout(() => searchInput.focus(), 50);
-    renderResults(searchInput.value);
-  }
-
-  function closeSearch() {
-    searchContainer.style.display = 'none';
-    homeContainer.style.display = 'block';
-    searchInput.setAttribute('aria-expanded', 'false');
-  }
-
-  function clearSearch() {
-    searchInput.value = '';
-    searchInput.focus();
-    btnClearSearch.style.display = 'none';
-    renderResults('');
-  }
-
-  function handleStationSelect(station) {
-    _addRecent(station);
-    Store.savePrefs({ from: station.code, line: station.line });
-    closeSearch();
-    window.dispatchEvent(new CustomEvent('traintrack:station-changed'));
-  }
-
-  function _buildResultItem(station, isRecent = false) {
-    const el = document.createElement('div');
-    el.className = `search-result-item${isRecent ? ' search-result-recent' : ''}`;
-    el.dataset.line = escapeHTML(station.line);
-    const lineInitial = station.line === 'trans_harbour' ? 'T' : station.line.charAt(0).toUpperCase();
-    el.innerHTML = `
-      <div class="search-result-icon">${lineInitial}</div>
-      <div class="search-result-details">
-        <span class="search-result-name">${escapeHTML(station.name)}</span>
-        <span class="search-result-line">${escapeHTML(station.line.replace(/_/g, '-'))} Line</span>
-      </div>`;
-    el.addEventListener('click', () => handleStationSelect(station));
-    return el;
-  }
-
-  function renderResults(query) {
-    searchResults.innerHTML = '';
-
-    if (!query || query.length === 0) {
-      const recent = _getRecent();
-      if (recent.length === 0) {
-        searchResults.innerHTML = `
-          <div class="search-placeholder">
-            <span class="search-icon" aria-hidden="true">🔍</span>
-            <p>Type to search stations</p>
-          </div>`;
-        return;
-      }
-      recent.forEach(s => searchResults.appendChild(_buildResultItem(s, true)));
+    if (!results.length) {
+      const empty = document.createElement('li');
+      empty.className = 'search-placeholder';
+      empty.textContent = query ? `No stations found for “${input.value.trim()}”.` : 'No stations available.';
+      list.append(empty);
       return;
     }
 
-    const results = SearchModule.query(query);
-    if (results.length === 0) {
-      searchResults.innerHTML = `
-        <div class="search-placeholder">
-          <span class="search-icon" aria-hidden="true">🚫</span>
-          <p>No stations found for "${escapeHTML(query)}"</p>
-        </div>`;
-      return;
+    for (const station of results) {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      const icon = document.createElement('span');
+      const details = document.createElement('span');
+      const name = document.createElement('span');
+      const line = document.createElement('span');
+      button.className = 'search-result-item';
+      button.type = 'button';
+      button.dataset.line = station.line;
+      icon.className = 'search-result-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = station.line.startsWith('metro_') ? 'M' : LINE_NAMES[station.line][0];
+      details.className = 'search-result-details';
+      name.className = 'search-result-name';
+      name.textContent = station.name;
+      line.className = 'search-result-line';
+      line.textContent = LINE_NAMES[station.line];
+      details.append(name, line);
+      button.append(icon, details);
+      item.append(button);
+      list.append(item);
+      button.addEventListener('click', () => {
+        const others = getRecent().filter(s => s && (s.code !== station.code || s.line !== station.line));
+        saveRecent([station, ...others].slice(0, RECENT_LIMIT));
+        onSelect(station, mode);
+      });
     }
-
-    results.forEach(s => searchResults.appendChild(_buildResultItem(s, false)));
   }
 
-  // Event Listeners
-  btnHeaderSearch.addEventListener('click', openSearch);
-  btnSearchBack.addEventListener('click', closeSearch);
-  btnClearSearch.addEventListener('click', clearSearch);
-
-  searchInput.addEventListener('input', (e) => {
-    const val = e.target.value;
-    btnClearSearch.style.display = val.length > 0 ? 'block' : 'none';
-    renderResults(val);
+  document.getElementById('btnSearchBack').addEventListener('click', onBack);
+  clear.addEventListener('click', () => {
+    input.value = '';
+    render();
+    input.focus();
   });
+  clearHistory.addEventListener('click', () => {
+    saveRecent([]);
+    render();
+    input.focus();
+  });
+  input.addEventListener('input', render);
+  input.addEventListener('keydown', event => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      list.querySelector('button')?.focus();
+    }
+    if (event.key === 'Enter') { event.preventDefault(); list.querySelector('button')?.click(); }
+  });
+  list.addEventListener('keydown', event => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const item = event.target.closest('li');
+      const next = event.key === 'ArrowDown' ? item?.nextElementSibling : item?.previousElementSibling;
+      (next?.querySelector('button') ?? (event.key === 'ArrowUp' ? input : null))?.focus();
+    }
+  });
+  const any = document.getElementById('btnClearDestination');
+  any.addEventListener('click', onAnyDestination);
+
+  return (view, prefs, reset = true) => {
+    mode = view;
+    const destination = view === 'search-to';
+    const allStations = search.getStations();
+    const selectedLine = allStations.filter(s => s.line === prefs.line && (!destination || s.code !== prefs.from));
+    options = destination ? selectedLine : [...selectedLine, ...allStations.filter(s => s.line !== prefs.line)];
+    title.textContent = destination ? 'Choose destination' : 'Choose departure station';
+    context.hidden = !destination;
+    any.hidden = !destination || !prefs.to;
+    if (destination) context.textContent = `${search.getByCode(prefs.from, prefs.line)?.name ?? prefs.from} · ${LINE_NAMES[prefs.line]}`;
+    if (reset) input.value = '';
+    render();
+    return input;
+  };
 }
