@@ -48,7 +48,7 @@ const TrainTrack = (() => {
      1. CONFIG
      ========================================================================= */
   const Config = Object.freeze({
-    VERSION: '1.9.0',
+    VERSION: '1.9.1',
 
     /* Static dataset - served from same origin, always available */
     SCHEDULES_URL:    './schedules.json',
@@ -289,7 +289,14 @@ const TrainTrack = (() => {
           }
           const body = await res.json();
           if (!body?.success) throw new Error('RailRadar error');
-          dispatch(key, { type: 'FETCH_OK', data: body.data, now: Date.now() });
+          /* Date the data by when RailRadar produced it, not when it arrived:
+             the service worker can replay a cached copy while offline. */
+          const now = Date.now();
+          const produced = Date.parse(body.meta?.timestamp);
+          dispatch(key, {
+            type: 'FETCH_OK', data: body.data, now,
+            dataAt: Number.isFinite(produced) ? Math.min(produced, now) : now,
+          });
           return body.data;
         } catch (e) {
           dispatch(key, {
@@ -602,11 +609,12 @@ const TrainTrack = (() => {
         upcoming = getNextDepartures(_scheduleData?.trains?.[line] || [], station.code, 5, now, dest.code);
         source = 'timetable';
       }
-      const liveState = rec ? liveStateOf(rec, now, Config.LIVE_MAX_AGE_MS) : 'n/a';
+      const liveState = rec ? liveStateOf(rec, now, Config.LIVE_MAX_AGE_MS, Config.LIVE_TTL_MS) : 'n/a';
+      const liveAsOf  = rec?.dataAt ? new Date(rec.dataAt) : null;
 
       const key = [line, station.code ?? '', dest.code ?? '', station.offLine, source, liveState,
         ...upcoming.map(t => `${t.trainNo || t.number}@${t.expectedTime || t.stationDeparture.time}:${t.live?.type ?? ''}`)].join('|');
-      return { prefs, line, station, dest, upcoming, key, source, liveState, liveCode };
+      return { prefs, line, station, dest, upcoming, key, source, liveState, liveCode, liveAsOf };
     }
 
     /* Fetch the live board when shouldFetch() allows it (ISM-01): never while
@@ -636,7 +644,15 @@ const TrainTrack = (() => {
       timetable: '<span class="live-note">Timetable</span>',
     };
 
-    function _renderStationBar(line, station, dest, liveState) {
+    function _liveNote(liveState, asOf) {
+      if (liveState === 'stale' && asOf) {
+        const hhmm = `${String(asOf.getHours()).padStart(2, '0')}:${String(asOf.getMinutes()).padStart(2, '0')}`;
+        return `<span class="live-note">Live · as of ${escapeHTML(formatClock(hhmm))}</span>`;
+      }
+      return _LIVE_NOTE[liveState] ?? '';
+    }
+
+    function _renderStationBar(line, station, dest, liveState, liveAsOf) {
       const bar = document.getElementById('stationBar');
       if (!bar) return;
       const lineName = escapeHTML(_LINE_NAMES[line] || line);
@@ -650,7 +666,7 @@ const TrainTrack = (() => {
             <span class="station-bar-label">to</span>
             <span class="station-chip station-chip-static">${escapeHTML(dest.name)}</span>
             <button class="station-clear" type="button" data-action="clear-to" aria-label="Show trains to any destination">×</button>` : ''}
-          ${_LIVE_NOTE[liveState] ?? ''}
+          ${_liveNote(liveState, liveAsOf)}
           ${canAsk ? `<button class="station-link" type="button" data-action="notify">Remind me when to leave</button>` : ''}`;
       } else if (station.offLine) {
         bar.innerHTML = `
@@ -707,10 +723,10 @@ const TrainTrack = (() => {
       const list = document.getElementById('trainList');
       if (!list) return;
       _ensureBoard();   /* first, so the view below can show "Checking live data…" */
-      const { line, station, dest, upcoming, key, liveState } = _computeHome();
+      const { line, station, dest, upcoming, key, liveState, liveAsOf } = _computeHome();
       _renderedKey = key;
 
-      _renderStationBar(line, station, dest, liveState);
+      _renderStationBar(line, station, dest, liveState, liveAsOf);
       list.innerHTML = '';
 
       /* Empty state */

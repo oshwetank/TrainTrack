@@ -20,7 +20,14 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
 const ROOT  = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BOARD = readFileSync(path.join(ROOT, 'tests/fixtures/board-ADH.json'), 'utf8');
+/* The app dates live data by meta.timestamp; these tests fast-forward the
+   clock, so drop it and let the page clock date each mocked answer as fresh
+   (as a real proxy answer would be). */
+const BOARD = (() => {
+  const j = JSON.parse(readFileSync(path.join(ROOT, 'tests/fixtures/board-ADH.json'), 'utf8'));
+  delete j.meta.timestamp;
+  return JSON.stringify(j);
+})();
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
 const PROXY = 'traintrack-proxy.oshwetank.workers.dev';
 const BOARD_NOW = '2026-11-29T21:06:22+05:30';      /* when the fixture was captured */

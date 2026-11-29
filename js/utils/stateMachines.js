@@ -14,12 +14,19 @@
 export const PHASE = Object.freeze({ IDLE: 'idle', LOADING: 'loading', READY: 'ready', FAILED: 'failed' });
 
 export function resourceInitial() {
-  return { phase: PHASE.IDLE, data: null, fetchedAt: 0, errorStatus: null, retryAt: 0 };
+  return { phase: PHASE.IDLE, data: null, fetchedAt: 0, dataAt: 0, errorStatus: null, retryAt: 0 };
 }
 
 /**
+ * Two clocks, kept apart on purpose:
+ *  - fetchedAt: when WE last received an answer (local clock). Decides when
+ *    to ask again, so nothing is re-asked within ttl — even if the answer
+ *    turns out old (a service-worker replay, or a device clock running fast).
+ *  - dataAt: when the SOURCE produced the data (defaults to fetchedAt).
+ *    Decides whether it is still fit to show, and how old to say it is.
+ *
  * events: { type: 'FETCH_START' }
- *         { type: 'FETCH_OK',   data, now }
+ *         { type: 'FETCH_OK',   data, now, dataAt? }
  *         { type: 'FETCH_FAIL', status, now, retryAfterMs, backoffMs }
  * Illegal transitions return the record unchanged (same object), e.g. a
  * second FETCH_START while loading, or a late OK/FAIL after a reset.
@@ -31,7 +38,10 @@ export function resourceReducer(rec, ev) {
       return { ...rec, phase: PHASE.LOADING };
     case 'FETCH_OK':
       if (rec.phase !== PHASE.LOADING) return rec;
-      return { phase: PHASE.READY, data: ev.data, fetchedAt: ev.now, errorStatus: null, retryAt: 0 };
+      return {
+        phase: PHASE.READY, data: ev.data, fetchedAt: ev.now,
+        dataAt: Number.isFinite(ev.dataAt) ? ev.dataAt : ev.now, errorStatus: null, retryAt: 0,
+      };
     case 'FETCH_FAIL':
       if (rec.phase !== PHASE.LOADING) return rec;
       return {
@@ -47,32 +57,39 @@ export function resourceReducer(rec, ev) {
   }
 }
 
-/** Data young enough to show, or null */
+const dataTime = rec => rec.dataAt || rec.fetchedAt;
+
+/** Data young enough to show (by the source's clock), or null */
 export function usableData(rec, now, maxAgeMs) {
-  return rec.data != null && now - rec.fetchedAt < maxAgeMs ? rec.data : null;
+  return rec.data != null && now - dataTime(rec) < maxAgeMs ? rec.data : null;
 }
 
 /**
  * Whether a fetch may start now.
  *  - never while hidden, already loading, or backing off after a failure;
- *  - always when there is nothing usable (no data, or older than maxAge) —
- *    this holds even with auto-refresh off, so the view can't get stuck;
- *  - when auto-refresh is on, also once the data is older than ttl.
+ *  - never within ttl of the last answer (so an old answer can't cause a
+ *    fetch loop);
+ *  - otherwise, always when there is nothing usable to show — even with
+ *    auto-refresh off, so the view can't get stuck — and, with auto-refresh
+ *    on, to refresh data that is still shown.
  */
 export function shouldFetch(rec, now, { ttlMs, maxAgeMs, autoref, visible }) {
   if (!visible) return false;
   if (rec.phase === PHASE.LOADING) return false;
   if (rec.phase === PHASE.FAILED && now < rec.retryAt) return false;
+  if (rec.data != null && now - rec.fetchedAt < ttlMs) return false;
   if (usableData(rec, now, maxAgeMs) == null) return true;
-  return !!autoref && now - rec.fetchedAt >= ttlMs;
+  return !!autoref;
 }
 
 /**
  * What the station bar says about live data. Total over every record state:
- * 'live' | 'loading' | 'quota' | 'error' | 'timetable'.
+ * 'live' | 'stale' | 'loading' | 'quota' | 'error' | 'timetable'.
+ * 'stale' = still shown but older than freshMs (e.g. offline, or a refresh
+ * failed), so the bar can say how old it is.
  */
-export function liveState(rec, now, maxAgeMs) {
-  if (usableData(rec, now, maxAgeMs) != null) return 'live';
+export function liveState(rec, now, maxAgeMs, freshMs = maxAgeMs) {
+  if (usableData(rec, now, maxAgeMs) != null) return now - dataTime(rec) < freshMs ? 'live' : 'stale';
   if (rec.phase === PHASE.LOADING) return 'loading';
   if (rec.phase === PHASE.FAILED) return rec.errorStatus === 429 ? 'quota' : 'error';
   return 'timetable';

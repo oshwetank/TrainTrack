@@ -46,6 +46,8 @@ function _baseName(name) {
  *  - Legacy trains whose route still has codes unknown on their line are
  *    dropped (96001 "Panvel - Goregaon" routes through Central/Western codes).
  */
+const _warnedMalformed = new Set();   /* log each skipped train once */
+
 export function normalizeSchedules(data) {
   if (!data?.trains || !data?.stations) return data;
   const stations = {};
@@ -83,7 +85,10 @@ export function normalizeSchedules(data) {
       const route = (t.route || t.stops || []).map(c => alias.get(c) ?? c);
       const time  = t.departure?.time || t.departureTime;
       if (!route.length || !time || route.some(c => !known.has(c))) {
-        console.warn('[TrainTrack] Skipping malformed train', t.number ?? t.trainNo ?? '?', 'on', line);
+        if (!_warnedMalformed.has(line + (t.number ?? t.trainNo))) {
+          _warnedMalformed.add(line + (t.number ?? t.trainNo));
+          console.info('[TrainTrack] Skipping malformed train', t.number ?? t.trainNo ?? '?', 'on', line);
+        }
         return;
       }
       trains[line].push({
