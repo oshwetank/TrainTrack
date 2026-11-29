@@ -15,7 +15,7 @@
  *   self.registration.scope to normalise pathnames at runtime.
  */
 
-const CACHE_VERSION = 'traintrack-v1.9.0';
+const CACHE_VERSION = 'traintrack-v1.9.1';
 const STATIC_CACHE  = `traintrack-static-${CACHE_VERSION}`;
 
 /* Relative shell asset paths — resolved against SW URL at install time.

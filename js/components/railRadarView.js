@@ -220,7 +220,7 @@ export function initRailRadarView(container, { navigation, parts, isTrain, clock
       <div class="rail-actions">${action('Mumbai local trains', 'locals')}${action('Suburban coverage', 'cities')}${action('Train categories', 'categories')}${action('Train types', 'types')}</div>`;
   }
   if (!isTrain && mode === 'plan') {
-    controls = `<form class="rail-form" data-form="plan">${stationField('from', 'From station', second)}${stationField('to', 'To station', third)}
+    controls = `<form class="rail-form" data-form="plan">${field('from', 'From station', 'Name or code, e.g. New Delhi', second)}${field('to', 'To station', 'Name or code, e.g. Mumbai Central', third)}
       ${select('transfers', 'Journey type', { direct: 'Direct trains', 1: 'Up to one transfer', 2: 'Up to two transfers' }, 'direct')}
       ${primary('Find journeys')}
       <details class="rail-disclosure rail-plan-options"><summary>${icon('chevron')}Date and via stations</summary>
@@ -404,6 +404,38 @@ export function initRailRadarView(container, { navigation, parts, isTrain, clock
       trainCard(train, join(train.source_station_name, '→', train.destination_station_name, units(train.distance_km, 'km'))))));
   }
 
+  // Preserve the entered station name while using the provider's canonical code for routing.
+  const planForm = container.querySelector('[data-form="plan"]');
+  const resolved = new Map();
+  if (planForm) planForm.addEventListener('input', event => {
+    ++token;
+    resolved.delete(event.target.name);
+    lastAction = undefined;
+    result.replaceChildren();
+    status.textContent = '';
+  });
+
+  function resolveEndpoint(name, term) {
+    const choose = item => {
+      resolved.set(name, item.code);
+      planForm.elements[name].value = item.name || item.code;
+      planForm.requestSubmit();
+    };
+    load(query('/lookup/search/stations', { q: term, limit: '15' }), data => {
+      const matches = array(data).filter(item => stationPattern.test(item.code));
+      const exact = matches.filter(item => [item.name, item.code].some(text =>
+        text?.toLowerCase() === term.toLowerCase()));
+      if (exact.length === 1) {
+        choose(exact[0]);
+        return '';
+      }
+      const role = name === 'from' ? 'departure' : 'arrival';
+      return matches.length ? `<h2>Choose the ${role} station</h2>` + matches.map(item =>
+        card(item.name, join(item.code, item.city), action('Use station', 'plan-' + name, item.code))).join('') :
+        listOrEmpty([], `No ${role} station matches “${term}”. Try another name or a station code.`);
+    });
+  }
+
   container.onclick = event => {
     const button = event.target.closest('button[data-action]');
     if (!button) return;
@@ -411,6 +443,12 @@ export function initRailRadarView(container, { navigation, parts, isTrain, clock
     if (key === 'tab') navigation.go(isTrain ? 'rail-train' : 'rail', { parts: isTrain ? [number, value] : [value], replace: isTrain });
     if (key === 'back') navigation.backTo('rail');
     if (key === 'train') openTrain(value, button);
+    if (key === 'plan-from' || key === 'plan-to') {
+      const name = key.slice(5);
+      resolved.set(name, value);
+      planForm.elements[name].value = button.closest('article').querySelector('h3').textContent;
+      planForm.requestSubmit();
+    }
     if (key === 'station') {
       const form = container.querySelector('[data-form="board"]');
       form.elements.q.value = value;
@@ -478,8 +516,18 @@ export function initRailRadarView(container, { navigation, parts, isTrain, clock
     }
     if (kind === 'changes') load(query('/trains/exceptions', { type: values.type }), changes);
     if (kind === 'plan') {
+      ++token;
+      result.replaceChildren();
+      for (const name of ['from', 'to']) {
+        const term = values[name].trim();
+        if (!term) { status.textContent = 'Enter both a departure and an arrival station.'; return; }
+        if (!resolved.has(name) && !/^[A-Z0-9_-]{1,5}$/.test(term)) {
+          resolveEndpoint(name, term);
+          return;
+        }
+      }
       const via = values.via.toUpperCase().split(/[ ,]+/).filter(Boolean);
-      const stops = [values.from.trim().toUpperCase(), ...via, values.to.trim().toUpperCase()];
+      const stops = [resolved.get('from') || values.from.trim().toUpperCase(), ...via, resolved.get('to') || values.to.trim().toUpperCase()];
       if (stops.length > 6 || stops.some(item => !stationPattern.test(item)) || new Set(stops).size !== stops.length) {
         status.textContent = 'Enter two to six distinct railway station codes.'; return;
       }

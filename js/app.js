@@ -41,7 +41,7 @@ const TrainTrack = (() => {
      1. CONFIG
      ========================================================================= */
   const Config = Object.freeze({
-    VERSION: '1.9.0',
+    VERSION: '1.9.1',
 
     /* Static dataset - served from same origin, always available */
     SCHEDULES_URL:    './schedules.json',

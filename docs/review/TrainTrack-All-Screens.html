@@ -2227,7 +2227,7 @@ window.fetch = async (input, init = {}) => {
       __defProp(target, name, { get: all[name], enumerable: true });
   };
 
-  // ../tmp/tt-quick-preview/js/utils/timeUtils.js
+  // ../../tmp/tt-quick-preview/js/utils/timeUtils.js
   function minutesOfDay(time2) {
     if (!/^\d{1,2}:\d{2}$/.test(time2 ?? "")) return null;
     const [hours, minutes] = time2.split(":").map(Number);
@@ -2259,7 +2259,7 @@ window.fetch = async (input, init = {}) => {
   }
   var MUMBAI_OFFSET, DAY, clocks;
   var init_timeUtils = __esm({
-    "../tmp/tt-quick-preview/js/utils/timeUtils.js"() {
+    "../../tmp/tt-quick-preview/js/utils/timeUtils.js"() {
       MUMBAI_OFFSET = 330 * 6e4;
       DAY = 24 * 60 * 6e4;
       clocks = [true, false].map((hour12) => new Intl.DateTimeFormat("en-IN", {
@@ -2271,7 +2271,7 @@ window.fetch = async (input, init = {}) => {
     }
   });
 
-  // ../tmp/tt-quick-preview/js/utils/dataUtils.js
+  // ../../tmp/tt-quick-preview/js/utils/dataUtils.js
   function timeoutSignal(ms) {
     if (typeof AbortSignal !== "undefined" && AbortSignal.timeout) return AbortSignal.timeout(ms);
     const ctrl = new AbortController();
@@ -2317,7 +2317,7 @@ window.fetch = async (input, init = {}) => {
   }
   var LINE_NAMES;
   var init_dataUtils = __esm({
-    "../tmp/tt-quick-preview/js/utils/dataUtils.js"() {
+    "../../tmp/tt-quick-preview/js/utils/dataUtils.js"() {
       init_timeUtils();
       LINE_NAMES = Object.freeze({
         western: "Western line",
@@ -2331,7 +2331,7 @@ window.fetch = async (input, init = {}) => {
     }
   });
 
-  // ../tmp/tt-quick-preview/js/components/journeyTracker.js
+  // ../../tmp/tt-quick-preview/js/components/journeyTracker.js
   function stopJourneyTracking() {
     clearInterval(trackingInterval);
   }
@@ -2404,13 +2404,13 @@ window.fetch = async (input, init = {}) => {
   }
   var trackingInterval;
   var init_journeyTracker = __esm({
-    "../tmp/tt-quick-preview/js/components/journeyTracker.js"() {
+    "../../tmp/tt-quick-preview/js/components/journeyTracker.js"() {
       init_dataUtils();
       init_timeUtils();
     }
   });
 
-  // ../tmp/tt-quick-preview/js/components/liveJourney.js
+  // ../../tmp/tt-quick-preview/js/components/liveJourney.js
   function getFollowedStop(number) {
     try {
       return localStorage.getItem(localKey(number));
@@ -2566,7 +2566,7 @@ window.fetch = async (input, init = {}) => {
   }
   var dateLabel, nameOf, codeOf, normalized, stopKey, skipped, localKey;
   var init_liveJourney = __esm({
-    "../tmp/tt-quick-preview/js/components/liveJourney.js"() {
+    "../../tmp/tt-quick-preview/js/components/liveJourney.js"() {
       init_dataUtils();
       init_timeUtils();
       init_journeyTracker();
@@ -2580,7 +2580,7 @@ window.fetch = async (input, init = {}) => {
     }
   });
 
-  // ../tmp/tt-quick-preview/js/railradar.js
+  // ../../tmp/tt-quick-preview/js/railradar.js
   async function railRequest(path, { body, refresh = false } = {}) {
     if (!navigator.onLine && document.documentElement.dataset.railradarDemo !== "true") throw new Error("You\u2019re offline. Home still has the bundled timetable.");
     const key = path + (body ? JSON.stringify(body) : "");
@@ -2619,7 +2619,7 @@ window.fetch = async (input, init = {}) => {
   }
   var BASE, cache, MAX_CACHE_ENTRIES, retryAt, network;
   var init_railradar = __esm({
-    "../tmp/tt-quick-preview/js/railradar.js"() {
+    "../../tmp/tt-quick-preview/js/railradar.js"() {
       init_dataUtils();
       BASE = "https://traintrack-proxy.oshwetank.workers.dev/proxy/v1";
       cache = /* @__PURE__ */ new Map();
@@ -2635,7 +2635,7 @@ window.fetch = async (input, init = {}) => {
     }
   });
 
-  // ../tmp/tt-quick-preview/js/components/railRadarView.js
+  // ../../tmp/tt-quick-preview/js/components/railRadarView.js
   var railRadarView_exports = {};
   __export(railRadarView_exports, {
     initRailRadarView: () => initRailRadarView
@@ -2848,7 +2848,7 @@ window.fetch = async (input, init = {}) => {
       <div class="rail-actions">${action("Mumbai local trains", "locals")}${action("Suburban coverage", "cities")}${action("Train categories", "categories")}${action("Train types", "types")}</div>`;
     }
     if (!isTrain && mode === "plan") {
-      controls = `<form class="rail-form" data-form="plan">${stationField("from", "From station", second)}${stationField("to", "To station", third)}
+      controls = `<form class="rail-form" data-form="plan">${field("from", "From station", "Name or code, e.g. New Delhi", second)}${field("to", "To station", "Name or code, e.g. Mumbai Central", third)}
       ${select("transfers", "Journey type", { direct: "Direct trains", 1: "Up to one transfer", 2: "Up to two transfers" }, "direct")}
       ${primary("Find journeys")}
       <details class="rail-disclosure rail-plan-options"><summary>${icon("chevron")}Date and via stations</summary>
@@ -3044,6 +3044,32 @@ window.fetch = async (input, init = {}) => {
     function trainCatalog(filter, value) {
       load(query("/lookup/trains/filter", { [filter]: value }), (data) => listOrEmpty(array(data).slice(0, 50).map((train) => trainCard(train, join(train.source_station_name, "\u2192", train.destination_station_name, units(train.distance_km, "km"))))));
     }
+    const planForm = container.querySelector('[data-form="plan"]');
+    const resolved = /* @__PURE__ */ new Map();
+    if (planForm) planForm.addEventListener("input", (event) => {
+      ++token;
+      resolved.delete(event.target.name);
+      lastAction = void 0;
+      result.replaceChildren();
+      status.textContent = "";
+    });
+    function resolveEndpoint(name, term) {
+      const choose = (item) => {
+        resolved.set(name, item.code);
+        planForm.elements[name].value = item.name || item.code;
+        planForm.requestSubmit();
+      };
+      load(query("/lookup/search/stations", { q: term, limit: "15" }), (data) => {
+        const matches = array(data).filter((item) => stationPattern.test(item.code));
+        const exact = matches.filter((item) => [item.name, item.code].some((text) => text?.toLowerCase() === term.toLowerCase()));
+        if (exact.length === 1) {
+          choose(exact[0]);
+          return "";
+        }
+        const role = name === "from" ? "departure" : "arrival";
+        return matches.length ? `<h2>Choose the ${role} station</h2>` + matches.map((item) => card(item.name, join(item.code, item.city), action("Use station", "plan-" + name, item.code))).join("") : listOrEmpty([], `No ${role} station matches \u201C${term}\u201D. Try another name or a station code.`);
+      });
+    }
     container.onclick = (event) => {
       const button = event.target.closest("button[data-action]");
       if (!button) return;
@@ -3051,6 +3077,12 @@ window.fetch = async (input, init = {}) => {
       if (key === "tab") navigation.go(isTrain ? "rail-train" : "rail", { parts: isTrain ? [number, value] : [value], replace: isTrain });
       if (key === "back") navigation.backTo("rail");
       if (key === "train") openTrain(value, button);
+      if (key === "plan-from" || key === "plan-to") {
+        const name = key.slice(5);
+        resolved.set(name, value);
+        planForm.elements[name].value = button.closest("article").querySelector("h3").textContent;
+        planForm.requestSubmit();
+      }
       if (key === "station") {
         const form = container.querySelector('[data-form="board"]');
         form.elements.q.value = value;
@@ -3126,8 +3158,21 @@ window.fetch = async (input, init = {}) => {
       }
       if (kind === "changes") load(query("/trains/exceptions", { type: values.type }), changes);
       if (kind === "plan") {
+        ++token;
+        result.replaceChildren();
+        for (const name of ["from", "to"]) {
+          const term = values[name].trim();
+          if (!term) {
+            status.textContent = "Enter both a departure and an arrival station.";
+            return;
+          }
+          if (!resolved.has(name) && !/^[A-Z0-9_-]{1,5}$/.test(term)) {
+            resolveEndpoint(name, term);
+            return;
+          }
+        }
         const via = values.via.toUpperCase().split(/[ ,]+/).filter(Boolean);
-        const stops = [values.from.trim().toUpperCase(), ...via, values.to.trim().toUpperCase()];
+        const stops = [resolved.get("from") || values.from.trim().toUpperCase(), ...via, resolved.get("to") || values.to.trim().toUpperCase()];
         if (stops.length > 6 || stops.some((item) => !stationPattern.test(item)) || new Set(stops).size !== stops.length) {
           status.textContent = "Enter two to six distinct railway station codes.";
           return;
@@ -3215,7 +3260,7 @@ window.fetch = async (input, init = {}) => {
   }
   var TOOLS, TRAIN_MAIN, TRAIN_MORE, TAB_ICONS, TYPES, stationPattern, trainPattern, array, join, units, label, nice, routePath, query;
   var init_railRadarView = __esm({
-    "../tmp/tt-quick-preview/js/components/railRadarView.js"() {
+    "../../tmp/tt-quick-preview/js/components/railRadarView.js"() {
       init_liveJourney();
       init_railradar();
       init_dataUtils();
@@ -3255,7 +3300,7 @@ window.fetch = async (input, init = {}) => {
     }
   });
 
-  // ../tmp/tt-quick-preview/js/components/trainCard.js
+  // ../../tmp/tt-quick-preview/js/components/trainCard.js
   init_dataUtils();
   init_timeUtils();
   var bookmark = (fill) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="${fill}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>`;
@@ -3307,10 +3352,10 @@ window.fetch = async (input, init = {}) => {
     return card2;
   }
 
-  // ../tmp/tt-quick-preview/js/app.js
+  // ../../tmp/tt-quick-preview/js/app.js
   init_journeyTracker();
 
-  // ../tmp/tt-quick-preview/js/components/bottomNav.js
+  // ../../tmp/tt-quick-preview/js/components/bottomNav.js
   var SCREENS = { home: "homeView", rail: "railView", alerts: "alertsView", settings: "settingsView" };
   var SHEETS = {
     "search-from": ["searchContainer", "home"],
@@ -3397,7 +3442,7 @@ window.fetch = async (input, init = {}) => {
     return { render, go, backHome: () => backTo("home"), backTo };
   }
 
-  // ../tmp/tt-quick-preview/js/components/searchUI.js
+  // ../../tmp/tt-quick-preview/js/components/searchUI.js
   init_dataUtils();
   var RECENT_KEY = "tt_recent_searches";
   var RECENT_LIMIT = 5;
@@ -3522,7 +3567,7 @@ window.fetch = async (input, init = {}) => {
     };
   }
 
-  // ../tmp/tt-quick-preview/js/components/alertsView.js
+  // ../../tmp/tt-quick-preview/js/components/alertsView.js
   init_dataUtils();
   init_timeUtils();
   var SEVERITY = { high: "High", medium: "Medium", low: "Low", info: "Info" };
@@ -3624,7 +3669,7 @@ window.fetch = async (input, init = {}) => {
     return container.querySelector("h1");
   }
 
-  // ../tmp/tt-quick-preview/js/components/settingsView.js
+  // ../../tmp/tt-quick-preview/js/components/settingsView.js
   function initSettingsView(container, { prefs, version, onChange, onRemindersEnabled }) {
     const darkMode = prefs.theme === null ? matchMedia("(prefers-color-scheme: dark)").matches : prefs.theme === true || prefs.theme === "dark";
     let walkTime = Math.min(60, Math.max(1, Number(prefs.walkTime) || 10));
@@ -3731,7 +3776,7 @@ window.fetch = async (input, init = {}) => {
     return container.querySelector("h1");
   }
 
-  // ../tmp/tt-quick-preview/js/app.js
+  // ../../tmp/tt-quick-preview/js/app.js
   init_timeUtils();
   init_dataUtils();
   if (window.TrainTrack) {
@@ -3740,7 +3785,7 @@ window.fetch = async (input, init = {}) => {
   var TrainTrack = (() => {
     "use strict";
     const Config2 = Object.freeze({
-      VERSION: "1.9.0",
+      VERSION: "1.9.1",
       /* Static dataset - served from same origin, always available */
       SCHEDULES_URL: "./schedules.json",
       DISRUPTIONS_URL: "./disruptions.json",
