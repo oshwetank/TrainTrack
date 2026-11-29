@@ -60,8 +60,7 @@ export function getNextDepartures(trains, origin, destination, now = new Date())
  * Escapes potentially unsafe characters to prevent DOM-based XSS when injecting strings into innerHTML.
  */
 export function escapeHTML(str) {
-  if (typeof str !== 'string') return String(str || '');
-  return str
+  return String(str ?? '')
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

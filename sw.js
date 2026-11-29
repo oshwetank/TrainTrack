@@ -15,7 +15,7 @@
  *   self.registration.scope to normalise pathnames at runtime.
  */
 
-const CACHE_VERSION = 'traintrack-v1.9.1';
+const CACHE_VERSION = 'traintrack-v1.10.0';
 const STATIC_CACHE  = `traintrack-static-${CACHE_VERSION}`;
 
 /* Relative shell asset paths — resolved against SW URL at install time.
@@ -23,6 +23,8 @@ const STATIC_CACHE  = `traintrack-static-${CACHE_VERSION}`;
 const SHELL_ASSETS = [
   './',
   './index.html',
+  './privacy.html',
+  './js/boot.js',
   './manifest.json',
   './schedules.json',
   './disruptions.json',
@@ -55,10 +57,6 @@ const SHELL_ASSETS = [
   './js/utils/dataUtils.js',
 ];
 
-/* Fonts cached best-effort — failure here must NOT block SW install */
-const FONT_URLS = [
-  'https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Be+Vietnam+Pro:wght@400;500;600&display=swap',
-];
 
 const RAILRADAR_ORIGIN = 'https://traintrack-proxy.oshwetank.workers.dev';
 
@@ -111,8 +109,6 @@ self.addEventListener('install', (event) => {
       console.log('[SW] Pre-caching app shell…');
       _buildShellSet();
       await cache.addAll(SHELL_ASSETS);
-      /* Fonts: best-effort — network blocks (corporate proxies, etc.) must not break install */
-      await Promise.allSettled(FONT_URLS.map(url => cache.add(url)));
     }).then(() => self.skipWaiting())
   );
 });
@@ -243,8 +239,8 @@ self.addEventListener('push', (event) => {
   const data = event.data?.json() ?? {};
   const title  = data.title  ?? 'TrainTrack';
   const body   = data.body   ?? 'Train status update';
-  const icon   = data.icon   ?? './icons/icon-192.png';
-  const badge  = data.badge  ?? './icons/icon-192.png';
+  const icon   = './icons/icon-192.png';
+  const badge  = './icons/icon-192.png';
   const tag    = data.tag    ?? 'traintrack-notif';
 
   event.waitUntil(
@@ -262,7 +258,7 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   if (event.action === 'dismiss') return;
-  const url = event.notification.data ?? './';
+  const url = new URL('./', self.registration.scope).href;
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true })
       .then(clientList => {

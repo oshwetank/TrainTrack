@@ -24,7 +24,7 @@
   <meta name="apple-mobile-web-app-title" content="TrainTrack" />
 
   <title>TrainTrack — Mumbai Local</title>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://traintrack-proxy.oshwetank.workers.dev; img-src 'self' data: https:; frame-ancestors 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://traintrack-proxy.oshwetank.workers.dev; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none';" />
 
   <!-- PWA Manifest (relative path — works at root and on GitHub Pages) -->
   <link rel="manifest" href="./manifest.json" />
@@ -36,13 +36,7 @@
   <meta name="theme-color" content="#E6F4F1" />
 
   <!-- Theme Boot Script -->
-  <script>
-    try {
-      const theme = JSON.parse(localStorage.getItem('__theme'));
-      if (theme === true || theme === 'dark') document.documentElement.dataset.theme = 'dark';
-      else if (theme === false || theme === 'light') document.documentElement.dataset.theme = 'light';
-    } catch (e) {}
-  </script>
+  <script src="./js/boot.js"></script>
 
   <!-- Amber Dawn styles -->
   <link rel="stylesheet" href="./css/styles.css" />
@@ -135,6 +129,7 @@
 
     <section class="next-trains" id="nextTrains">
       <h2>Upcoming departures</h2>
+      <p class="view-subtitle">Indicative offline timetable. Use Live board for reported times.</p>
       <div class="train-list" id="trainList" aria-live="polite" aria-label="Upcoming trains">
         <!-- Dynamically populated -->
       </div>
@@ -205,16 +200,6 @@
   <!-- ES6 MODULE IMPORT (relative path — works at root and on GitHub Pages) -->
   <script type="module" src="./js/app.js"></script>
 
-  <!-- Service Worker Registration -->
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        // Relative path resolves correctly regardless of hosting base (root or /TrainTrack/)
-        navigator.serviceWorker.register('./sw.js')
-          .then(reg => console.log('[SW] Registered:', reg.scope))
-          .catch(err => console.warn('[SW] Registration failed:', err));
-      });
-    }
-  </script>
+
 </body>
 </html>

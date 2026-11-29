@@ -48,8 +48,8 @@ export function initJourneyTracker(container, journey, { back, clock24, stationN
     <details class="rail-stops local-stops"><summary>${icon('chevron')}All ${stops.length} journey stops</summary><div></div></details>
     ${metro ? '' : '<button type="button" class="btn btn-secondary" id="trackerStationBoard">Find live station board</button>'}
     <section class="safety-updates" aria-labelledby="safetyTitle"><h2 id="safetyTitle">Safety &amp; updates</h2>
-      <a class="btn btn-secondary btn-notify" href="https://wa.me/?text=${e(message)}" target="_blank" rel="noopener">Share via WhatsApp</a>
-      <a class="btn btn-secondary btn-sos" href="tel:182">Railway assistance · 182</a>
+      <a class="btn btn-secondary btn-notify" href="https://wa.me/?text=${e(message)}" rel="noopener">Share via WhatsApp</a>
+      <a class="btn btn-secondary btn-sos" href="tel:139">Railway assistance · 139</a>
     </section><div class="thumb-actions"><button type="button" data-sheet-done>Done</button></div>`;
   container.querySelector('#btnBackToHome').addEventListener('click', back);
   container.querySelector('#trackerStationBoard')?.addEventListener('click', openStationBoard);

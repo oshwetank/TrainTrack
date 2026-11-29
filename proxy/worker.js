@@ -1,6 +1,7 @@
 /** RailRadar requests are made with a Worker secret, never a browser credential. */
 const ALLOWED_ORIGINS = new Set([
   'https://oshwetank.github.io',
+  'https://traintrack.invalid',
   'http://localhost:3000',
   'http://127.0.0.1:5500',
 ]);
@@ -62,6 +63,7 @@ export default {
       'Access-Control-Max-Age': '86400',
       'Cache-Control': 'no-store',
       'Vary': 'Origin',
+      'X-Content-Type-Options': 'nosniff',
     });
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
 
@@ -107,7 +109,11 @@ export default {
     if (!env.RAILRADAR_API_KEY) return response('RailRadar is not configured', 503, headers);
     const configuredLimit = Number(env.RAILRADAR_REQUESTS_PER_MINUTE);
     const limit = Number.isInteger(configuredLimit) && configuredLimit > 0 ? configuredLimit : 10;
-    if (rateLimited(request.headers.get('CF-Connecting-IP') ?? 'unknown', limit)) {
+    const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+    const limited = env.RAILRADAR_LIMITER
+      ? !(await env.RAILRADAR_LIMITER.limit({ key: ip })).success
+      : rateLimited(ip, limit);
+    if (limited) {
       headers.set('Retry-After', '60');
       return response('RailRadar request limit reached', 429, headers);
     }

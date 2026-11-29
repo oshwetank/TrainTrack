@@ -46,6 +46,7 @@ export function initSettingsView(container, { prefs, version, onChange, onRemind
       </section>
       <section class="settings-section">
         <h2 class="settings-section-title">About</h2>
+        <a class="setting-row" href="./privacy.html">Privacy policy</a>
         <div class="setting-row no-interact"><span class="setting-name">Version</span><span class="setting-value-text">v${version}</span></div>
         <div class="setting-row no-interact"><span class="setting-name">Data source</span><span class="setting-value-text">RailRadar and bundled timetables</span></div>
       </section>

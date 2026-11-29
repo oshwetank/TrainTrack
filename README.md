@@ -5,12 +5,13 @@
 > A zero-dependency Progressive Web App with an offline timetable and online RailRadar tools.
 > Install from your browser — no app store required.
 
-[![Version](https://img.shields.io/badge/version-v1.9.1-E55934?style=flat)](https://github.com/oshwetank/TrainTrack)
+[![Version](https://img.shields.io/badge/version-v1.10.0-E55934?style=flat)](https://github.com/oshwetank/TrainTrack)
 [![PWA](https://img.shields.io/badge/PWA-Ready-38B000?logo=googlechrome&logoColor=white)](https://web.dev/progressive-web-apps/)
 [![Framework](https://img.shields.io/badge/Framework-None-1D4ED8)](https://github.com/oshwetank/TrainTrack)
 [![License](https://img.shields.io/badge/License-MIT-6B6B6B)](LICENSE)
 
 **[Open Live App](https://oshwetank.github.io/TrainTrack/)**
+[Android build, RailRadar setup and Play release instructions](docs/ANDROID-RELEASE.md)
 
 ---
 
