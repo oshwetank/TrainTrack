@@ -46,7 +46,9 @@ export function initBottomNav() {
   navItems.forEach(item => {
     item.addEventListener('click', async () => {
       const view = item.dataset.view;
-      if (view === _activeView) return;
+      /* Home stays tappable while it is "active": the journey tracker is
+         shown on top of it without changing _activeView. */
+      if (view === _activeView && view !== 'home') return;
       _activeView = view;
 
       /* Update aria-current and active class */

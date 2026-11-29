@@ -56,7 +56,7 @@ export function initSearch(App, Store, SearchModule) {
 
   function handleStationSelect(station) {
     _addRecent(station);
-    Store.savePrefs({ from: station.code, line: station.line });
+    Store.savePrefs({ from: station.code, to: null, line: station.line });
     closeSearch();
     window.dispatchEvent(new CustomEvent('traintrack:station-changed'));
   }

@@ -97,6 +97,18 @@
   line-height: 1.5;
 }
 
+.alert-status.is-active {
+  background: var(--danger-tint);
+  color: var(--danger);
+}
+
+.alert-when {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: var(--space-xs);
+}
+
 .alert-stations {
   font-size: var(--font-size-sm);
   color: var(--text-tertiary);
@@ -186,7 +198,7 @@
   left: 3px;
   width: 20px;
   height: 20px;
-  background: white;
+  background: var(--on-accent);
   border-radius: 50%;
   box-shadow: 0 1px 3px rgba(0,0,0,0.2);
   transition: transform var(--transition-fast);
@@ -225,7 +237,7 @@
 
 .walk-btn:hover {
   background: var(--primary);
-  color: white;
+  color: var(--on-accent);
 }
 
 .walk-value {

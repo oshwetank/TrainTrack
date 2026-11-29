@@ -1,7 +1,7 @@
 const LS_CLOCK24  = 'tt_clock24';
 const LS_REFRESH  = 'tt_autorefresh';
 const WALK_KEY    = 'traintrack_walk_time';
-const APP_VERSION = '1.5.4';
+const APP_VERSION = '1.6.0';
 
 function ls_get(key, fb) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fb; } catch { return fb; }
@@ -14,8 +14,11 @@ export function initSettingsView(container) {
   const clock24   = ls_get(LS_CLOCK24, true);
   const autoref   = ls_get(LS_REFRESH, true);
   const walkTime  = ls_get(WALK_KEY, 10);
-  const savedTheme = ls_get('__theme', false);
-  const darkMode  = savedTheme === true || savedTheme === 'dark';
+  /* With no saved choice the app follows the OS, so show what is on screen */
+  const savedTheme = ls_get('__theme', null);
+  const darkMode  = savedTheme === null
+    ? !!window.matchMedia?.('(prefers-color-scheme: dark)').matches
+    : savedTheme === true || savedTheme === 'dark';
 
   container.innerHTML = `
     <div class="view-header">
@@ -39,7 +42,7 @@ export function initSettingsView(container) {
         <label class="setting-row" for="toggle-theme">
           <div class="setting-label">
             <span class="setting-name">Dark mode</span>
-            <span class="setting-desc">Switch to dark theme</span>
+            <span class="setting-desc">${savedTheme === null ? 'Following your device setting' : 'Switch to dark theme'}</span>
           </div>
           <div class="toggle-switch ${darkMode ? 'on' : ''}" id="toggle-theme" role="switch" aria-checked="${darkMode}" tabindex="0"></div>
         </label>
@@ -63,7 +66,7 @@ export function initSettingsView(container) {
         <label class="setting-row" for="toggle-autoref">
           <div class="setting-label">
             <span class="setting-name">Auto-refresh live data</span>
-            <span class="setting-desc">Poll live train status every 60 s</span>
+            <span class="setting-desc">Re-check live delays every 60 s</span>
           </div>
           <div class="toggle-switch ${autoref ? 'on' : ''}" id="toggle-autoref" role="switch" aria-checked="${autoref}" tabindex="0"></div>
         </label>
@@ -97,6 +100,7 @@ export function initSettingsView(container) {
       el.setAttribute('aria-checked', String(next));
       ls_set(lsKey, next);
       onChange?.(next);
+      window.dispatchEvent(new CustomEvent('traintrack:prefs-changed', { detail: { key: lsKey } }));
     });
     el.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); el.click(); } });
   }

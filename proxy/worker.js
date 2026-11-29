@@ -15,6 +15,7 @@
 const ALLOWED_ORIGINS = [
   'https://oshwetank.github.io',
   'http://localhost:3000',   // local dev
+  'http://localhost:3737',   // local dev (CONTEXT.md: npx serve . --listen 3737)
   'http://127.0.0.1:5500',  // Live Server dev
 ];
 
