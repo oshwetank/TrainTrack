@@ -14,7 +14,7 @@
 
 .btn-primary {
   background: var(--primary);
-  color: white;
+  color: var(--on-accent);
 }
 
 .btn-primary:hover {
@@ -24,7 +24,7 @@
 }
 
 .btn-secondary {
-  background: white;
+  background: var(--surface);
   color: var(--primary);
   border-color: var(--primary);
 }
@@ -41,18 +41,18 @@
 }
 
 .delay-badge {
-  background: #FFF3E0;
+  background: var(--warning-tint);
   color: var(--warning);
 }
 
 .on-time-badge {
-  background: #E8F5E9;
+  background: var(--success-tint);
   color: var(--success);
 }
 
 .train-type-badge {
   background: var(--primary);
-  color: white;
+  color: var(--on-accent);
   text-transform: uppercase;
   font-size: 11px;
   padding: 2px 8px;

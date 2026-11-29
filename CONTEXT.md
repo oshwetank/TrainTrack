@@ -14,7 +14,7 @@
 | Description | Zero-ads, zero-framework Mumbai Local + Metro train tracker PWA |
 | Live URL | https://oshwetank.github.io/TrainTrack/ |
 | Repo | https://github.com/oshwetank/TrainTrack |
-| Current version | **v1.5.5** |
+| Current version | **v1.6.0** |
 | Stack | Vanilla ES6+, CSS custom properties, Service Worker, IndexedDB |
 | Deploy | GitHub Pages from `main` branch — push to main = live in ~60 seconds |
 
@@ -271,6 +271,20 @@ Safari has different SW update semantics. On iOS, users must remove and re-add t
 
 Fixed: countdowns, sorting and platform now use the time at the user's station (they used the origin time, so trains at Andheri read "Departing now" ~20 min early); fast trains no longer listed at stations they skip; trains terminating at the station no longer listed; midnight wrap (00:20 at 23:30 was "Departed"); switching lines no longer shows a false "no trains" state; search updates the active line tab; new station bar shows/changes/clears the selected station; the list re-renders each minute when the set of upcoming trains changes; tracker shows scheduled arrival from the timetable (was a "3 min per stop from now" guess, and blank via Leave Now); bottom-nav Home works from the tracker.
 
+### November 2026 — v1.6.0
+
+- **Data normalisation at load** (`normalizeSchedules()` in `dataUtils.js`): `schedules.json` stays read-only; the app cleans it on load. Legacy `{ number, departure }` trains become regular trains listed only at their origin (no intermediate times exist). Duplicate stations within a line (Saphale SAH/SAP, Goregaon GMN_H/GRD, …) collapse onto the code the timetable uses. Train 96001 "Panvel - Goregaon" is dropped: its route uses Central/Western codes (KLW, SION, KLA, VVH, MAH, BNDN) that don't exist on Harbour. Fix the data via a script when a real timetable is available.
+- **Station names everywhere** via `stationName(code)` (set up by `setStationNames()` on load): cards, hero, tracker, saved journeys, alerts, WhatsApp message.
+- **Tracker** lists real halts only, shows timetable position ("Departs X in N min" / "Between A and B" / "Arrived"), no NOW before departure, marks the user's boarding stop, handles midnight.
+- **Theme**: with no saved choice the app follows the OS (`:root:not([data-theme="light"])`); a saved light choice now overrides OS dark. `index.html` no longer hard-codes `data-theme="light"`. Status tints have dark values. New tokens `--on-accent` / `--on-accent-dark` for text on coloured fills — use them instead of `white`/`#fff`.
+- **Alerts**: reads `affected_stations`; status is computed from `recurrence` + IST time window ("ACTIVE NOW" / "SCHEDULED"); ended one-off alerts are hidden; shows alternative transport and the file's `meta.generated` date.
+- **Settings now do something**: 24-hour clock → `formatClock()` everywhere; auto-refresh → live delays re-checked each minute. Toggles dispatch `traintrack:prefs-changed`, which re-renders home.
+- **Saved journeys** are "your station → train destination"; selecting one filters to trains reaching that destination (`getNextDepartures(..., to)`) and shows it in the station bar.
+- **Notification permission** is asked from a "Remind me when to leave" button in the station bar, not on the first line-tab tap.
+- **Live lookups**: failures are remembered for 60 s instead of re-hitting the proxy per card.
+- **Proxy**: `http://localhost:3737` added to allowed origins — needs a Cloudflare redeploy (`wrangler deploy` in `proxy/`) to take effect.
+- Removed dead code: `Config.METRO_LINES`, `hydrateBatch`, `updateETA`, `filterTrainsByRoute`, `sortTrainsByDeparture`, `calculateJourneyProgress`, `formatTime`.
+
 ## 7. Current Feature Status (after v1.5.3)
 
 ### Working correctly
@@ -298,7 +312,7 @@ Fixed: countdowns, sorting and platform now use the time at the user's station (
 - Notify Family WhatsApp share
 
 ### Known remaining issues
-- **Empty state when no station is selected**: shows first 5 trains from JSON regardless of current time. Some may show "Departed". Expected for new users — prompt them to search for a station.
+- **Static data is indicative**: `schedules.json` (April 2026) and `disruptions.json` are hand-maintained seeds, not a live feed. Metro and several Harbour stations still need real timetable data (P2 below).
 - ~~**Journey tracker + bottom nav**~~: fixed in v1.5.4 — `bottomNav.js` `_hideAll()` now calls `stopJourneyTracking()`.
 
 ---

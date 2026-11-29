@@ -49,7 +49,7 @@
   background: var(--primary);
   border-radius: var(--radius-lg);
   padding: var(--space-lg);
-  color: white;
+  color: var(--on-accent);
   box-shadow: var(--shadow-md);
   margin-bottom: var(--space-xl);
   display: flex;
@@ -168,8 +168,8 @@ section h3 {
 }
 
 .journey-badge {
-  background: white;
-  border: 1px solid rgba(0,0,0,0.05);
+  background: var(--surface);
+  border: 1px solid var(--border);
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-md);
   font-weight: 600;
@@ -373,8 +373,15 @@ section h3 {
 [data-theme="dark"] .station-chip-empty,
 [data-theme="dark"] .station-link { color: var(--primary); }
 @media (prefers-color-scheme: dark) {
-  .station-chip-empty,
-  .station-link { color: var(--primary); }
+  :root:not([data-theme="light"]) .station-chip-empty,
+  :root:not([data-theme="light"]) .station-link { color: var(--primary); }
+}
+
+.station-chip-static { cursor: default; }
+
+.journey-badge.selected {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
 }
 
 /* ── Line Tab Groups ─────────────────────────────────────────────────────── */
@@ -411,13 +418,13 @@ section h3 {
   transition: background var(--transition-base), color var(--transition-base), border-color var(--transition-base);
 }
 
-.line-tab.tab-western.active      { background: var(--western,      var(--primary));  color: white; border-color: transparent; }
-.line-tab.tab-central.active      { background: var(--central,      var(--danger));   color: white; border-color: transparent; }
-.line-tab.tab-harbour.active      { background: var(--harbour,      #1D4ED8);         color: white; border-color: transparent; }
-.line-tab.tab-trans-harbour.active{ background: var(--trans-harbour, var(--success));  color: white; border-color: transparent; }
-.line-tab.tab-metro-aqua.active   { background: var(--metro-aqua,   #009688);          color: white; border-color: transparent; }
-.line-tab.tab-metro-red.active    { background: var(--metro-red,    #E53935);           color: white; border-color: transparent; }
-.line-tab.tab-metro-yellow.active { background: var(--metro-yellow, #F9A825);           color: var(--text-primary); border-color: transparent; }
+.line-tab.tab-western.active      { background: var(--western); color: var(--on-accent); border-color: transparent; }
+.line-tab.tab-central.active      { background: var(--central); color: var(--on-accent); border-color: transparent; }
+.line-tab.tab-harbour.active      { background: var(--harbour); color: var(--on-accent); border-color: transparent; }
+.line-tab.tab-trans-harbour.active{ background: var(--trans-harbour); color: var(--on-accent); border-color: transparent; }
+.line-tab.tab-metro-aqua.active   { background: var(--metro-aqua); color: var(--on-accent); border-color: transparent; }
+.line-tab.tab-metro-red.active    { background: var(--metro-red); color: var(--on-accent); border-color: transparent; }
+.line-tab.tab-metro-yellow.active { background: var(--metro-yellow); color: var(--on-accent-dark); border-color: transparent; }
 
 /* ── Hero Card Ring ──────────────────────────────────────────────────────── */
 .hero-body {

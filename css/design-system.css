@@ -40,6 +40,10 @@
   --info-tint:    #EDE9FE;
   --neutral-tint: #F3F4F6;
 
+  /* ── Text on coloured fills (line tabs, badges, buttons) ──── */
+  --on-accent:      #FFFFFF;   /* on primary / line colours */
+  --on-accent-dark: #1F1F1F;   /* on light fills such as --metro-yellow */
+
   /* ── Spacing ──────────────────────────────────────────────── */
   --space-xs:  4px;
   --space-sm:  8px;
@@ -85,8 +89,10 @@
 }
 
 /* ── Dark Mode ──────────────────────────────────────────────── */
+/* Follows the OS unless the user picked a theme in Settings
+   (data-theme="light" opts out; data-theme="dark" forces it). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --background:    #12121D;
     --surface:       #1E1E2E;
     --surface-low:   #16162A;
@@ -97,6 +103,11 @@
     --shadow-sm:     0 2px 8px rgba(0,0,0,0.3);
     --shadow-md:     0 8px 24px rgba(0,0,0,0.4);
     --shadow-lg:     0 16px 48px rgba(0,0,0,0.5);
+    --danger-tint:  rgba(211,47,47,0.20);
+    --warning-tint: rgba(245,124,0,0.20);
+    --success-tint: rgba(56,176,0,0.20);
+    --info-tint:    rgba(167,139,250,0.20);
+    --neutral-tint: rgba(255,255,255,0.08);
   }
 }
 
@@ -111,6 +122,11 @@
   --shadow-sm:     0 2px 8px rgba(0,0,0,0.3);
   --shadow-md:     0 8px 24px rgba(0,0,0,0.4);
   --shadow-lg:     0 16px 48px rgba(0,0,0,0.5);
+  --danger-tint:  rgba(211,47,47,0.20);
+  --warning-tint: rgba(245,124,0,0.20);
+  --success-tint: rgba(56,176,0,0.20);
+  --info-tint:    rgba(167,139,250,0.20);
+  --neutral-tint: rgba(255,255,255,0.08);
 }
 
 /* ── Reset & Base ───────────────────────────────────────────── */

@@ -1,20 +1,79 @@
-import { escapeHTML } from '../utils/dataUtils.js';
+import { escapeHTML, stationName, timeoutSignal } from '../utils/dataUtils.js';
 
 const SEV_LABEL = { high: 'High', medium: 'Medium', low: 'Low', info: 'Info' };
 const SEV_CLASS = { high: 'sev-high', medium: 'sev-medium', low: 'sev-low', info: 'sev-info' };
+const SEV_RANK  = { high: 0, medium: 1, low: 2, info: 3 };
+
+const LINE_LABEL = {
+  western: 'Western', central: 'Central', harbour: 'Harbour', trans_harbour: 'Trans-Harbour',
+  metro_aqua: 'Metro 1', metro_red: 'Metro 2A', metro_yellow: 'Metro 7',
+};
+
+/* recurrence → which IST weekdays (0 = Sun) and how to describe it */
+const RECURRENCE = {
+  weekly_sunday:    { days: [0],             label: 'Every Sunday' },
+  weekdays:         { days: [1, 2, 3, 4, 5], label: 'Weekdays' },
+  weekday_mornings: { days: [1, 2, 3, 4, 5], label: 'Weekday mornings' },
+  daily:            { days: [0, 1, 2, 3, 4, 5, 6], label: 'Daily' },
+};
 
 let _disruptions = null;
 
 async function loadDisruptions() {
   if (_disruptions) return _disruptions;
   try {
-    const res = await fetch('./disruptions.json', { signal: AbortSignal.timeout(5000) });
+    const res = await fetch('./disruptions.json', { signal: timeoutSignal(8000) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     _disruptions = await res.json();
   } catch {
     _disruptions = { disruptions: [] };
   }
   return _disruptions;
+}
+
+/* Current weekday and minutes-since-midnight in Mumbai, whatever the device timezone */
+function _nowIST(now = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(now).map(p => [p.type, p.value]));
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(parts.weekday);
+  return { day, mins: Number(parts.hour) * 60 + Number(parts.minute) };
+}
+
+/* "2026-04-13T00:00:00+05:30" → "00:00" (times in the file are IST) */
+function _clock(iso) {
+  return typeof iso === 'string' && iso.length >= 16 ? iso.slice(11, 16) : null;
+}
+function _mins(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+
+/**
+ * Work out what an alert means right now. Returns null for one-off alerts
+ * that have already ended (they are hidden), otherwise
+ * { active: boolean, when: string }.
+ */
+export function describeAlert(d, now = new Date()) {
+  const startT = _clock(d.start_time);
+  const endT   = _clock(d.end_time);
+  const rec    = d.recurrence ? RECURRENCE[d.recurrence] : null;
+
+  if (rec && startT && endT) {
+    const { day, mins } = _nowIST(now);
+    const s = _mins(startT), e = _mins(endT);
+    const inWindow = s <= e ? mins >= s && mins < e : mins >= s || mins < e;
+    return { active: rec.days.includes(day) && inWindow, when: `${rec.label} · ${startT}–${endT}` };
+  }
+
+  const start = d.start_time ? new Date(d.start_time) : null;
+  const end   = d.end_time ? new Date(d.end_time) : null;
+  if (end && !isNaN(end) && end < now) return null;            /* over */
+  if (start && !isNaN(start) && start > now) {
+    const date = start.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+    return { active: false, when: `${date} · ${startT ?? ''}${endT ? '–' + endT : ''}` };
+  }
+  return { active: d.status === 'active' || !!start, when: endT ? `Until ${endT}` : '' };
 }
 
 export async function initAlertsView(container) {
@@ -29,7 +88,19 @@ export async function initAlertsView(container) {
 
   const data = await loadDisruptions();
   const list  = container.querySelector('#alertsList');
-  const items = data.disruptions ?? [];
+  const subtitle = container.querySelector('.view-subtitle');
+  const updated = data.meta?.generated;
+  if (subtitle && updated) {
+    const date = new Date(updated).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    subtitle.textContent = `Disruptions and mega-block schedule · updated ${date}`;
+  }
+
+  const now = new Date();
+  const items = (data.disruptions ?? [])
+    .map(d => ({ d, info: describeAlert(d, now) }))
+    .filter(x => x.info)
+    .sort((a, b) => (b.info.active - a.info.active) ||
+      ((SEV_RANK[a.d.severity] ?? 9) - (SEV_RANK[b.d.severity] ?? 9)));
 
   if (items.length === 0) {
     list.innerHTML = `
@@ -41,22 +112,25 @@ export async function initAlertsView(container) {
     return;
   }
 
-  list.innerHTML = items.map(d => {
-    const sev    = (d.severity || 'info').toLowerCase();
-    const status = d.status === 'active' ? 'ACTIVE' : d.status === 'scheduled' ? 'SCHEDULED' : escapeHTML(d.status ?? '');
-    const line   = escapeHTML((d.line ?? '').replace('_', '-'));
+  list.innerHTML = items.map(({ d, info }) => {
+    const sev      = (d.severity || 'info').toLowerCase();
+    const sevClass = SEV_CLASS[sev] ?? 'sev-info';
+    const line     = escapeHTML(LINE_LABEL[d.line] ?? (d.line ?? '').replace(/_/g, '-'));
+    const stations = d.affected_stations ?? d.affectedStations ?? [];
     return `
-      <div class="alert-card ${SEV_CLASS[sev] ?? 'sev-info'}">
+      <div class="alert-card ${sevClass}">
         <div class="alert-header">
           <div class="alert-meta">
             <span class="alert-line-tag">${line}</span>
-            <span class="alert-status">${status}</span>
+            <span class="alert-status${info.active ? ' is-active' : ''}">${info.active ? 'ACTIVE NOW' : 'SCHEDULED'}</span>
           </div>
-          <span class="alert-sev-badge ${SEV_CLASS[sev] ?? 'sev-info'}">${SEV_LABEL[sev] ?? 'Info'}</span>
+          <span class="alert-sev-badge ${sevClass}">${SEV_LABEL[sev] ?? 'Info'}</span>
         </div>
         <h3 class="alert-title">${escapeHTML(d.title ?? 'Service Alert')}</h3>
+        ${info.when ? `<p class="alert-when">${escapeHTML(info.when)}</p>` : ''}
         <p class="alert-message">${escapeHTML(d.message ?? '')}</p>
-        ${d.affectedStations?.length ? `<p class="alert-stations">Affected: ${d.affectedStations.map(escapeHTML).join(', ')}</p>` : ''}
+        ${stations.length ? `<p class="alert-stations">Affected: ${stations.map(c => escapeHTML(stationName(c))).join(', ')}</p>` : ''}
+        ${d.alternate_mode ? `<p class="alert-stations">Alternative: ${escapeHTML(d.alternate_mode)}</p>` : ''}
       </div>`;
   }).join('');
 }

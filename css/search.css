@@ -127,7 +127,7 @@
   border-radius: 50%;
   font-weight: bold;
   font-size: 0.8rem;
-  color: #fff;
+  color: var(--on-accent);
   flex-shrink: 0;
 }
 
@@ -138,7 +138,7 @@
 .search-result-item[data-line="trans_harbour"].search-result-icon { background: var(--trans-harbour); }
 .search-result-item[data-line="metro_aqua"]   .search-result-icon { background: var(--metro-aqua); }
 .search-result-item[data-line="metro_red"]    .search-result-icon { background: var(--metro-red); }
-.search-result-item[data-line="metro_yellow"] .search-result-icon { background: var(--metro-yellow); color: #333; }
+.search-result-item[data-line="metro_yellow"] .search-result-icon { background: var(--metro-yellow); color: var(--on-accent-dark); }
 
 .search-result-details {
   display: flex;

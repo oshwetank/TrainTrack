@@ -138,7 +138,7 @@
   left: calc(var(--space-xl) * -1 - 30px);
   top: -15px; /* Between last completed and active */
   background: var(--primary);
-  color: white;
+  color: var(--on-accent);
   font-size: 10px;
   font-weight: 700;
   padding: 2px 6px;
@@ -178,4 +178,18 @@
 .btn-notify {
   width: 100%;
   justify-content: center;
+}
+
+/* ── Timetable position + boarding stop ──────────────────────────────────── */
+.tracker-status {
+  margin-top: var(--space-sm);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.in-transit-indicator.board-indicator {
+  background: var(--text-secondary);
+}
+.in-transit-indicator.board-indicator::after {
+  border-left-color: var(--text-secondary);
 }

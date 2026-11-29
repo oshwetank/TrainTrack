@@ -1,12 +1,12 @@
-import { escapeHTML } from '../utils/dataUtils.js';
-import { calculateCountdown } from '../utils/timeUtils.js';
+import { escapeHTML, stationName } from '../utils/dataUtils.js';
+import { calculateCountdown, formatClock } from '../utils/timeUtils.js';
 
 const BOOKMARK_OUTLINE = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>`;
 const BOOKMARK_FILLED  = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>`;
 
 /**
  * @param {object} train
- * @param {{ onSave?: (from:string, to:string, line:string) => void, isSaved?: boolean }} opts
+ * @param {{ onSave?: (nowSaved:boolean) => void, isSaved?: boolean }} opts
  */
 export function createTrainCard(train, opts = {}) {
   const { onSave, isSaved = false } = opts;
@@ -25,15 +25,16 @@ export function createTrainCard(train, opts = {}) {
   const rawTo    = train.to || train.destination || (route.length ? route[route.length - 1] : '') || '';
   const rawLine  = train.line || '';
   if (rawLine) tpl.classList.add(`line-${rawLine.replace(/_/g, '-')}`);
-  const tOrigin  = escapeHTML(rawFrom);
-  const tDest    = escapeHTML(rawTo);
+  const tOrigin  = escapeHTML(stationName(rawFrom));
+  const tDest    = escapeHTML(stationName(rawTo));
   /* stationDeparture (set by getNextDepartures) is the departure from the
      user's station; fall back to the origin departure */
   const dep        = train.stationDeparture || train.departures?.[0] || train.departure || {};
   const depTimeRaw = dep.time || train.departureTime || '';
-  const tTime    = escapeHTML(depTimeRaw || '--:--');
+  const tTime    = escapeHTML(formatClock(depTimeRaw));
   const tPlatform = escapeHTML(String(dep.platform ?? train.platform ?? '-'));
-  const stopsLen = escapeHTML(String(route.length));
+  /* Halts, not every station passed (fast trains skip most of `route`) */
+  const stopsLen = escapeHTML(String((train.departures?.length > 1 ? train.departures : route).length));
   const initialCountdown = (() => {
     if (!depTimeRaw) return '';
     const raw = calculateCountdown(depTimeRaw);
@@ -69,7 +70,7 @@ export function createTrainCard(train, opts = {}) {
       btn.innerHTML = nowSaved ? BOOKMARK_FILLED : BOOKMARK_OUTLINE;
       btn.setAttribute('aria-label', nowSaved ? 'Remove saved journey' : 'Save journey');
       btn.title = nowSaved ? 'Saved' : 'Save journey';
-      onSave(rawFrom, rawTo, rawLine, nowSaved);
+      onSave(nowSaved);
     });
   }
 

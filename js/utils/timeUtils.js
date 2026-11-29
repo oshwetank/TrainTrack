@@ -43,10 +43,18 @@ export function parseTimeString(timeStr, base = new Date()) {
   return date;
 }
 
-export function formatTime(date) {
-  return date.toLocaleTimeString('en-IN', { 
-    hour: '2-digit', 
-    minute: '2-digit',
-    hour12: true 
-  });
+/**
+ * Format an "HH:MM" timetable time for display, honouring the 24-hour clock
+ * setting (localStorage tt_clock24, default on). 24 h → "08:05";
+ * 12 h → "8:05 am".
+ */
+export function formatClock(hhmm) {
+  if (!hhmm || !/^\d{1,2}:\d{2}$/.test(hhmm)) return hhmm || '--:--';
+  let clock24 = true;
+  try { clock24 = JSON.parse(localStorage.getItem('tt_clock24')) ?? true; } catch { /* default */ }
+  if (clock24) return hhmm.padStart(5, '0');
+  const [h, m] = hhmm.split(':').map(Number);
+  const suffix = h >= 12 && h < 24 ? 'pm' : 'am';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
 }
