@@ -6,16 +6,19 @@ const BOOKMARK_FILLED  = `<svg width="16" height="16" viewBox="0 0 24 24" fill="
 
 /**
  * @param {object} train
- * @param {{ onSave?: (nowSaved:boolean) => void, isSaved?: boolean }} opts
+ * @param {{ onSave?: () => boolean, isSaved?: boolean, journeyKey?: string }} opts
+ *   onSave toggles the journey in storage and returns whether it is now
+ *   saved; the button only ever reflects that answer (ISM-04).
  */
 export function createTrainCard(train, opts = {}) {
-  const { onSave, isSaved = false } = opts;
+  const { onSave, isSaved = false, journeyKey = '' } = opts;
 
   const tpl = document.createElement('div');
   tpl.className = 'train-card';
   const trainNo = train.trainNo || train.number || train.train_id || '';
   tpl.dataset.trainNumber = escapeHTML(trainNo);
   tpl.dataset.trainId = escapeHTML(trainNo);
+  if (journeyKey) tpl.dataset.journey = journeyKey;
 
   const tName    = escapeHTML(train.name || 'Local Train');
   const tTypeRaw = train.type || 'Local';
@@ -34,10 +37,12 @@ export function createTrainCard(train, opts = {}) {
   const tTime    = escapeHTML(formatClock(depTimeRaw));
   const tPlatform = escapeHTML(String(dep.platform ?? train.platform ?? '-'));
   /* Halts, not every station passed (fast trains skip most of `route`) */
-  const stopsLen = escapeHTML(String((train.departures?.length > 1 ? train.departures : route).length));
+  const stopCount = (train.departures?.length > 1 ? train.departures : route).length;
+  /* Live trains count down to their expected (delay-adjusted) time */
+  const countdownTime = train.expectedTime || depTimeRaw;
   const initialCountdown = (() => {
-    if (!depTimeRaw) return '';
-    const raw = calculateCountdown(depTimeRaw);
+    if (!countdownTime) return '';
+    const raw = calculateCountdown(countdownTime);
     const num = parseInt(raw, 10);
     return isNaN(num) ? raw : `in ${num} min`;
   })();
@@ -54,38 +59,46 @@ export function createTrainCard(train, opts = {}) {
       <span class="arrow">→</span>
       <span class="destination">${tDest}</span>
     </div>
+    ${train.unconfirmedStop ? `<p class="stop-hint">Check it stops at ${escapeHTML(stationName(train.unconfirmedStop))} — tap for stops</p>` : ''}
     <div class="train-details">
       <span class="departure-time"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg> ${tTime}</span>
       <span class="platform">Plat ${tPlatform}</span>
-      <span class="stops">${stopsLen} stops</span>
-      ${depTimeRaw ? `<span class="train-card-countdown" data-departure="${escapeHTML(depTimeRaw)}">${escapeHTML(initialCountdown)}</span>` : ''}
+      ${stopCount > 1 ? `<span class="stops">${stopCount} stops</span>` : ''}
+      ${countdownTime ? `<span class="train-card-countdown" data-departure="${escapeHTML(countdownTime)}">${escapeHTML(initialCountdown)}</span>` : ''}
     </div>
   `;
 
-  if (onSave) {
+  /* Reflect a saved state decided by storage */
+  tpl.setSaved = (saved) => {
     const btn = tpl.querySelector('.save-btn');
-    btn.addEventListener('click', (e) => {
+    if (!btn) return;
+    btn.classList.toggle('saved', saved);
+    btn.innerHTML = saved ? BOOKMARK_FILLED : BOOKMARK_OUTLINE;
+    btn.setAttribute('aria-label', saved ? 'Remove saved journey' : 'Save journey');
+    btn.title = saved ? 'Saved' : 'Save journey';
+  };
+
+  if (onSave) {
+    tpl.querySelector('.save-btn').addEventListener('click', (e) => {
       e.stopPropagation();
-      const nowSaved = btn.classList.toggle('saved');
-      btn.innerHTML = nowSaved ? BOOKMARK_FILLED : BOOKMARK_OUTLINE;
-      btn.setAttribute('aria-label', nowSaved ? 'Remove saved journey' : 'Save journey');
-      btn.title = nowSaved ? 'Saved' : 'Save journey';
-      onSave(nowSaved);
+      tpl.setSaved(onSave());
     });
   }
 
-  tpl.updateStatus = (delayInfo, offline = false) => {
+  /* Live status from RailRadar: { type, delayMinutes } — delayMinutes is
+     null when RailRadar has no live data for this run (times from its
+     timetable). */
+  tpl.updateStatus = (live) => {
     const sc = tpl.querySelector('.status-container');
     if (!sc) return;
-    if (offline) {
-      sc.innerHTML = '<span class="offline-badge" title="Live data unavailable">Live N/A</span>';
-    } else if (delayInfo) {
-      sc.innerHTML = `<span class="${delayInfo.delayed ? 'delay-badge' : 'on-time-badge'}">
-        ${delayInfo.delayed ? `Delayed ${delayInfo.delayMinutes}min` : 'On Time'}
-      </span>`;
-    } else {
-      sc.innerHTML = '';
-    }
+    const d = live?.delayMinutes;
+    let html = '';
+    if (live?.type === 'cancelled') html = '<span class="delay-badge">Cancelled</span>';
+    else if (d == null) html = '<span class="offline-badge" title="No live position for this train yet">Scheduled</span>';
+    else if (d > 0) html = `<span class="delay-badge">${escapeHTML(String(d))} min late</span>`;
+    else if (d < 0) html = `<span class="on-time-badge">${escapeHTML(String(-d))} min early</span>`;
+    else html = '<span class="on-time-badge">On time</span>';
+    sc.innerHTML = html;
   };
 
   return tpl;

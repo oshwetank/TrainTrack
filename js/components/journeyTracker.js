@@ -16,7 +16,8 @@ export function stopJourneyTracking() {
 
 /* Halts with times when the timetable has them; otherwise the bare route */
 function _stops(train) {
-  if (Array.isArray(train.departures) && train.departures.length > 1) {
+  const hasRoute = (train.route || train.stops || []).length > 0;
+  if (Array.isArray(train.departures) && (train.departures.length > 1 || !hasRoute)) {
     return train.departures.map(d => ({ code: d.station, time: d.time || '', platform: d.platform }));
   }
   const route = train.route || train.stops || [];
@@ -165,6 +166,11 @@ export function renderJourneyTimeline(train) {
         ? `Between ${stationName(at.code)} and ${stationName(next.code)} (by timetable)`
         : `At ${stationName(at.code)}`;
     }
+    const d = train.live?.delayMinutes;
+    if (train.isLive && d != null) {
+      text += d > 0 ? ` · running ${d} min late` : d < 0 ? ` · running ${-d} min early` : ' · running on time';
+    }
+    if (train.isLive && stops.length < 2) text = text || 'Loading live route…';
     statusEl.textContent = text;
   }
 
@@ -182,7 +188,7 @@ export function renderJourneyTimeline(train) {
           <span class="stop-name">${escapeHTML(stationName(s.code))}</span>
           ${s.time ? `<span class="stop-time">${escapeHTML(formatClock(s.time))}</span>` : ''}
         </div>
-        <span class="stop-platform">${s.platform != null && s.platform !== '' ? `Pf ${escapeHTML(String(s.platform))}` : ''}</span>
+        ${s.platform != null && s.platform !== '' ? `<span class="stop-platform">Pf ${escapeHTML(String(s.platform))}</span>` : ''}
         ${marker}
       </div>`;
   }).join('');

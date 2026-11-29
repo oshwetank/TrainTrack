@@ -168,3 +168,115 @@ export function escapeHTML(str) {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
 }
+
+/* ── RailRadar live station board ───────────────────────────────────────────
+   https://railradar.in/docs/station-live-board — GET /v1/stations/{code}/live */
+
+/* The timetable gives some Harbour stations a "_H" code (ADH_H); RailRadar
+   uses the real Indian Railways code (ADH). */
+export function liveStationCode(code) {
+  return String(code || '').replace(/_H$/, '');
+}
+
+function _hhmm(iso) {
+  if (typeof iso !== 'string') return null;
+  const m = iso.match(/T(\d{2}):(\d{2})/);
+  return m ? `${m[1]}:${m[2]}` : null;
+}
+
+/* Add names RailRadar reports for codes the timetable doesn't know */
+export function registerStationNames(pairs) {
+  pairs.forEach(([code, name]) => {
+    if (code && name && !_stationNames.has(code)) _stationNames.set(code, name);
+  });
+}
+
+/**
+ * Turn a live board into the train shape the home view renders.
+ *  - lineStations: station codes of the active line, in line order (any
+ *    "_H" suffix stripped). A train is on the line when both its source and
+ *    destination are on it — this splits Western/Harbour trains at Andheri
+ *    and drops long-distance trains, which start or end elsewhere.
+ *  - to: optional destination code; kept when the train terminates there or
+ *    `to` lies between the station and the train's destination on the line.
+ *    A fast train may still run through `to` and the board can't tell, so
+ *    such trains carry `unconfirmedStop: to` and the card says so.
+ * Only locals that halt and depart within the next `windowMins` are kept.
+ */
+export function boardToTrains(board, { stationCode, lineStations, line, to = null, now = new Date(), windowMins = 120, limit = 5 }) {
+  const order = new Map(lineStations.map((c, i) => [c, i]));
+  const trains = [];
+
+  (board?.trains ?? []).forEach(({ train, stop, live }) => {
+    if (!train || !stop || !live) return;
+    if (!/suburban|emu|local/i.test(train.type || '')) return;
+    if (!stop.isHalt || !stop.departure) return;              /* terminates here / passes */
+    if (live.type === 'departed') return;
+    if (!order.has(train.source) || !order.has(train.destination)) return;
+
+    if (to) {
+      const iS = order.get(stationCode), iD = order.get(train.destination), iT = order.get(to);
+      if (iS == null || iT == null) return;
+      const between = (iS < iD && iT > iS && iT <= iD) || (iS > iD && iT < iS && iT >= iD);
+      if (train.destination !== to && !between) return;
+    }
+
+    const delay = Number.isFinite(live.delayMinutes) ? live.delayMinutes : null;
+    let expected = live.expectedDepartureTime ? new Date(live.expectedDepartureTime) : null;
+    if (!expected || isNaN(expected)) {
+      expected = new Date(now);
+      const [h, m] = stop.departure.split(':').map(Number);
+      expected.setHours(h, m + (delay ?? 0), 0, 0);
+    }
+    const mins = Math.floor((expected - now) / 60000);
+    if (mins < 0 || mins > windowMins) return;
+
+    const isAC = /\bAC\b/.test(train.type || '');
+    trains.push({
+      trainNo: String(train.number),
+      name: train.name,
+      type: isAC ? 'AC Local' : 'Local',
+      line,
+      from: train.source,
+      to: train.destination,
+      route: [],
+      departures: [{ station: stationCode, time: stop.departure, platform: stop.platform }],
+      stationDeparture: { station: stationCode, time: stop.departure, platform: stop.platform },
+      expectedTime: `${String(expected.getHours()).padStart(2, '0')}:${String(expected.getMinutes()).padStart(2, '0')}`,
+      minutesUntil: mins,
+      isLive: true,
+      live: { type: live.type, delayMinutes: live.type === 'scheduled' ? null : delay },
+      /* `to` lies on the way but isn't the terminus: the board can't say
+         whether this (possibly fast) train stops there */
+      unconfirmedStop: to && train.destination !== to ? to : null,
+    });
+  });
+
+  trains.sort((a, b) => a.minutesUntil - b.minutesUntil);
+  return trains.slice(0, limit);
+}
+
+/**
+ * Turn RailRadar's live running status (GET /v1/trains/{number}/live,
+ * haltsOnly=true) into the timetable train shape the journey tracker uses.
+ */
+export function liveTrainToTrain(data, base = {}) {
+  const halts = (data?.route ?? []).filter(r => r.isHalt !== false);
+  if (!halts.length) return null;
+  registerStationNames(halts.map(r => [r.stationCode, r.stationName]));
+  const departures = halts.map(r => ({
+    station: r.stationCode,
+    time: _hhmm(r.scheduledDeparture) || _hhmm(r.scheduledArrival) || '',
+    platform: r.platform ?? undefined,
+  }));
+  return {
+    ...base,
+    trainNo: String(data.trainNumber ?? base.trainNo),
+    name: data.trainName ?? base.name,
+    from: departures[0].station,
+    to: departures.at(-1).station,
+    route: departures.map(d => d.station),
+    departures,
+    live: { ...(base.live || {}), delayMinutes: data.delayMinutes ?? base.live?.delayMinutes ?? null },
+  };
+}

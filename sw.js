@@ -15,7 +15,7 @@
  *   self.registration.scope to normalise pathnames at runtime.
  */
 
-const CACHE_VERSION = 'traintrack-v1.6.0';
+const CACHE_VERSION = 'traintrack-v1.9.0';
 const STATIC_CACHE  = `traintrack-static-${CACHE_VERSION}`;
 const DATA_CACHE    = `traintrack-data-${CACHE_VERSION}`;
 const ALL_CACHES    = [STATIC_CACHE, DATA_CACHE];
@@ -49,6 +49,7 @@ const SHELL_ASSETS = [
   './js/components/searchUI.js',
   './js/utils/timeUtils.js',
   './js/utils/dataUtils.js',
+  './js/utils/stateMachines.js',
 ];
 
 /* Fonts cached best-effort — failure here must NOT block SW install */

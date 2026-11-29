@@ -220,7 +220,8 @@ section h3 {
 .train-header {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
 }
 
 .train-name {
@@ -552,4 +553,42 @@ section h3 {
   border-radius: var(--radius-full);
   font-weight: 700;
   white-space: nowrap;
+}
+
+/* ── Live / timetable indicator in the station bar ──────────────────────── */
+.live-note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.live-note.live-on {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--success);
+  animation: livePulse 2s ease-in-out infinite;
+}
+
+@keyframes livePulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.35; }
+}
+
+/* Keep the bookmark at the right edge when the card header wraps */
+.train-header .save-btn { margin-left: auto; }
+
+/* Destination filter on live boards: the board can't confirm this stop */
+.stop-hint {
+  margin-top: var(--space-xs);
+  font-size: var(--font-size-sm);
+  font-style: italic;
+  color: var(--text-secondary);   /* --warning fails AA contrast at this size */
 }

@@ -1,4 +1,5 @@
 import { escapeHTML } from '../utils/dataUtils.js';
+import { showView, registerViewHooks, currentView } from './bottomNav.js';
 
 /**
  * Search UI Component
@@ -27,25 +28,21 @@ export function initSearch(App, Store, SearchModule) {
   const searchInput = document.getElementById('searchInput');
   const btnClearSearch = document.getElementById('btnClearSearch');
   const searchResults = document.getElementById('searchResults');
-  const homeContainer = document.querySelector('.home-container');
-  const journeyTracker = document.getElementById('journeyTracker');
-
   if (!btnHeaderSearch || !searchContainer) return;
 
-  function openSearch() {
-    searchContainer.style.display = 'flex';
-    homeContainer.style.display = 'none';
-    if (journeyTracker) journeyTracker.style.display = 'none';
-    searchInput.setAttribute('aria-expanded', 'true');
-    setTimeout(() => searchInput.focus(), 50);
-    renderResults(searchInput.value);
-  }
+  /* Visibility is owned by the router (bottomNav.js); these hooks only set
+     up and tear down the overlay's own state. */
+  registerViewHooks('search', {
+    onShow: () => {
+      searchInput.setAttribute('aria-expanded', 'true');
+      setTimeout(() => { if (currentView() === 'search') searchInput.focus(); }, 50);
+      renderResults(searchInput.value);
+    },
+    onHide: () => searchInput.setAttribute('aria-expanded', 'false'),
+  });
 
-  function closeSearch() {
-    searchContainer.style.display = 'none';
-    homeContainer.style.display = 'block';
-    searchInput.setAttribute('aria-expanded', 'false');
-  }
+  function openSearch()  { showView('search'); }
+  function closeSearch() { showView('home'); }
 
   function clearSearch() {
     searchInput.value = '';

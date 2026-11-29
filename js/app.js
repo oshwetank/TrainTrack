@@ -1,12 +1,18 @@
 import { createTrainCard } from './components/trainCard.js';
 import { initJourneyTracker, stopJourneyTracking } from './components/journeyTracker.js';
-import { initBottomNav, setActiveViewToHome } from './components/bottomNav.js';
+import { initBottomNav, showView, registerViewHooks } from './components/bottomNav.js';
 import { initSearch } from './components/searchUI.js';
 import { getGreeting, calculateCountdown, formatClock } from './utils/timeUtils.js';
 import {
   getNextDepartures, escapeHTML, timeoutSignal,
   normalizeSchedules, setStationNames, stationName,
+  boardToTrains, liveStationCode, liveTrainToTrain,
 } from './utils/dataUtils.js';
+import {
+  resourceInitial, resourceReducer, usableData, shouldFetch, liveState as liveStateOf,
+  createScheduler, alertInitial, alertStep, isFavourite, toggleFavourite, journeyKey,
+  createSession,
+} from './utils/stateMachines.js';
 
 /**
  * TrainTrack - app.js
@@ -42,7 +48,7 @@ const TrainTrack = (() => {
      1. CONFIG
      ========================================================================= */
   const Config = Object.freeze({
-    VERSION: '1.6.0',
+    VERSION: '1.9.0',
 
     /* Static dataset - served from same origin, always available */
     SCHEDULES_URL:    './schedules.json',
@@ -51,8 +57,13 @@ const TrainTrack = (() => {
     /* Cloudflare Worker CORS proxy — forwards to railradar.in with API key */
     RAILRADAR_BASE: 'https://traintrack-proxy.oshwetank.workers.dev/proxy',
 
-    /* How long (ms) before a live API response is considered stale */
+    /* How long (ms) before a live API response is considered stale.
+       Long on purpose: the RailRadar plan's monthly quota is small. */
     CACHE_TTL_MS: 60_000,
+    LIVE_TTL_MS: 5 * 60_000,
+    LIVE_FAIL_BACKOFF_MS: 5 * 60_000,
+    /* Use a cached board for up to this long when a refresh is not possible */
+    LIVE_MAX_AGE_MS: 15 * 60_000,
 
     /* Polling interval for live hydration */
     POLL_INTERVAL_MS: 60_000,
@@ -127,14 +138,14 @@ const TrainTrack = (() => {
     }
 
     /* -- 2c. Favourites -- */
+    /* localStorage is the only source of truth for saved journeys (ISM-04) */
     function getFavourites() { return ls_get(Config.LS_FAVS, []); }
-    function addFavourite(from, to, line) {
-      const favs = getFavourites();
-      const key = `${from}|${to}|${line}`;
-      if (favs.some(f => `${f.from}|${f.to}|${f.line}` === key)) return false;
-      favs.push({ from, to, line, addedAt: Date.now() });
-      ls_set(Config.LS_FAVS, favs);
-      return true;
+    function isFavouriteJourney(journey) { return isFavourite(getFavourites(), journey); }
+    /* Flip a journey; returns whether it is now saved */
+    function toggleFavouriteJourney(journey) {
+      const { list, saved } = toggleFavourite(getFavourites(), journey);
+      ls_set(Config.LS_FAVS, list);
+      return saved;
     }
     function removeFavourite(from, to, line) {
       const favs = getFavourites().filter(
@@ -188,7 +199,7 @@ const TrainTrack = (() => {
       return row ? row.data : null;
     }
 
-    return { getPrefs, savePrefs, getFavourites, addFavourite, removeFavourite, cacheSchedules, getCachedSchedules };
+    return { getPrefs, savePrefs, getFavourites, isFavouriteJourney, toggleFavouriteJourney, removeFavourite, cacheSchedules, getCachedSchedules };
   })();
 
   /* =========================================================================
@@ -238,46 +249,78 @@ const TrainTrack = (() => {
       return fetchSWR(key, () => _fetch(Config.SCHEDULES_URL), { ttl: Infinity });
     }
 
-    /* -- 3d. RailRadar live station arrivals -----------------------------
-       Endpoint: GET /api/station/{stationCode}/arrivals
-       Free public endpoint - no key required for basic lookup.
-       Returns array of { trainNo, name, eta, delay, platform }
-       Falls back silently on network error or CORS block.              -- */
-    async function fetchLiveArrivals(stationCode, signal) {
-      const key = `live:arrivals:${stationCode}`;
-      return fetchSWR(key, async () => {
-        const url = `${Config.RAILRADAR_BASE}/station/${stationCode}/arrivals`;
-        return _fetch(url, { signal });
-      }, { ttl: Config.CACHE_TTL_MS });
+    /* -- 3d. RailRadar live data (via the Cloudflare proxy) --------------
+       Docs: https://railradar.in/docs. Responses are { success, data, meta }.
+       The API key's plan has a small monthly quota shared by every user, so
+       each result is cached here for LIVE_TTL_MS and failures back off:
+       LIVE_FAIL_BACKOFF_MS normally, or the server's Retry-After on 429. */
+    /* One explicit record per resource (ISM-01, see stateMachines.js) plus
+       the pending promise, so concurrent callers share a single request. */
+    const _records  = new Map();   /* key → resource record */
+    const _inflight = new Map();   /* key → Promise<data> */
+
+    const record = key => _records.get(key) ?? resourceInitial();
+    const dispatch = (key, ev) => { _records.set(key, resourceReducer(record(key), ev)); };
+
+    function _fetchLive(key, path) {
+      if (_inflight.has(key)) return _inflight.get(key);
+      const rec = record(key);
+      const now = Date.now();
+      const fresh = usableData(rec, now, Config.LIVE_TTL_MS);
+      if (fresh != null) return Promise.resolve(fresh);
+      if (rec.phase === 'failed' && now < rec.retryAt) {
+        const err = new Error('Live data backing off');
+        err.status = rec.errorStatus;
+        return Promise.reject(err);
+      }
+
+      dispatch(key, { type: 'FETCH_START' });
+      const p = (async () => {
+        try {
+          const res = await fetch(`${Config.RAILRADAR_BASE}${path}`, {
+            signal: timeoutSignal(8000),
+            headers: { 'Accept': 'application/json' },
+          });
+          if (!res.ok) {
+            const err = new Error(`HTTP ${res.status}`);
+            err.status = res.status;
+            err.retryAfterMs = (Number(res.headers.get('Retry-After')) || 0) * 1000;
+            throw err;
+          }
+          const body = await res.json();
+          if (!body?.success) throw new Error('RailRadar error');
+          dispatch(key, { type: 'FETCH_OK', data: body.data, now: Date.now() });
+          return body.data;
+        } catch (e) {
+          dispatch(key, {
+            type: 'FETCH_FAIL', status: e.status ?? null, now: Date.now(),
+            retryAfterMs: e.retryAfterMs ?? 0, backoffMs: Config.LIVE_FAIL_BACKOFF_MS,
+          });
+          throw e;
+        } finally {
+          _inflight.delete(key);
+        }
+      })();
+      _inflight.set(key, p);
+      return p;
     }
 
-    /* -- 3e. RailRadar live train status ---------------------------------
-       Endpoint: GET /api/trains/{trainNo}/live
-       Returns { trainNo, currentStation, delay, nextStation, platform }
-       NOTE: This endpoint may be rate-limited or blocked by CORS in browser.
-       When unavailable, cards show "Live N/A" — schedule data is still shown. -- */
-    /* Failed lookups are remembered for CACHE_TTL_MS so an unreachable
-       proxy is not re-queried for every card on every refresh. */
-    const _failedAt = new Map();
-
-    async function fetchTrainLive(trainNo, signal) {
-      const key = `live:train:${trainNo}`;
-      const failed = _failedAt.get(key);
-      if (failed && Date.now() - failed < Config.CACHE_TTL_MS) {
-        throw new Error('Live data recently unavailable');
-      }
-      try {
-        return await fetchSWR(key, async () => {
-          const url = `${Config.RAILRADAR_BASE}/trains/${encodeURIComponent(trainNo)}/live`;
-          return _fetch(url, { signal });
-        }, { ttl: Config.CACHE_TTL_MS });
-      } catch (e) {
-        _failedAt.set(key, Date.now());
-        throw e;
-      }
+    /* GET /v1/stations/{code}/live?hours=2 — live arrivals/departures board */
+    function fetchStationBoard(code) {
+      return _fetchLive(`board:${code}`, `/stations/${encodeURIComponent(code)}/live?hours=2`);
     }
 
-    return { loadSchedules, fetchLiveArrivals, fetchTrainLive };
+    /* GET /v1/trains/{number}/live?haltsOnly=true — one train's live run */
+    function fetchTrainLive(trainNo) {
+      return _fetchLive(`train:${trainNo}`, `/trains/${encodeURIComponent(trainNo)}/live?haltsOnly=true`);
+    }
+
+    /* Current record for a station's board (read-only snapshot) */
+    function boardRecord(code) {
+      return record(`board:${code}`);
+    }
+
+    return { loadSchedules, fetchStationBoard, fetchTrainLive, boardRecord };
   })();
 
   /* =========================================================================
@@ -337,9 +380,7 @@ const TrainTrack = (() => {
   const App = (() => {
     let _scheduleData = null;
     let _renderedKey = null;   /* identity of the train list currently on screen */
-    let _cards = [];           /* [{ card, trainId }] currently on screen */
-    let _pollId = null;
-    let _alertId = null;
+    let _scheduler = null;     /* ISM-02: owns the 60 s timers */
 
     /* -- 5a. Show loading skeleton in the train list -- */
     function _setLoading(loading) {
@@ -386,6 +427,19 @@ const TrainTrack = (() => {
       });
     }
 
+    /* Notification.requestPermission() returns a promise in current browsers,
+       but older Safari only accepts a callback and returns undefined. */
+    function _requestPermission() {
+      return new Promise(resolve => {
+        try {
+          const ret = Notification.requestPermission(resolve);
+          if (ret && typeof ret.then === 'function') ret.then(resolve, () => resolve('default'));
+        } catch {
+          resolve('default');
+        }
+      });
+    }
+
     /* Station bar: change / clear station, clear destination, enable reminders */
     function _initStationBar() {
       const bar = document.getElementById('stationBar');
@@ -404,7 +458,7 @@ const TrainTrack = (() => {
           _renderHome();
         } else if (action === 'notify') {
           if (typeof Notification === 'undefined') return;
-          Notification.requestPermission().then(() => {
+          _requestPermission().then(() => {
             _renderHome();
             _scheduleDepartureAlert();
           });
@@ -455,21 +509,21 @@ const TrainTrack = (() => {
         }
       }
 
-      _tick();
-      _pollId  = setInterval(_tick, 60_000);
-      _scheduleDepartureAlert();
-      _alertId = setInterval(_scheduleDepartureAlert, 60_000);
-
+      /* One scheduler, one visibility listener (ISM-02). start() respects
+         a page booted in a background tab; pause/resume are idempotent. */
+      _scheduler = createScheduler({
+        tasks: [
+          { fn: _tick, ms: 60_000 },
+          { fn: _scheduleDepartureAlert, ms: 60_000 },
+        ],
+        setIntervalFn: (fn, ms) => setInterval(fn, ms),
+        clearIntervalFn: id => clearInterval(id),
+        isHidden: () => document.hidden,
+      });
+      _scheduler.start();
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) {
-          clearInterval(_pollId);
-          clearInterval(_alertId);
-        } else {
-          _tick();
-          _scheduleDepartureAlert();
-          _pollId  = setInterval(_tick, 60_000);
-          _alertId = setInterval(_scheduleDepartureAlert, 60_000);
-        }
+        if (document.hidden) _scheduler.pause();
+        else _scheduler.resume();
       });
 
       window.addEventListener('online', () => {
@@ -517,21 +571,72 @@ const TrainTrack = (() => {
       return { code: null, name: known?.name ?? from, offLine: true };
     }
 
-    /* Everything the home view shows, derived from prefs + the current time */
+    /* Live boards exist for suburban stations only (RailRadar has no Metro) */
+    function _liveCode(line, station) {
+      if (!station.code || line.startsWith('metro_')) return null;
+      return liveStationCode(station.code);
+    }
+
+    /* Everything the home view shows, derived from prefs + the current time.
+       Uses RailRadar's live board for the chosen station when a recent one is
+       cached, otherwise the built-in timetable. */
     function _computeHome() {
       const prefs   = Store.getPrefs();
       const line    = prefs.line || 'western';
       const station = _resolveStation(prefs.from, line);
       /* A destination only applies together with a boarding station */
       const dest    = station.code ? _resolveStation(prefs.to, line) : { code: null };
-      const upcoming = getNextDepartures(
-        _scheduleData?.trains?.[line] || [], station.code, 5, new Date(), dest.code);
-      const key = [line, station.code ?? '', dest.code ?? '', station.offLine,
-        ...upcoming.map(t => `${t.trainNo || t.number}@${t.stationDeparture.time}`)].join('|');
-      return { prefs, line, station, dest, upcoming, key };
+      const now     = new Date();
+
+      const liveCode = _liveCode(line, station);
+      const rec      = liveCode ? API.boardRecord(liveCode) : null;
+      const board    = rec ? usableData(rec, now, Config.LIVE_MAX_AGE_MS) : null;
+      let upcoming, source;
+      if (board) {
+        const lineStations = (_scheduleData?.stations?.[line] ?? []).map(s => liveStationCode(s.code));
+        upcoming = boardToTrains(board, {
+          stationCode: liveCode, lineStations, line, to: dest.code ? liveStationCode(dest.code) : null, now,
+        });
+        source = 'live';
+      } else {
+        upcoming = getNextDepartures(_scheduleData?.trains?.[line] || [], station.code, 5, now, dest.code);
+        source = 'timetable';
+      }
+      const liveState = rec ? liveStateOf(rec, now, Config.LIVE_MAX_AGE_MS) : 'n/a';
+
+      const key = [line, station.code ?? '', dest.code ?? '', station.offLine, source, liveState,
+        ...upcoming.map(t => `${t.trainNo || t.number}@${t.expectedTime || t.stationDeparture.time}:${t.live?.type ?? ''}`)].join('|');
+      return { prefs, line, station, dest, upcoming, key, source, liveState, liveCode };
     }
 
-    function _renderStationBar(line, station, dest) {
+    /* Fetch the live board when shouldFetch() allows it (ISM-01): never while
+       hidden, loading or backing off; refresh stale data only with
+       "Auto-refresh live data" on; always replace data too old to show. */
+    function _ensureBoard() {
+      if (!_scheduleData || document.hidden) return;
+      const prefs = Store.getPrefs();
+      const line  = prefs.line || 'western';
+      const code  = _liveCode(line, _resolveStation(prefs.from, line));
+      if (!code) return;
+      const allowed = shouldFetch(API.boardRecord(code), Date.now(), {
+        ttlMs: Config.LIVE_TTL_MS, maxAgeMs: Config.LIVE_MAX_AGE_MS,
+        autoref: prefs.autoref, visible: !document.hidden,
+      });
+      if (!allowed) return;
+      API.fetchStationBoard(code)
+        .catch(() => { /* fall back to the timetable; the board record holds the failure */ })
+        .finally(() => { if (_computeHome().key !== _renderedKey) _renderHome(); });
+    }
+
+    const _LIVE_NOTE = {
+      live:  '<span class="live-note live-on"><span class="live-dot" aria-hidden="true"></span>Live</span>',
+      loading:   '<span class="live-note">Checking live data…</span>',
+      quota:     '<span class="live-note">Timetable · live data limit reached</span>',
+      error:     '<span class="live-note">Timetable · live data unavailable</span>',
+      timetable: '<span class="live-note">Timetable</span>',
+    };
+
+    function _renderStationBar(line, station, dest, liveState) {
       const bar = document.getElementById('stationBar');
       if (!bar) return;
       const lineName = escapeHTML(_LINE_NAMES[line] || line);
@@ -545,6 +650,7 @@ const TrainTrack = (() => {
             <span class="station-bar-label">to</span>
             <span class="station-chip station-chip-static">${escapeHTML(dest.name)}</span>
             <button class="station-clear" type="button" data-action="clear-to" aria-label="Show trains to any destination">×</button>` : ''}
+          ${_LIVE_NOTE[liveState] ?? ''}
           ${canAsk ? `<button class="station-link" type="button" data-action="notify">Remind me when to leave</button>` : ''}`;
       } else if (station.offLine) {
         bar.innerHTML = `
@@ -557,33 +663,33 @@ const TrainTrack = (() => {
       }
     }
 
-    function _openTracker(train) {
-      const hc = document.querySelector('.home-container');
-      const jt = document.getElementById('journeyTracker');
-      if (hc) hc.style.display = 'none';
-      if (jt) jt.style.display = 'block';
-      initJourneyTracker(train, () => {
+    /* ISM-05: each tracker opening is a session. Async results apply only
+       to the session that requested them; however the tracker is left (Back,
+       bottom nav), the router's onHide closes the session and its timer. */
+    const _trackerSession = createSession();
+    registerViewHooks('tracker', {
+      onHide: () => {
+        _trackerSession.close();
         stopJourneyTracking();
-        if (jt) jt.style.display = 'none';
-        if (hc) hc.style.display = 'block';
-        setActiveViewToHome();
-      });
-    }
+      },
+    });
 
-    /* Fetch live delay status for one card (best-effort) */
-    function _hydrate(card, trainId) {
-      API.fetchTrainLive(trainId, timeoutSignal(8000))
-        .then(res => {
-          const liveData  = res.data;
-          const delayInfo = liveData
-            ? { delayed: liveData.delay > 0, delayMinutes: liveData.delay }
-            : null;
-          card.updateStatus(delayInfo, false);
-        })
-        .catch(() => {
-          /* RailRadar unavailable (CORS block or offline) - show subtle indicator */
-          card.updateStatus(null, true);
-        });
+    function _openTracker(train) {
+      const session = _trackerSession.open();
+      const back = () => showView('home');
+      initJourneyTracker(train, back);
+      showView('tracker');
+
+      /* Live trains come from the station board, which has no stop list:
+         fetch the train's own run and redraw if this session is still open. */
+      if (train.isLive) {
+        API.fetchTrainLive(train.trainNo)
+          .then(data => {
+            const full = liveTrainToTrain(data, train);
+            if (full && _trackerSession.isCurrent(session)) initJourneyTracker(full, back);
+          })
+          .catch(() => { /* keep the board-only view */ });
+      }
     }
 
     /* A saved journey is "my station → where this train goes". With no
@@ -600,11 +706,11 @@ const TrainTrack = (() => {
     function _renderHome() {
       const list = document.getElementById('trainList');
       if (!list) return;
-      const { line, station, dest, upcoming, key } = _computeHome();
+      _ensureBoard();   /* first, so the view below can show "Checking live data…" */
+      const { line, station, dest, upcoming, key, liveState } = _computeHome();
       _renderedKey = key;
-      _cards = [];
 
-      _renderStationBar(line, station, dest);
+      _renderStationBar(line, station, dest, liveState);
       list.innerHTML = '';
 
       /* Empty state */
@@ -632,27 +738,24 @@ const TrainTrack = (() => {
       }
 
       /* Render train cards */
-      const favs = Store.getFavourites();
-      const isFav = j => favs.some(f => f.from === j.from && f.to === j.to && f.line === j.line);
       upcoming.forEach(t => {
         const journey = _journeyFor(t, line);
         const card = createTrainCard(t, {
-          isSaved: isFav(journey),
-          onSave: (nowSaved) => {
-            if (nowSaved) Store.addFavourite(journey.from, journey.to, journey.line);
-            else          Store.removeFavourite(journey.from, journey.to, journey.line);
+          isSaved: Store.isFavouriteJourney(journey),
+          journeyKey: journeyKey(journey),
+          /* Storage decides; every card for the same journey follows (ISM-04) */
+          onSave: () => {
+            const saved = Store.toggleFavouriteJourney(journey);
+            const k = journeyKey(journey);
+            list.querySelectorAll('.train-card').forEach(c => { if (c.dataset.journey === k) c.setSaved(saved); });
             _renderSavedJourneys();
+            return saved;
           },
         });
 
         card.addEventListener('click', () => _openTracker(t));
+        if (t.isLive) card.updateStatus(t.live);
         list.appendChild(card);
-
-        const trainId = t.trainNo || t.number || t.train_id;
-        if (trainId) {
-          _cards.push({ card, trainId });
-          _hydrate(card, trainId);
-        }
       });
 
       /* Hero "next train" card — times and platform at the user's station */
@@ -664,16 +767,20 @@ const TrainTrack = (() => {
         const toLabel   = escapeHTML(stationName(next.to || route.at(-1)));
         const typeStr   = escapeHTML(next.type || 'Local');
 
-        const depTimeRaw   = next.stationDeparture.time;
+        const depTimeRaw   = next.expectedTime || next.stationDeparture.time;
         const countdownRaw = calculateCountdown(depTimeRaw);
         const countdownNum = parseInt(countdownRaw, 10);
         const isStatusText = isNaN(countdownNum);
-        const displayStr   = isStatusText ? escapeHTML(countdownRaw) : String(countdownNum);
+        /* The ring fits a number or one short word */
+        const ringWord     = { 'Departing now': 'Now', 'Departed': 'Gone' }[countdownRaw] ?? countdownRaw;
+        const displayStr   = isStatusText ? escapeHTML(ringWord) : String(countdownNum);
         const pct          = isStatusText ? 0 : Math.max(0, Math.min(100, ((120 - countdownNum) / 120) * 100));
         const platformRaw  = next.stationDeparture.platform;
         const platformHtml = platformRaw != null && platformRaw !== ''
           ? `<span class="hero-platform">Platform ${escapeHTML(String(platformRaw))}</span>` : '';
-        const departsHtml  = `<span class="hero-platform">Departs ${station.code ? escapeHTML(station.name) + ' ' : ''}${escapeHTML(formatClock(depTimeRaw))}</span>`;
+        const delay        = next.live?.delayMinutes;
+        const delayStr     = delay > 0 ? ` · ${delay} min late` : delay < 0 ? ` · ${-delay} min early` : delay === 0 ? ' · on time' : '';
+        const departsHtml  = `<span class="hero-platform">Departs ${station.code ? escapeHTML(station.name) + ' ' : ''}${escapeHTML(formatClock(next.stationDeparture.time))}${escapeHTML(delayStr)}</span>`;
 
         hero.style.setProperty('--progress', `${pct}%`);
         hero.innerHTML = `
@@ -698,45 +805,39 @@ const TrainTrack = (() => {
     }
 
     /* Every minute: rebuild the list if the set of upcoming trains changed
-       (one departed, a new one entered the 2-hour window), otherwise update
-       countdowns and — when auto-refresh is on — live delay status. */
+       (one departed, a new one entered the 2-hour window, live data arrived),
+       otherwise just update countdowns; then refresh the live board if due. */
     function _tick() {
       if (!_scheduleData) return;
-      if (_computeHome().key !== _renderedKey) {
-        _renderHome();
-      } else if (Store.getPrefs().autoref) {
-        _cards.forEach(({ card, trainId }) => _hydrate(card, trainId));
-      }
+      if (_computeHome().key !== _renderedKey) _renderHome();   /* also ensures the board */
+      else _ensureBoard();
       _updateCountdowns();
     }
 
-    /* Departure alert — fires when the next train from the chosen station is
-       ≤ walkTime+10 min away */
-    let _lastAlertedTrain = null;
+    /* Departure alert (ISM-03, alertStep in stateMachines.js): only for the
+       first train you can still catch, once per train (keyed by scheduled
+       time), and quiet until that train has left. */
+    let _alertState = alertInitial();
     function _scheduleDepartureAlert() {
       if (!_scheduleData) return;
       if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
 
       const { prefs, station, upcoming } = _computeHome();
-      if (!station.code || !upcoming.length) return;
+      const walkMins = Number(prefs.walkTime) || Config.DEFAULT_WALK_TIME;
+      const { state, fire } = alertStep(_alertState, {
+        station: station.code, upcoming, walkMins, now: Date.now(),
+      });
+      _alertState = state;
+      if (!fire) return;
 
-      const next      = upcoming[0];
-      const depTime   = next.stationDeparture.time;
-      const minsAway  = next.minutesUntil;
-      const walkMins  = Number(prefs.walkTime) || Config.DEFAULT_WALK_TIME;
-      const threshold = walkMins + 10;
-
-      const alertKey = `${next.trainNo || next.number}:${depTime}`;
-      if (minsAway > 0 && minsAway <= threshold && _lastAlertedTrain !== alertKey) {
-        _lastAlertedTrain = alertKey;
-        /* Notification bodies are plain text — no HTML escaping */
-        new Notification('TrainTrack — Time to leave!', {
-          body: `${next.name || 'Your train'} departs ${station.name} at ${formatClock(depTime)} (in ${minsAway} min). Walk time: ${walkMins} min.`,
-          icon: './icons/icon-192.png',
-          badge: './icons/icon-192.png',
-          tag: 'departure-alert',
-        });
-      }
+      const depTime = fire.expectedTime || fire.stationDeparture.time;
+      /* Notification bodies are plain text — no HTML escaping */
+      new Notification('TrainTrack — Time to leave!', {
+        body: `${fire.name || 'Your train'} departs ${station.name} at ${formatClock(depTime)} (in ${fire.minutesUntil} min). Walk time: ${walkMins} min.`,
+        icon: './icons/icon-192.png',
+        badge: './icons/icon-192.png',
+        tag: 'departure-alert',
+      });
     }
 
     const _LINE_VAR = {
@@ -818,7 +919,7 @@ const TrainTrack = (() => {
       if (heroEl?.dataset.departure) {
         const raw = calculateCountdown(heroEl.dataset.departure);
         const num = parseInt(raw, 10);
-        heroEl.textContent = isNaN(num) ? raw : String(num);
+        heroEl.textContent = isNaN(num) ? ({ 'Departing now': 'Now', 'Departed': 'Gone' }[raw] ?? raw) : String(num);
         const hero = document.getElementById('nextTrainCard');
         if (hero && !isNaN(num)) {
           const pct = Math.max(0, Math.min(100, ((120 - num) / 120) * 100));
