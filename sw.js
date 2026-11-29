@@ -15,7 +15,7 @@
  *   self.registration.scope to normalise pathnames at runtime.
  */
 
-const CACHE_VERSION = 'traintrack-v1.9.1';
+const CACHE_VERSION = 'traintrack-v1.9.2';
 const STATIC_CACHE  = `traintrack-static-${CACHE_VERSION}`;
 const DATA_CACHE    = `traintrack-data-${CACHE_VERSION}`;
 const ALL_CACHES    = [STATIC_CACHE, DATA_CACHE];
@@ -153,6 +153,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  /* 4a. Page loads inside the app (start_url, shortcuts with ?from=…) →
+         the cached app shell, whatever the query string, so they open offline */
+  if (request.mode === 'navigate' && url.href.startsWith(self.registration.scope)) {
+    event.respondWith(navigationShell(request));
+    return;
+  }
+
   /* 4. App shell assets → Cache-first */
   if (_shellSet.has(request.url)) {
     event.respondWith(cacheFirst(request, STATIC_CACHE));
@@ -173,6 +180,20 @@ async function cacheFirst(request, cacheName) {
   const response = await fetch(request);
   if (response.ok) cache.put(request, response.clone());
   return response;
+}
+
+/* Navigation: cached index.html (ignoring the query), refreshed in the
+   background; network only if nothing is cached yet */
+async function navigationShell(request) {
+  const cache  = await caches.open(STATIC_CACHE);
+  const shell  = new URL('./index.html', self.registration.scope).href;
+  const cached = await cache.match(shell) ?? await cache.match(request, { ignoreSearch: true });
+  if (cached) return cached;
+  try {
+    return await fetch(request, { signal: timeoutSignal(8000) });
+  } catch (_err) {
+    return Response.error();
+  }
 }
 
 /* Network-first: try network, fall back to cache on failure */

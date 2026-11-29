@@ -41,14 +41,14 @@
       "name": "Churchgate → Virar",
       "short_name": "CCG→VR",
       "description": "Quick search: Churchgate to Virar",
-      "url": "/?from=CCG&to=VR&line=western",
+      "url": "./?from=CCG&to=VR&line=western",
       "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
     },
     {
       "name": "CSMT → Thane",
       "short_name": "CSMT→Thane",
       "description": "Quick search: CSMT to Thane",
-      "url": "/?from=CSMT&to=TNA&line=central",
+      "url": "./?from=CSMT&to=TNA&line=central",
       "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
     }
   ],

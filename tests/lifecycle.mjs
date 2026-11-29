@@ -257,5 +257,21 @@ const ADH = { tt_line: 'western', tt_from: 'ADH' };
   await browser.close();
 }
 
+/* R12 · app shortcut / shared link: ?from=&to=&line= becomes the journey,
+        and the address bar is cleaned so a reload doesn't re-apply it */
+{
+  const { browser, page } = await session({ at: '2026-11-30T09:00:00+05:30' });
+  await page.goto('http://traintrack.test/?from=CSMT&to=TNA&line=central'); await page.waitForTimeout(1200);
+  const bar = await text(page, '#stationBar');
+  const tab = await page.$eval('.line-tab.active', e => e.dataset.line);
+  const search = await page.evaluate(() => location.search);
+  await page.goto('http://traintrack.test/?from=<script>&line=nope'); await page.waitForTimeout(800);
+  const after = await page.evaluate(() => JSON.parse(localStorage.getItem('tt_from')));
+  check('R12 launch params set the journey, clean the URL, and reject bad values',
+    /CSMT/.test(bar) && /Thane/.test(bar) && tab === 'central' && search === '' && after === 'CSMT',
+    `bar="${bar}" tab=${tab} search="${search}" fromAfterBadLink=${after}`);
+  await browser.close();
+}
+
 console.log(failures ? `\n${failures} lifecycle check(s) failed` : '\nall lifecycle checks passed');
 process.exit(failures ? 1 : 0);

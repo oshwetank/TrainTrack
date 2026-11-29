@@ -14,7 +14,7 @@
 | Description | Zero-ads, zero-framework Mumbai Local + Metro train tracker PWA |
 | Live URL | https://oshwetank.github.io/TrainTrack/ |
 | Repo | https://github.com/oshwetank/TrainTrack |
-| Current version | **v1.9.1** |
+| Current version | **v1.9.2** |
 | Stack | Vanilla ES6+, CSS custom properties, Service Worker, IndexedDB |
 | Deploy | GitHub Pages from `main` branch — push to main = live in ~60 seconds |
 
@@ -327,6 +327,12 @@ Departure alerts still only run while the app is open on screen (timers pause wh
 - Live data is dated by RailRadar's `meta.timestamp` (`dataAt`), separately from when the app received it (`fetchedAt`). The service worker replays the last board while offline; it used to be shown as "● Live" however old it was. Now: "Live · as of HH:MM" once older than 5 min, timetable after 15 min.
 - `shouldFetch()` never re-asks within 5 min of the last answer, so an old answer (offline replay, or a device clock running fast) can't cause a fetch loop against the proxy.
 - First visit: the page isn't controlled by the service worker yet, so that first board isn't kept for offline use — expected; later visits are.
+
+### November 2026 — v1.9.2 (found testing the live GitHub Pages site)
+
+- App shortcuts (long-press the home-screen icon) were ignored: their URLs started with `/`, outside the `/TrainTrack/` scope. Now `./?from=…&to=…&line=…`.
+- The app now applies `?from=CODE&to=CODE&line=LINE` at start-up (`_applyLaunchParams()` in `app.js`, values validated) and cleans the address bar — usable for shared links too.
+- The service worker serves the cached app for any in-app page load whatever its query string (`navigationShell()` in `sw.js`), so shortcuts open offline.
 
 ## 7. Current Feature Status (after v1.5.3)
 
