@@ -48,7 +48,7 @@ const TrainTrack = (() => {
      1. CONFIG
      ========================================================================= */
   const Config = Object.freeze({
-    VERSION: '1.9.1',
+    VERSION: '1.9.2',
 
     /* Static dataset - served from same origin, always available */
     SCHEDULES_URL:    './schedules.json',
@@ -473,9 +473,26 @@ const TrainTrack = (() => {
       });
     }
 
+    /* App shortcuts (manifest.json) and shared links open the app with
+       ?from=CODE&to=CODE&line=LINE. Apply them as the chosen journey, then
+       drop them from the address bar so a reload doesn't re-apply them.
+       Unknown stations are handled at render time like any saved station. */
+    function _applyLaunchParams() {
+      const params = new URLSearchParams(location.search);
+      if (![...params.keys()].length) return;
+      const code = v => (/^[A-Z0-9_]{1,10}$/.test(v ?? '') ? v : null);
+      const line = params.get('line');
+      const from = code(params.get('from'));
+      if (from && Config.LINES.includes(line)) {
+        Store.savePrefs({ line, from, to: code(params.get('to')) });
+      }
+      history.replaceState(null, '', location.pathname + location.hash);
+    }
+
     async function boot() {
       console.log(`[TrainTrack] Booting v${Config.VERSION} (Amber Dawn)…`);
 
+      _applyLaunchParams();
       initBottomNav();
       _initLineTabs();
       _initStationBar();
