@@ -34,10 +34,12 @@ export function createTrainCard(train, opts = {}) {
   const tTime    = escapeHTML(formatClock(depTimeRaw));
   const tPlatform = escapeHTML(String(dep.platform ?? train.platform ?? '-'));
   /* Halts, not every station passed (fast trains skip most of `route`) */
-  const stopsLen = escapeHTML(String((train.departures?.length > 1 ? train.departures : route).length));
+  const stopCount = (train.departures?.length > 1 ? train.departures : route).length;
+  /* Live trains count down to their expected (delay-adjusted) time */
+  const countdownTime = train.expectedTime || depTimeRaw;
   const initialCountdown = (() => {
-    if (!depTimeRaw) return '';
-    const raw = calculateCountdown(depTimeRaw);
+    if (!countdownTime) return '';
+    const raw = calculateCountdown(countdownTime);
     const num = parseInt(raw, 10);
     return isNaN(num) ? raw : `in ${num} min`;
   })();
@@ -57,8 +59,8 @@ export function createTrainCard(train, opts = {}) {
     <div class="train-details">
       <span class="departure-time"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg> ${tTime}</span>
       <span class="platform">Plat ${tPlatform}</span>
-      <span class="stops">${stopsLen} stops</span>
-      ${depTimeRaw ? `<span class="train-card-countdown" data-departure="${escapeHTML(depTimeRaw)}">${escapeHTML(initialCountdown)}</span>` : ''}
+      ${stopCount > 1 ? `<span class="stops">${stopCount} stops</span>` : ''}
+      ${countdownTime ? `<span class="train-card-countdown" data-departure="${escapeHTML(countdownTime)}">${escapeHTML(initialCountdown)}</span>` : ''}
     </div>
   `;
 
@@ -74,18 +76,20 @@ export function createTrainCard(train, opts = {}) {
     });
   }
 
-  tpl.updateStatus = (delayInfo, offline = false) => {
+  /* Live status from RailRadar: { type, delayMinutes } — delayMinutes is
+     null when RailRadar has no live data for this run (times from its
+     timetable). */
+  tpl.updateStatus = (live) => {
     const sc = tpl.querySelector('.status-container');
     if (!sc) return;
-    if (offline) {
-      sc.innerHTML = '<span class="offline-badge" title="Live data unavailable">Live N/A</span>';
-    } else if (delayInfo) {
-      sc.innerHTML = `<span class="${delayInfo.delayed ? 'delay-badge' : 'on-time-badge'}">
-        ${delayInfo.delayed ? `Delayed ${delayInfo.delayMinutes}min` : 'On Time'}
-      </span>`;
-    } else {
-      sc.innerHTML = '';
-    }
+    const d = live?.delayMinutes;
+    let html = '';
+    if (live?.type === 'cancelled') html = '<span class="delay-badge">Cancelled</span>';
+    else if (d == null) html = '<span class="offline-badge" title="No live position for this train yet">Scheduled</span>';
+    else if (d > 0) html = `<span class="delay-badge">${escapeHTML(String(d))} min late</span>`;
+    else if (d < 0) html = `<span class="on-time-badge">${escapeHTML(String(-d))} min early</span>`;
+    else html = '<span class="on-time-badge">On time</span>';
+    sc.innerHTML = html;
   };
 
   return tpl;

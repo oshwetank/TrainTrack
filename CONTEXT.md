@@ -14,7 +14,7 @@
 | Description | Zero-ads, zero-framework Mumbai Local + Metro train tracker PWA |
 | Live URL | https://oshwetank.github.io/TrainTrack/ |
 | Repo | https://github.com/oshwetank/TrainTrack |
-| Current version | **v1.6.0** |
+| Current version | **v1.7.0** |
 | Stack | Vanilla ES6+, CSS custom properties, Service Worker, IndexedDB |
 | Deploy | GitHub Pages from `main` branch — push to main = live in ~60 seconds |
 
@@ -22,7 +22,7 @@
 - Shows next departures for Mumbai Local (Western, Central, Harbour, Trans-Harbour) and Metro (Line 1 Aqua, 2A Red, 7 Yellow) lines
 - Saves favourite journeys, shows departure countdowns, sends walk-time alerts via Notification API
 - Works fully offline after first load (Service Worker + IndexedDB cache)
-- Hydrates train cards with live delay data via a Cloudflare Worker proxy to RailRadar API (best-effort; failures are silent)
+- Shows RailRadar's live station board (real trains, platforms, delays) for the chosen suburban station via a Cloudflare Worker proxy; falls back to the built-in timetable
 
 ---
 
@@ -284,6 +284,18 @@ Fixed: countdowns, sorting and platform now use the time at the user's station (
 - **Live lookups**: failures are remembered for 60 s instead of re-hitting the proxy per card.
 - **Proxy**: `http://localhost:3737` added to allowed origins — needs a Cloudflare redeploy (`wrangler deploy` in `proxy/`) to take effect.
 - Removed dead code: `Config.METRO_LINES`, `hydrateBatch`, `updateETA`, `filterTrainsByRoute`, `sortTrainsByDeparture`, `calculateJourneyProgress`, `formatTime`.
+
+### November 2026 — v1.7.0: live data that works
+
+Live data had never worked: the proxy called `railradar.in/api/...` (404 for everything) and the Worker's key was invalid. RailRadar's API (https://railradar.in/docs) is `https://api.railradar.in/v1`, key in `Authorization: Bearer`, responses `{ success, data, meta }`.
+
+- **Proxy** (`proxy/worker.js`): forwards only `/stations/{code}/live` and `/trains/{number}/live`; caches each answer 2 min (shared by all users); after a 429 stops calling upstream until `Retry-After`. Deploy with `CLOUDFLARE_API_TOKEN=… npx wrangler@3 deploy` in `proxy/`; the key is the Worker secret `RAILRADAR_API_KEY` (Cloudflare → Workers → traintrack-proxy → Settings → Variables and Secrets).
+- **Quota**: the key is on RailRadar's **free plan: 100 requests/month, 10/minute, shared by every user**. Live data will run out quickly with real traffic; when it does the app says "Timetable · live data limit reached". A paid plan (30,000+/month) is needed for regular use. Responses carry `X-RateLimit-Remaining-Month`.
+- **App**: with a suburban station chosen, home shows the live board (`boardToTrains()` in `dataUtils.js`) instead of the timetable — only locals that halt there, assigned to the tab whose line contains both the train's source and destination (splits Western/Harbour at Andheri, drops long-distance trains). Cards show "N min late / early", "On time" or "Scheduled" (RailRadar has no live position for that run). Countdowns use the expected (delay-adjusted) time. The station bar shows "● Live" or why it's on the timetable. Metro has no live data.
+- **Refresh policy**: the board is cached 5 min in the app (`LIVE_TTL_MS`); refreshed only while visible and, after the first load, only when "Auto-refresh live data" is on; a stale board is still shown up to 15 min (`LIVE_MAX_AGE_MS`) if refreshing fails.
+- **Tracker**: opening a live train fetches its run (`/trains/{no}/live?haltsOnly=true`, mapped by `liveTrainToTrain()`) and shows its real stops and delay.
+- The timetable's train numbers (900xx) are made up and collide with real RailRadar numbers — never look up a timetable train on RailRadar by number. Harbour `_H` codes map to real codes via `liveStationCode()`.
+- With a destination set, live trains are kept if the destination lies between the station and the train's terminus; a fast train might still skip it (the board doesn't list stops).
 
 ## 7. Current Feature Status (after v1.5.3)
 
