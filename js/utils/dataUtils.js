@@ -1,3 +1,15 @@
+import { minutesOfDay, nextDepartureAt } from './timeUtils.js';
+
+export const LINE_NAMES = Object.freeze({
+  western: 'Western line',
+  central: 'Central line',
+  harbour: 'Harbour line',
+  trans_harbour: 'Trans-Harbour line',
+  metro_aqua: 'Metro Line 1 (Blue)',
+  metro_red: 'Metro Line 2A (Yellow)',
+  metro_yellow: 'Metro Line 7 (Red)',
+});
+
 /**
  * Data utilities for train filtering and route manipulation
  */
@@ -10,71 +22,45 @@ export function timeoutSignal(ms) {
   return ctrl.signal;
 }
 
-export function filterTrainsByRoute(trains, origin, destination) {
-  if (!trains || !Array.isArray(trains)) return [];
-  
-  return trains.filter(t => {
-    if (!origin && !destination) return true;
-    
-    // Fall back to stops if route is unavailable
-    const routeArray = t.route || t.stops;
-    
-    if (origin && !destination) return routeArray.includes(origin);
-    if (!origin && destination) return routeArray.includes(destination);
-    
-    const fromIndex = routeArray.indexOf(origin);
-    const toIndex = routeArray.indexOf(destination);
-    
-    return fromIndex !== -1 && toIndex !== -1 && fromIndex < toIndex;
-  });
+export function trainId(train) {
+  return String(train.trainNo ?? train.number ?? train.train_id ?? '');
 }
 
-export function sortTrainsByDeparture(trains) {
-  return [...trains].sort((a, b) => {
-    const timeA = a.departure?.time || a.departureTime || a.departures?.[0]?.time || "23:59";
-    const timeB = b.departure?.time || b.departureTime || b.departures?.[0]?.time || "23:59";
-    return timeA.localeCompare(timeB);
-  });
+export function getJourney(train, origin, destination) {
+  const stops = train.stops?.length ? train.stops : train.route ?? [];
+  const fromIndex = stops.indexOf(origin);
+  const toIndex = destination ? stops.indexOf(destination, fromIndex + 1) : stops.length - 1;
+  if (fromIndex < 0 || toIndex <= fromIndex) return null;
+  const departures = new Map(train.departures?.map(stop => [stop.station, stop]));
+  const boarding = departures.get(origin);
+  if (minutesOfDay(boarding?.time) === null) return null;
+
+  return {
+    id: trainId(train),
+    train,
+    from: origin,
+    to: stops[toIndex],
+    time: boarding.time,
+    platform: boarding.platform,
+    stops: stops.slice(fromIndex, toIndex + 1).map(code => ({ code, ...departures.get(code) })),
+  };
 }
 
-export function getNextDepartures(trains, station, limit = 5) {
-  const now = new Date();
-  const currentMins = now.getHours() * 60 + now.getMinutes();
-  const windowEnd   = currentMins + 120; // 2-hour forward window
-
-  // Find trains passing through the station that depart within the next 2 hours
-  let passing = trains.filter(t => {
-    const routeArray = t.route || t.stops || [];
-    if (!routeArray.includes(station)) return false;
-
-    // Extract origin departure time (HH:MM format)
-    const timeStr = t.departures?.[0]?.time || t.departureTime || t.departure?.time;
-    if (!timeStr) return true; // Include if no time data — don't exclude unknown trains
-
-    const parts = timeStr.split(':');
-    const h = parseInt(parts[0], 10);
-    const m = parseInt(parts[1], 10);
-    if (isNaN(h) || isNaN(m)) return true;
-
-    const depMins = h * 60 + m;
-
-    // Handle midnight crossing (windowEnd > 1440)
-    if (windowEnd > 1440) {
-      return depMins >= currentMins || depMins <= (windowEnd - 1440);
-    }
-    return depMins >= currentMins && depMins <= windowEnd;
-  });
-
-  passing = sortTrainsByDeparture(passing);
-  return passing.slice(0, limit);
+export function getNextDepartures(trains, origin, destination, now = new Date()) {
+  const departures = [];
+  for (const train of trains) {
+    const journey = getJourney(train, origin, destination);
+    if (!journey) continue;
+    departures.push({ ...journey, at: nextDepartureAt(journey.time, now) });
+  }
+  return departures.sort((a, b) => a.at - b.at);
 }
 
 /**
  * Escapes potentially unsafe characters to prevent DOM-based XSS when injecting strings into innerHTML.
  */
 export function escapeHTML(str) {
-  if (typeof str !== 'string') return String(str || '');
-  return str
+  return String(str ?? '')
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -95,4 +81,8 @@ export function calculateJourneyProgress(train, currentStation) {
   if (currentIndex === -1) return 0;
   
   return (currentIndex / (totalStops - 1)) * 100;
+}
+
+export function icon(name, className = 'ui-icon') {
+  return `<svg class="${className}" aria-hidden="true" focusable="false"><use href="#icon-${name}"/></svg>`;
 }

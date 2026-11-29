@@ -1,123 +1,114 @@
-const LS_CLOCK24  = 'tt_clock24';
-const LS_REFRESH  = 'tt_autorefresh';
-const WALK_KEY    = 'traintrack_walk_time';
-const APP_VERSION = '1.5.4';
+export function initSettingsView(container, { prefs, version, onChange, onRemindersEnabled }) {
+  const darkMode = prefs.theme === null
+    ? matchMedia('(prefers-color-scheme: dark)').matches
+    : prefs.theme === true || prefs.theme === 'dark';
+  let walkTime = Math.min(60, Math.max(1, Number(prefs.walkTime) || 10));
 
-function ls_get(key, fb) {
-  try { return JSON.parse(localStorage.getItem(key)) ?? fb; } catch { return fb; }
-}
-function ls_set(key, val) {
-  try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
-}
-
-export function initSettingsView(container) {
-  const clock24   = ls_get(LS_CLOCK24, true);
-  const autoref   = ls_get(LS_REFRESH, true);
-  const walkTime  = ls_get(WALK_KEY, 10);
-  const savedTheme = ls_get('__theme', false);
-  const darkMode  = savedTheme === true || savedTheme === 'dark';
+  function toggle(id, name, description, value) {
+    return `<button type="button" class="setting-row setting-toggle" id="${id}" role="switch" aria-checked="${value}" aria-labelledby="${id}-name" aria-describedby="${id}-desc">
+      <span class="setting-label">
+        <span class="setting-name" id="${id}-name">${name}</span>
+        <span class="setting-desc" id="${id}-desc">${description}</span>
+      </span>
+      <span class="toggle-switch" aria-hidden="true"></span>
+    </button>`;
+  }
 
   container.innerHTML = `
-    <div class="view-header">
-      <h2>Settings</h2>
-      <p class="view-subtitle">Personalise your TrainTrack experience</p>
-    </div>
-
+    <header class="view-header"><h1 tabindex="-1">Settings</h1></header>
     <div class="settings-list">
-
-      <div class="settings-section">
-        <h4 class="settings-section-title">Display</h4>
-
-        <label class="setting-row" for="toggle-clock">
-          <div class="setting-label">
-            <span class="setting-name">24-hour clock</span>
-            <span class="setting-desc">Show times in 24 h format</span>
-          </div>
-          <div class="toggle-switch ${clock24 ? 'on' : ''}" id="toggle-clock" role="switch" aria-checked="${clock24}" tabindex="0"></div>
-        </label>
-
-        <label class="setting-row" for="toggle-theme">
-          <div class="setting-label">
-            <span class="setting-name">Dark mode</span>
-            <span class="setting-desc">Switch to dark theme</span>
-          </div>
-          <div class="toggle-switch ${darkMode ? 'on' : ''}" id="toggle-theme" role="switch" aria-checked="${darkMode}" tabindex="0"></div>
-        </label>
-      </div>
-
-      <div class="settings-section">
-        <h4 class="settings-section-title">Journey</h4>
-
+      <section class="settings-section">
+        <h2 class="settings-section-title">Display</h2>
+        ${toggle('toggle-clock', '24-hour clock', 'Use 24-hour time for schedules', prefs.clock24)}
+        ${toggle('toggle-theme', 'Dark mode', 'Use a dark colour scheme', darkMode)}
+      </section>
+      <section class="settings-section">
+        <h2 class="settings-section-title">Journey</h2>
         <div class="setting-row">
           <div class="setting-label">
             <span class="setting-name">Walk time to station</span>
-            <span class="setting-desc">Used to calculate departure reminders</span>
+            <span class="setting-desc">Used for departure reminders</span>
           </div>
           <div class="walk-time-control">
-            <button class="walk-btn" id="walkMinus" aria-label="Decrease walk time">−</button>
-            <span class="walk-value" id="walkValue">${walkTime} min</span>
-            <button class="walk-btn" id="walkPlus" aria-label="Increase walk time">+</button>
+            <button type="button" class="walk-btn" id="walkMinus" aria-label="Decrease walk time">−</button>
+            <output class="walk-value" id="walkValue" aria-label="Walk time"></output>
+            <button type="button" class="walk-btn" id="walkPlus" aria-label="Increase walk time">+</button>
           </div>
         </div>
-
-        <label class="setting-row" for="toggle-autoref">
+        ${toggle('toggle-autoref', 'Auto-refresh live data', 'Refresh live train status every 60 seconds', prefs.autoref)}
+        <div class="setting-row">
           <div class="setting-label">
-            <span class="setting-name">Auto-refresh live data</span>
-            <span class="setting-desc">Poll live train status every 60 s</span>
+            <span class="setting-name">Departure reminders</span>
+            <span class="setting-desc" id="reminderStatus" role="status"></span>
           </div>
-          <div class="toggle-switch ${autoref ? 'on' : ''}" id="toggle-autoref" role="switch" aria-checked="${autoref}" tabindex="0"></div>
-        </label>
-      </div>
-
-      <div class="settings-section">
-        <h4 class="settings-section-title">About</h4>
-        <div class="setting-row no-interact">
-          <span class="setting-name">Version</span>
-          <span class="setting-value-text">v${APP_VERSION}</span>
+          <button type="button" class="btn btn-secondary" id="enableReminders">Enable</button>
         </div>
-        <div class="setting-row no-interact">
-          <span class="setting-name">Data source</span>
-          <span class="setting-value-text">RailRadar + Static schedules</span>
-        </div>
-        <div class="setting-row no-interact">
-          <span class="setting-name">Coverage</span>
-          <span class="setting-value-text">Mumbai Local • Metro</span>
-        </div>
-      </div>
-
+      </section>
+      <section class="settings-section">
+        <h2 class="settings-section-title">About</h2>
+        <a class="setting-row" href="./privacy.html">Privacy policy</a>
+        <div class="setting-row no-interact"><span class="setting-name">Version</span><span class="setting-value-text">v${version}</span></div>
+        <div class="setting-row no-interact"><span class="setting-name">Data source</span><span class="setting-value-text">RailRadar and bundled timetables</span></div>
+      </section>
     </div>`;
 
-  /* ── Toggle helpers ── */
-  function wireToggle(id, lsKey, onChange) {
-    const el = container.querySelector(`#${id}`);
-    if (!el) return;
-    el.addEventListener('click', () => {
-      const next = !el.classList.contains('on');
-      el.classList.toggle('on', next);
-      el.setAttribute('aria-checked', String(next));
-      ls_set(lsKey, next);
-      onChange?.(next);
+  function wireToggle(id, onToggle) {
+    const control = container.querySelector(`#${id}`);
+    control.addEventListener('click', () => {
+      const next = control.getAttribute('aria-checked') !== 'true';
+      control.setAttribute('aria-checked', String(next));
+      onToggle(next);
     });
-    el.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); el.click(); } });
   }
 
-  wireToggle('toggle-clock', LS_CLOCK24);
-  wireToggle('toggle-autoref', LS_REFRESH);
-  wireToggle('toggle-theme', '__theme', (on) => {
-    document.documentElement.dataset.theme = on ? 'dark' : 'light';
+  wireToggle('toggle-clock', clock24 => onChange({ clock24 }));
+  wireToggle('toggle-autoref', autoref => onChange({ autoref }));
+  wireToggle('toggle-theme', dark => {
+    const theme = dark ? 'dark' : 'light';
+    document.documentElement.dataset.theme = theme;
+    onChange({ theme });
   });
 
-  /* ── Walk time stepper ── */
-  let wt = walkTime;
-  const wtEl = container.querySelector('#walkValue');
-  container.querySelector('#walkMinus')?.addEventListener('click', () => {
-    wt = Math.max(1, wt - 1);
-    wtEl.textContent = `${wt} min`;
-    ls_set(WALK_KEY, wt);
+  const decrease = container.querySelector('#walkMinus');
+  const increase = container.querySelector('#walkPlus');
+  const value = container.querySelector('#walkValue');
+  function renderWalkTime() {
+    value.value = `${walkTime} min`;
+    decrease.disabled = walkTime === 1;
+    increase.disabled = walkTime === 60;
+  }
+  function changeWalkTime(delta) {
+    walkTime = Math.min(60, Math.max(1, walkTime + delta));
+    renderWalkTime();
+    onChange({ walkTime });
+  }
+  decrease.addEventListener('click', () => changeWalkTime(-1));
+  increase.addEventListener('click', () => changeWalkTime(1));
+  renderWalkTime();
+
+  const enable = container.querySelector('#enableReminders');
+  const status = container.querySelector('#reminderStatus');
+  function renderReminderPermission() {
+    const permission = window.Notification?.permission;
+    enable.hidden = permission !== 'default';
+    status.textContent = ({
+      granted: 'Enabled while TrainTrack is open',
+      denied: 'Blocked in your browser settings',
+      default: 'Get a reminder while TrainTrack is open',
+    })[permission] ?? 'Unavailable in this browser';
+  }
+  enable.addEventListener('click', async () => {
+    enable.disabled = true;
+    try {
+      if (await Notification.requestPermission() === 'granted') onRemindersEnabled();
+    } catch {
+      status.textContent = 'Could not request notification permission';
+      enable.disabled = false;
+      return;
+    }
+    enable.disabled = false;
+    renderReminderPermission();
   });
-  container.querySelector('#walkPlus')?.addEventListener('click', () => {
-    wt = Math.min(60, wt + 1);
-    wtEl.textContent = `${wt} min`;
-    ls_set(WALK_KEY, wt);
-  });
+  renderReminderPermission();
+  return container.querySelector('h1');
 }

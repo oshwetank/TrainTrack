@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -24,7 +24,7 @@
   <meta name="apple-mobile-web-app-title" content="TrainTrack" />
 
   <title>TrainTrack — Mumbai Local</title>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://traintrack-proxy.oshwetank.workers.dev; img-src 'self' data: https:; frame-ancestors 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://traintrack-proxy.oshwetank.workers.dev; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none';" />
 
   <!-- PWA Manifest (relative path — works at root and on GitHub Pages) -->
   <link rel="manifest" href="./manifest.json" />
@@ -33,24 +33,44 @@
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
 
-  <meta name="theme-color" content="#E55934" />
+  <meta name="theme-color" content="#E6F4F1" />
 
   <!-- Theme Boot Script -->
-  <script>
-    try {
-      const theme = JSON.parse(localStorage.getItem('__theme'));
-      if (theme === true || theme === 'dark') document.documentElement.dataset.theme = 'dark';
-    } catch (e) {}
-  </script>
+  <script src="./js/boot.js"></script>
 
   <!-- Amber Dawn styles -->
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
 <body>
+  <svg class="icon-library" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="icon-track-train" viewBox="0 0 26 48">
+      <rect x="2.5" y="4" width="21" height="40" rx="6" fill="#252637"/>
+      <path d="M5 5q0-2 3-2h10q3 0 3 3v27q0 9-8 13-8-4-8-13z" fill="#FFEBCD" stroke="#713F37" stroke-width="1.5"/>
+      <path d="M7 6h12v18H7z" fill="#CE634D"/><path d="M9 8h8m-8 4h8m-8 4h8m-8 4h8" stroke="#F1B29A" stroke-width="1.5"/>
+      <path d="M7 28q6-3 12 0l-1 6q-5 3-10 0z" fill="#29384C"/>
+      <path d="m8 38 3 2m7-2-3 2" stroke="#A84B30" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="icon-track-switch" viewBox="0 0 60 64"><g fill="none" stroke="currentColor" stroke-width="2"><path d="M9 0v64M17 0v64M9 59c0-22 32-18 32-44V0M17 62c0-21 32-17 32-47V0"/><path stroke-width="3" d="M5 9h16M5 18h16M5 27h16M5 36h16M5 45h16M5 54h16M37 6h16m-16 8h16m-17 6 14 4m-17 2 12 7m-18-1 9 10m-16-4 7 10"/></g></symbol>
+    <symbol id="icon-shuttle" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="4"/><path d="M6 10h12M12 4v6M8 21l2-3m6 3-2-3M8 14h1m6 0h1"/></symbol>
+    <symbol id="icon-pin" viewBox="0 0 24 24"><path d="M20 10c0 5-8 10-8 10S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="icon-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2"/></symbol>
+    <symbol id="icon-swap" viewBox="0 0 24 24"><path d="M7 7h14m-4-4 4 4-4 4M17 17H3m4 4-4-4 4-4"/></symbol>
+    <symbol id="icon-board" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 9h2m4 0h4m-10 4h2m4 0h4m-5 5v3"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+    <symbol id="icon-plan" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h9a3 3 0 1 1 0 6H8a3 3 0 1 0 0 6h9"/></symbol>
+    <symbol id="icon-right" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="icon-replay" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></symbol>
+    <symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  </svg>
   <!-- HOME VIEW -->
-  <div class="home-container">
+  <main class="home-container app-screen" id="homeView" aria-labelledby="greeting">
     <header class="home-header">
-      <h1 id="greeting">Good evening, Traveler</h1>
+      <div>
+        <h1 id="greeting" tabindex="-1">TrainTrack</h1>
+        <p class="view-subtitle">Mumbai Local &amp; Metro</p>
+      </div>
       <div class="header-actions">
         <button class="icon-btn" type="button" id="btnHeaderSearch" aria-label="Search">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -58,9 +78,26 @@
       </div>
     </header>
 
-    <nav class="line-tabs" aria-label="Railway line">
+    <div class="rail-scene" id="railScene">
+      <div class="rail-landscape" aria-hidden="true">
+        <div class="rail-sun"></div>
+        <div class="rail-skyline"></div>
+        <div class="rail-water"></div>
+        <div class="rail-vehicle"><i></i><i></i><i></i></div>
+        <div class="rail-track"><div class="rail-sleepers"></div></div>
+      </div>
+      <button type="button" class="scene-replay" id="replayTrain" aria-label="Replay train animation" title="Replay train animation" hidden><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-replay"/></svg></button>
+    </div>
+
+    <section class="route-picker" aria-label="Journey route">
+      <div class="route-fields">
+        <button class="route-field" id="btnChooseOrigin" type="button" aria-haspopup="dialog"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-pin"/></svg><span><small>From</small><strong id="originName">Choose station</strong></span></button>
+        <button class="route-field" id="btnChooseDestination" type="button" aria-haspopup="dialog" disabled><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-target"/></svg><span><small>To</small><strong id="destinationName">Any destination</strong></span></button>
+        <button class="route-swap" id="btnSwapRoute" type="button" aria-label="Reverse route" title="Reverse route" disabled><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-swap"/></svg></button>
+      </div>
+      <nav class="line-tabs" aria-label="Railway line">
       <div class="tab-group" aria-label="Suburban lines">
-        <button class="line-tab tab-western active" type="button" data-line="western" aria-current="page">Western</button>
+        <button class="line-tab tab-western active" type="button" data-line="western" aria-pressed="true">Western</button>
         <button class="line-tab tab-central" type="button" data-line="central">Central</button>
         <button class="line-tab tab-harbour" type="button" data-line="harbour">Harbour</button>
         <button class="line-tab tab-trans-harbour" type="button" data-line="trans_harbour">Trans-Harbour</button>
@@ -71,89 +108,98 @@
         <button class="line-tab tab-metro-yellow" type="button" data-line="metro_yellow">Metro 7</button>
       </div>
     </nav>
+    </section>
 
-    <section class="next-train-card" id="nextTrainCard" aria-label="Next train">
+    <div class="home-shortcuts" role="group" aria-label="RailRadar shortcuts">
+      <button class="shortcut" id="btnRailStation" type="button"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-board"/></svg><span>Live board</span></button>
+      <button class="shortcut" type="button" data-rail-tool="trains"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-search"/></svg><span>Find train</span></button>
+      <button class="shortcut" type="button" data-rail-tool="plan"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-plan"/></svg><span>Plan journey</span></button>
+    </div>
+
+    <section class="next-train-card" id="nextTrainCard" aria-label="Next train" hidden>
       <!-- Dynamically populated by JS -->
     </section>
 
-    <section class="saved-journeys" id="savedJourneys">
-      <h3>Saved Journeys</h3>
+    <section class="saved-journeys" id="savedJourneys" hidden>
+      <h2>Saved journeys</h2>
       <div class="journey-list">
         <!-- Dynamically populated by app.js _renderSavedJourneys() -->
       </div>
     </section>
 
     <section class="next-trains" id="nextTrains">
-      <h3>Next Trains</h3>
+      <h2>Upcoming departures</h2>
+      <p id="scheduleSource" class="view-subtitle">Indicative offline timetable. Use Live board for reported times.</p>
       <div class="train-list" id="trainList" aria-live="polite" aria-label="Upcoming trains">
         <!-- Dynamically populated -->
       </div>
     </section>
-  </div>
+  </main>
 
   <nav class="bottom-nav" aria-label="Main navigation">
-    <button class="nav-item active" data-view="home" aria-current="page" aria-label="Home">
+    <button class="nav-item active" type="button" data-view="home" aria-current="page" aria-label="Home">
       <svg class="icon" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
       <span class="label">Home</span>
     </button>
-    <button class="nav-item" data-view="alerts" aria-label="Alerts">
+    <button class="nav-item" type="button" data-view="rail" aria-label="RailRadar">
+      <svg class="icon" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 10h14M9 18l-2 3m8-3 2 3m-8-7h.01m6 0h.01"/></svg>
+      <span class="label">RailRadar</span>
+    </button>
+    <button class="nav-item" type="button" data-view="alerts" aria-label="Alerts">
       <svg class="icon" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
       <span class="label">Alerts</span>
     </button>
-    <button class="nav-item" data-view="settings" aria-label="Settings">
+    <button class="nav-item" type="button" data-view="settings" aria-label="Settings">
       <svg class="icon" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       <span class="label">Settings</span>
     </button>
   </nav>
 
   <!-- Search View (hidden by default) -->
-  <div class="search-container" id="searchContainer" style="display: none;" aria-label="Search stations">
+  <dialog class="search-container app-sheet" id="searchContainer" aria-labelledby="searchTitle">
     <div class="search-header">
-      <button class="icon-btn search-back-btn" id="btnSearchBack" aria-label="Back">Back</button>
+      <button class="sheet-close" type="button" id="btnSearchBack" aria-label="Close station picker"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-close"/></svg></button>
+      <h1 id="searchTitle" tabindex="-1">Choose departure station</h1>
+      <p id="searchContext" class="view-subtitle" hidden></p>
       <div class="search-input-wrapper">
-        <input type="text" id="searchInput" class="search-input" placeholder="Search station (e.g., Andheri)" aria-label="Station name" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults" aria-haspopup="listbox" />
-        <button class="clear-search-btn" id="btnClearSearch" aria-label="Clear search" style="display: none;">×</button>
+        <input type="search" id="searchInput" class="search-input" placeholder="Search stations" aria-label="Station name" autocomplete="off" />
+        <button class="clear-search-btn" type="button" id="btnClearSearch" aria-label="Clear search" hidden>×</button>
       </div>
+      <button class="route-action" id="btnClearDestination" type="button" hidden>Use any destination</button>
     </div>
     <div class="search-results-viewport">
-      <div class="search-results-list" id="searchResults" role="listbox" aria-label="Station suggestions" aria-live="polite">
-        <!-- Populated by searchUI.js -->
-        <div class="search-placeholder">
-          <span class="search-icon" aria-hidden="true">🔍</span>
-          <p>Type to search stations</p>
-        </div>
+      <div class="search-results-heading">
+        <h2 id="searchResultsTitle">Stations</h2>
+        <button class="route-action" type="button" id="btnClearRecents" hidden>Clear history</button>
       </div>
+      <p class="sr-only" id="searchStatus" role="status"></p>
+      <ul class="search-results-list" id="searchResults" aria-labelledby="searchResultsTitle"></ul>
     </div>
-  </div>
+      <div class="thumb-actions"><button type="button" data-sheet-done>Done</button></div>
+  </dialog>
 
   <!-- Journey Tracker View (hidden by default) -->
-  <div class="journey-tracker-container" id="journeyTracker" style="display: none;" aria-label="Journey tracker">
+  <dialog class="journey-tracker-container app-sheet" id="journeyTracker" aria-label="Journey details">
     <!-- Populated by journeyTracker.js -->
-  </div>
+  </dialog>
+
+  <main class="secondary-view app-screen rail-screen" id="railView" aria-label="RailRadar" hidden></main>
+
+  <dialog class="rail-screen app-sheet" id="railTrainView" aria-label="RailRadar train details"></dialog>
 
   <!-- Alerts View (hidden by default) -->
-  <div class="secondary-view" id="alertsView" style="display: none;" aria-label="Service alerts">
+  <main class="secondary-view app-screen" id="alertsView" aria-label="Service alerts" hidden>
     <!-- Populated by alertsView.js -->
-  </div>
+  </main>
 
   <!-- Settings View (hidden by default) -->
-  <div class="secondary-view" id="settingsView" style="display: none;" aria-label="Settings">
+  <main class="secondary-view app-screen" id="settingsView" aria-label="Settings" hidden>
     <!-- Populated by settingsView.js -->
-  </div>
+  </main>
 
   <!-- ES6 MODULE IMPORT (relative path — works at root and on GitHub Pages) -->
   <script type="module" src="./js/app.js"></script>
 
-  <!-- Service Worker Registration -->
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        // Relative path resolves correctly regardless of hosting base (root or /TrainTrack/)
-        navigator.serviceWorker.register('./sw.js')
-          .then(reg => console.log('[SW] Registered:', reg.scope))
-          .catch(err => console.warn('[SW] Registration failed:', err));
-      });
-    }
-  </script>
+
 </body>
 </html>

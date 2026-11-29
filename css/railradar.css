@@ -1,0 +1,37 @@
+.rail-screen .view-header { margin-bottom: var(--space-md); }
+.rail-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--space-md); }
+.rail-tabs [aria-pressed="true"] { border-color: currentColor; color: var(--focus-ring); background: var(--surface-low); }
+.rail-form, .rail-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-md);
+  min-width: 0;
+}
+.rail-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-sm); }
+.rail-form label { display: grid; gap: 4px; flex: 1 1 140px; min-width: 0; font-weight: 600; }
+.rail-form input, .rail-form select {
+  width: 100%; min-height: 42px; padding: 7px 10px;
+  border: 1px solid var(--border); border-radius: var(--radius-md);
+  color: var(--text-primary); background: var(--surface-low); font: inherit;
+}
+.rail-button { min-height: 42px; }
+.rail-result { display: grid; gap: var(--space-sm); margin-top: var(--space-md); }
+.rail-card h2, .rail-result > h2 { font-size: var(--font-size-lg); }
+.rail-card h3 { font-size: var(--font-size-md); }
+.rail-card button, .rail-result > button { justify-self: start; margin-top: var(--space-xs); }
+.rail-card p + p { margin-top: 3px; }
+.rail-meta { color: var(--text-secondary); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+.rail-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
+.rail-metrics > div { background: var(--surface-low); padding: 10px; border-radius: var(--radius-md); }
+.rail-metrics dt { font-size: var(--font-size-sm); color: var(--text-secondary); }
+.rail-metrics dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.rail-canvas { background: var(--surface-low); width: 100%; height: auto; border-radius: var(--radius-md); }
+.rail-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.rail-status { color: var(--text-secondary); font-size: var(--font-size-sm); }
+.rail-back { margin-bottom: 8px; padding-inline: 0; }
+.rail-demo { background: var(--warning-tint); color: var(--primary-dark); padding: 6px 10px; border-radius: var(--radius-md); margin-top: 8px; }
+@media (min-width: 840px) { .rail-screen { width: min(100%, 880px); } }
+#btnRailChanges { margin-bottom: var(--space-md); }
+#trackerStationBoard { margin-bottom: var(--space-md); }
+.rail-form + .rail-form { margin-top: var(--space-sm); }

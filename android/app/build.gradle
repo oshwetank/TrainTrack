@@ -1,0 +1,27 @@
+plugins {
+    id 'com.android.application' version '8.11.2'
+}
+
+def packagedWeb = layout.buildDirectory.dir('generated/web')
+def copyWeb = tasks.register('copyWeb', Sync) {
+    from(rootProject.projectDir.parentFile) {
+        include 'index.html', 'privacy.html', 'manifest.json', 'schedules.json', 'disruptions.json',
+                'css/**', 'js/**', 'icons/**'
+    }
+    into packagedWeb
+}
+
+android {
+    namespace 'in.oshwetank.traintrack'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'in.oshwetank.traintrack'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.10.0'
+    }
+    sourceSets.main.assets.srcDir packagedWeb
+}
+tasks.named('preBuild').configure { dependsOn copyWeb }

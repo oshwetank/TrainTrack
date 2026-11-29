@@ -5,7 +5,7 @@
  * Strategy:
  *   Static app shell → Cache-first (always serve from cache)
  *   schedules.json   → Cache-first with background network update
- *   RailRadar API    → Network-first, fall back to cache on error
+ *   RailRadar API    → Pass-through, with short in-app caching
  *   Everything else  → Network-first with stale fallback
  *
  * GitHub Pages compatibility:
@@ -15,19 +15,21 @@
  *   self.registration.scope to normalise pathnames at runtime.
  */
 
-const CACHE_VERSION = 'traintrack-v1.5.4';
+const CACHE_VERSION = 'traintrack-v1.10.0-2';
 const STATIC_CACHE  = `traintrack-static-${CACHE_VERSION}`;
-const DATA_CACHE    = `traintrack-data-${CACHE_VERSION}`;
-const ALL_CACHES    = [STATIC_CACHE, DATA_CACHE];
 
 /* Relative shell asset paths — resolved against SW URL at install time.
    Works at '/' (custom domain) AND at '/TrainTrack/' (GitHub Pages).   */
 const SHELL_ASSETS = [
   './',
   './index.html',
+  './privacy.html',
+  './js/boot.js',
   './manifest.json',
   './schedules.json',
   './disruptions.json',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
 
   // CSS
   './css/styles.css',
@@ -38,9 +40,13 @@ const SHELL_ASSETS = [
   './css/search.css',
   './css/legacy.css',
   './css/alerts.css',
+  './css/railradar.css',
 
   // JS (ES module tree)
   './js/app.js',
+  './js/railradar.js',
+  './js/components/railRadarView.js',
+  './js/components/liveJourney.js',
   './js/components/trainCard.js',
   './js/components/journeyTracker.js',
   './js/components/bottomNav.js',
@@ -51,10 +57,6 @@ const SHELL_ASSETS = [
   './js/utils/dataUtils.js',
 ];
 
-/* Fonts cached best-effort — failure here must NOT block SW install */
-const FONT_URLS = [
-  'https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=Be+Vietnam+Pro:wght@400;500;600&display=swap',
-];
 
 const RAILRADAR_ORIGIN = 'https://traintrack-proxy.oshwetank.workers.dev';
 
@@ -62,7 +64,7 @@ const RAILRADAR_ORIGIN = 'https://traintrack-proxy.oshwetank.workers.dev';
    Order matters: the first matching branch wins.
 
    1. Non-GET / extension requests  → pass-through (ignored)
-   2. RailRadar API                 → Network-first  (live data, data cache)
+   2. RailRadar API                 → Pass-through
    3. schedules.json                → Stale-while-revalidate (instant + refresh)
    4. App shell assets              → Cache-first    (offline-first shell)
    5. Everything else               → Network-first with stale fallback
@@ -83,11 +85,13 @@ function timeoutSignal(ms) {
 /* Resolved absolute URLs of shell assets — populated during install. */
 let _shellSet  = null;
 let _scheduleUrl = null;
+let _disruptionsUrl = null;
 
 function _buildShellSet() {
   const scope = self.registration.scope; // e.g. "https://host/TrainTrack/"
   _shellSet = new Set();
   _scheduleUrl = new URL('./schedules.json', scope).href;
+  _disruptionsUrl = new URL('./disruptions.json', scope).href;
 
   SHELL_ASSETS.forEach(asset => {
     try {
@@ -105,8 +109,6 @@ self.addEventListener('install', (event) => {
       console.log('[SW] Pre-caching app shell…');
       _buildShellSet();
       await cache.addAll(SHELL_ASSETS);
-      /* Fonts: best-effort — network blocks (corporate proxies, etc.) must not break install */
-      await Promise.allSettled(FONT_URLS.map(url => cache.add(url)));
     }).then(() => self.skipWaiting())
   );
 });
@@ -117,7 +119,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then(keys =>
       Promise.all(
         keys
-          .filter(k => !ALL_CACHES.includes(k))
+          .filter(k => k.startsWith('traintrack-') && k !== STATIC_CACHE)
           .map(k => { console.log('[SW] Deleting old cache:', k); return caches.delete(k); })
       )
     ).then(() => {
@@ -136,9 +138,8 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   if (!url.protocol.startsWith('http')) return;
 
-  /* 2. RailRadar API → Network-first with data-cache fallback */
+  /* 2. RailRadar requests bypass the offline cache. */
   if (url.origin === RAILRADAR_ORIGIN) {
-    event.respondWith(networkFirstWithCache(request, DATA_CACHE));
     return;
   }
 
@@ -150,6 +151,19 @@ self.addEventListener('fetch', (event) => {
   if (request.url === _scheduleUrl) {
     event.respondWith(staleWhileRevalidate(request, STATIC_CACHE));
     return;
+  }
+
+  if (request.url === _disruptionsUrl) {
+    event.respondWith(networkFirstWithCache(request, STATIC_CACHE));
+    return;
+  }
+
+  if (request.mode === 'navigate' && url.searchParams.has('from')) {
+    const shell = new URL(self.registration.scope);
+    if (url.origin === shell.origin && (url.pathname === shell.pathname || url.pathname === shell.pathname + 'index.html')) {
+      event.respondWith(cacheFirst(shell.href, STATIC_CACHE));
+      return;
+    }
   }
 
   /* 4. App shell assets → Cache-first */
@@ -225,8 +239,8 @@ self.addEventListener('push', (event) => {
   const data = event.data?.json() ?? {};
   const title  = data.title  ?? 'TrainTrack';
   const body   = data.body   ?? 'Train status update';
-  const icon   = data.icon   ?? './icons/icon-192.png';
-  const badge  = data.badge  ?? './icons/icon-192.png';
+  const icon   = './icons/icon-192.png';
+  const badge  = './icons/icon-192.png';
   const tag    = data.tag    ?? 'traintrack-notif';
 
   event.waitUntil(
@@ -244,7 +258,7 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   if (event.action === 'dismiss') return;
-  const url = event.notification.data ?? './';
+  const url = new URL('./', self.registration.scope).href;
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true })
       .then(clientList => {

@@ -1,7 +1,5 @@
 /* Home Dashboard Styles */
 .home-container {
-  padding: var(--space-md);
-  padding-bottom: 80px; /* Space for bottom nav */
   animation: fadeIn var(--transition-base);
 }
 
@@ -21,7 +19,7 @@
 }
 
 .home-header h1 {
-  font-size: var(--font-size-xl);
+  font-size: var(--font-size-2xl);
   color: var(--text-primary);
 }
 
@@ -46,7 +44,7 @@
 
 /* Next Train Card Hero */
 .next-train-card {
-  background: var(--primary);
+  background: linear-gradient(140deg, var(--hero-bg), var(--hero-shade));
   border-radius: var(--radius-lg);
   padding: var(--space-lg);
   color: white;
@@ -168,14 +166,14 @@ section h3 {
 }
 
 .journey-badge {
-  background: white;
-  border: 1px solid rgba(0,0,0,0.05);
+  background: var(--surface);
+  border: 1px solid var(--border);
   padding: var(--space-sm) var(--space-md);
   border-radius: var(--radius-md);
   font-weight: 600;
   box-shadow: var(--shadow-sm);
-  white-space: nowrap;
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: var(--space-xs);
@@ -332,9 +330,10 @@ section h3 {
 }
 
 .line-tab {
-  padding: var(--space-xs) var(--space-md);
+  min-height: 33px;
+  padding: var(--space-xs) 11px;
   border-radius: var(--radius-full);
-  border: 1.5px solid rgba(0,0,0,0.08);
+  border: 1.5px solid var(--border);
   background: var(--surface);
   font-size: var(--font-size-sm);
   font-weight: 600;
@@ -406,7 +405,7 @@ section h3 {
 .hero-ring {
   width: 72px;
   height: 72px;
-  background: var(--primary);
+  background: var(--hero-shade);
   border-radius: 50%;
   display: flex;
   flex-direction: column;
@@ -479,3 +478,130 @@ section h3 {
   font-weight: 700;
   white-space: nowrap;
 }
+
+#btnHeaderSearch {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+}
+
+.route-picker {
+  padding: var(--space-sm);
+  margin-bottom: var(--space-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.route-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm);
+}
+
+.route-field {
+  min-height: 54px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-low);
+  color: var(--text-primary);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  padding: var(--space-sm) 12px;
+  overflow-wrap: anywhere;
+}
+
+.route-field span { display: block; color: var(--text-secondary); font-size: var(--font-size-sm); }
+.route-field:hover:not(:disabled) strong { text-decoration: underline; }
+
+.route-action {
+  min-height: 36px;
+  background: none;
+  border: 0;
+  padding: 0 var(--space-sm);
+  color: var(--text-secondary);
+  font: 600 var(--font-size-sm) var(--font-body);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.hero-label {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.hero-ring-wrapper { width: 74px; height: 74px; }
+.hero-ring { width: 62px; height: 62px; }
+.cta-button { min-height: 44px; z-index: 1; color: var(--hero-bg); }
+.cta-button:focus-visible { outline-color: white; }
+
+.saved-journeys h2, .next-trains h2 {
+  font-size: var(--font-size-lg);
+  margin-bottom: var(--space-sm);
+}
+.journey-list { flex-wrap: wrap; gap: var(--space-sm); padding: 3px; }
+.journey-badge { padding: var(--space-xs) var(--space-sm); gap: 0; }
+.journey-select, .train-name {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.journey-select { padding: var(--space-xs); overflow-wrap: anywhere; }
+.train-name { min-width: 0; overflow-wrap: anywhere; }
+.train-name:hover, .journey-select:hover { text-decoration: underline; }
+.journey-select, .journey-remove, .journey-swap, .save-btn { min-height: 40px; }
+.journey-remove, .journey-swap, .save-btn { min-width: 40px; justify-content: center; }
+.no-saved-hint { color: var(--text-secondary); white-space: normal; }
+.train-card { border-block: 1px solid var(--border); border-right: 1px solid var(--border); }
+.train-card:hover { transform: none; }
+.train-details { flex-wrap: wrap; gap: var(--space-xs) var(--space-md); }
+.train-card .status-container { line-height: 1; }
+.bottom-nav { max-width: 720px; }
+.nav-item { color: var(--text-secondary); }
+.nav-item.active { color: var(--focus-ring); background: var(--surface-low); }
+
+@media (max-width: 839px) {
+  .home-header, .line-tabs, .route-picker { margin-bottom: var(--space-md); }
+  .next-train-card, .saved-journeys { margin-bottom: 20px; }
+  .next-train-card { padding: 18px; gap: 12px; }
+}
+
+@media (min-width: 840px) {
+  .home-container {
+    width: min(100%, 1000px);
+    display: grid;
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    align-items: start;
+    gap: var(--space-md) var(--space-lg);
+    grid-template-areas:
+      "heading heading"
+      "lines lines"
+      "route route"
+      "hero departures"
+      "saved departures";
+    grid-template-rows: auto auto auto auto 1fr;
+  }
+
+  .home-header { grid-area: heading; }
+  .line-tabs { grid-area: lines; flex-direction: row; gap: var(--space-sm); }
+  .route-picker { grid-area: route; }
+  .next-train-card { grid-area: hero; }
+  .saved-journeys { grid-area: saved; }
+  .next-trains { grid-area: departures; }
+  .home-container > * { margin-bottom: 0; }
+  .home-container:has(.next-train-card[hidden]) .saved-journeys { grid-area: hero; }
+}
+
+.bottom-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.nav-item { padding-inline: var(--space-xs); }

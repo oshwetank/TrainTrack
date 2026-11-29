@@ -7,3 +7,9 @@ workers_dev = true
 # RAILRADAR_API_KEY is set as a secret via:
 #   wrangler secret put RAILRADAR_API_KEY
 # Never put the actual key here.
+
+# Cloudflare applies this per client IP and edge location across Worker isolates.
+[[ratelimits]]
+name = "RAILRADAR_LIMITER"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }
