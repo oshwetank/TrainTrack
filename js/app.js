@@ -743,7 +743,9 @@ const TrainTrack = (() => {
         const countdownRaw = calculateCountdown(depTimeRaw);
         const countdownNum = parseInt(countdownRaw, 10);
         const isStatusText = isNaN(countdownNum);
-        const displayStr   = isStatusText ? escapeHTML(countdownRaw) : String(countdownNum);
+        /* The ring fits a number or one short word */
+        const ringWord     = { 'Departing now': 'Now', 'Departed': 'Gone' }[countdownRaw] ?? countdownRaw;
+        const displayStr   = isStatusText ? escapeHTML(ringWord) : String(countdownNum);
         const pct          = isStatusText ? 0 : Math.max(0, Math.min(100, ((120 - countdownNum) / 120) * 100));
         const platformRaw  = next.stationDeparture.platform;
         const platformHtml = platformRaw != null && platformRaw !== ''
@@ -892,7 +894,7 @@ const TrainTrack = (() => {
       if (heroEl?.dataset.departure) {
         const raw = calculateCountdown(heroEl.dataset.departure);
         const num = parseInt(raw, 10);
-        heroEl.textContent = isNaN(num) ? raw : String(num);
+        heroEl.textContent = isNaN(num) ? ({ 'Departing now': 'Now', 'Departed': 'Gone' }[raw] ?? raw) : String(num);
         const hero = document.getElementById('nextTrainCard');
         if (hero && !isNaN(num)) {
           const pct = Math.max(0, Math.min(100, ((120 - num) / 120) * 100));

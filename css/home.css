@@ -220,7 +220,8 @@ section h3 {
 .train-header {
   display: flex;
   align-items: center;
-  gap: var(--space-sm);
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
 }
 
 .train-name {
@@ -580,3 +581,6 @@ section h3 {
   0%, 100% { opacity: 1; }
   50%      { opacity: 0.35; }
 }
+
+/* Keep the bookmark at the right edge when the card header wraps */
+.train-header .save-btn { margin-left: auto; }
