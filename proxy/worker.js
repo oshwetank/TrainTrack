@@ -60,9 +60,17 @@ export const ROUTES = [
   { re: /^\/trains\/([0-9A-Za-z_-]{1,20})\/live$/, params: ['haltsOnly'],
     allow: () => true,
     build: m => `/trains/${encodeURIComponent(m[1])}/live` },
+  /* Timetable of trains between two stations (static, so cached for a day —
+     every user shares one request per station pair per date):
+     /v1/trains/between/{from}/{to}?type=local&date=YYYY-MM-DD */
+  { re: /^\/trains\/between\/([A-Za-z0-9_]{1,10})\/([A-Za-z0-9_]{1,10})$/, params: ['type', 'date'],
+    allow: m => KNOWN_STATIONS.has(m[1].toUpperCase()) && KNOWN_STATIONS.has(m[2].toUpperCase())
+             && m[1].toUpperCase() !== m[2].toUpperCase(),
+    build: m => `/trains/between/${m[1].toUpperCase()}/${m[2].toUpperCase()}`,
+    ttlS: 24 * 60 * 60 },
 ];
 
-const CACHE_TTL_S     = 120;   /* share one upstream answer for 2 minutes */
+const CACHE_TTL_S     = 120;   /* default: share one upstream answer for 2 minutes */
 const NEGATIVE_TTL_S  = 600;   /* remember 400/404 answers for 10 minutes */
 const QUOTA_BACKOFF_S = 1800;  /* after a 429 with no Retry-After */
 const MAX_ENTRIES     = 500;   /* bound for every in-memory map */
@@ -129,7 +137,7 @@ export function createGate({ fetchImpl, apiKey, now = () => Date.now(), storage 
     quota = (await storage.get('quota')) ?? null;
   }
 
-  async function upstream(url, key) {
+  async function upstream(url, key, ttlS = CACHE_TTL_S) {
     let res;
     try {
       res = await fetchImpl(url, {
@@ -159,20 +167,20 @@ export function createGate({ fetchImpl, apiKey, now = () => Date.now(), storage 
     }
 
     const answer = res.ok ? { status: 200, body: await res.text() } : { status: res.status };
-    if (answer.status === 200) answers.set(key, answer, CACHE_TTL_S * 1000, now());
+    if (answer.status === 200) answers.set(key, answer, ttlS * 1000, now());
     else if (answer.status === 400 || answer.status === 404) answers.set(key, answer, NEGATIVE_TTL_S * 1000, now());
     return answer;
   }
 
   return {
-    async get(url, key) {
+    async get(url, key, ttlS = CACHE_TTL_S) {
       await load();
       const hit = answers.get(key, now());
       if (hit) return { ...hit, cache: 'HIT', quota };
       if (now() < blockedUntil) {
         return { status: 429, retryAfter: Math.ceil((blockedUntil - now()) / 1000), cache: 'BLOCKED', quota };
       }
-      const answer = await coalesce(inflight, key, () => upstream(url, key));
+      const answer = await coalesce(inflight, key, () => upstream(url, key, ttlS));
       return { ...answer, cache: 'MISS', quota };
     },
   };
@@ -189,22 +197,22 @@ export class RailRadarGate {
   }
 
   async fetch(request) {
-    const { url, key } = await request.json();
-    return Response.json(await this.gate.get(url, key));
+    const { url, key, ttlS } = await request.json();
+    return Response.json(await this.gate.get(url, key, ttlS));
   }
 }
 
 /* Fallback when the GATE binding is missing (e.g. a local run without
    Durable Objects): one gate per isolate. */
 let _localGate = null;
-async function askGate(env, url, key) {
+async function askGate(env, url, key, ttlS) {
   if (env.GATE) {
     const stub = env.GATE.get(env.GATE.idFromName('railradar'));
-    const res = await stub.fetch('https://gate.invalid/', { method: 'POST', body: JSON.stringify({ url, key }) });
+    const res = await stub.fetch('https://gate.invalid/', { method: 'POST', body: JSON.stringify({ url, key, ttlS }) });
     return res.json();
   }
   _localGate ??= createGate({ fetchImpl: (u, o) => fetch(u, o), apiKey: env.RAILRADAR_API_KEY });
-  return _localGate.get(url, key);
+  return _localGate.get(url, key, ttlS);
 }
 
 // Per-isolate rate limits (approximate by design; quota protection is global)
@@ -315,7 +323,7 @@ export default {
 
     // Everything else — cache, shared requests, quota backoff — is global
     try {
-      return gateResponse(await askGate(env, upstreamUrl, `${upstreamPath}?${qs}`), origin);
+      return gateResponse(await askGate(env, upstreamUrl, `${upstreamPath}?${qs}`, route.ttlS), origin);
     } catch {
       return errorResponse(502, 'Live data gate unavailable', origin);
     }

@@ -14,7 +14,7 @@
 | Description | Zero-ads, zero-framework Mumbai Local + Metro train tracker PWA |
 | Live URL | https://oshwetank.github.io/TrainTrack/ |
 | Repo | https://github.com/oshwetank/TrainTrack |
-| Current version | **v1.9.2** |
+| Current version | **v2.0.0** |
 | Stack | Vanilla ES6+, CSS custom properties, Service Worker, IndexedDB |
 | Deploy | GitHub Pages from `main` branch — push to main = live in ~60 seconds |
 
@@ -333,6 +333,20 @@ Departure alerts still only run while the app is open on screen (timers pause wh
 - App shortcuts (long-press the home-screen icon) were ignored: their URLs started with `/`, outside the `/TrainTrack/` scope. Now `./?from=…&to=…&line=…`.
 - The app now applies `?from=CODE&to=CODE&line=LINE` at start-up (`_applyLaunchParams()` in `app.js`, values validated) and cleans the address bar — usable for shared links too.
 - The service worker serves the cached app for any in-app page load whatever its query string (`navigationShell()` in `sw.js`), so shortcuts open offline.
+
+### December 2026 — v2.0.0: journey-first redesign (user feedback from a real phone)
+
+The user could only pick a From station, had no way to choose To, couldn't pick a specific train, and on first open saw a wall of unrelated trains. Rebuilt the home screen around the trip:
+
+- **From / To card** at the top (`#journeyCard`, `_renderJourneyCard()`), with swap and save. Line tabs and the hero card are gone: lines are derived from the stations.
+- **Station picker** (`searchUI.js`, `openStationSearch('from'|'to')`): one result per station NAME with line chips; recent + popular stations before typing; choosing From opens To automatically.
+- **Trains between From and To** — real timetable from RailRadar `GET /v1/trains/between/{from}/{to}?type=local` (`API.fetchBetween`, `compactBetween`, `betweenToJourneys`). Cached a day on the phone (`tt_between`) and in the proxy (route `ttlS: 86400`): one request per station pair per day for all users. Each row: departs → arrives, duration, stops, platform, Fast/Slow/AC, countdown. Live delays/platforms are matched by real train number from the From station's live board (`annotateWithBoard`); trains that already left are dropped.
+- **Fallbacks**: Metro (not on RailRadar) and offline use the bundled `schedules.json` via `findJourneys()` — labelled "Offline sample timetable — may be incomplete". **`schedules.json` is placeholder data** (e.g. only 10 Western Up trains a day, all Ladies specials; Harbour stops ~13:00) — don't rely on it.
+- **No direct train** → suggests an interchange (`_suggestInterchange`).
+- **Only From chosen** → departures (live board where available). With both set, a tab switches to "Live at {From}".
+- **Tracker** shows your trip: GET ON / GET OFF, stops outside your trip dimmed, "Arrives at {To}", "Reaches {From} in N min"; the live run replaces the two-stop view only if it calls at your stops in order.
+- **Router** opens every screen at the top and restores Home's scroll position. Safe-area padding for installed iPhone apps.
+- Tests: `tests/journeys.test.mjs`, `tests/between.test.mjs` (real fixture `tests/fixtures/between-ADH-CCG.json`); lifecycle R6 (save button), R13 (full From→To→train→tracker flow), R14 (first open).
 
 ## 7. Current Feature Status (after v1.5.3)
 

@@ -103,3 +103,70 @@ export function createTrainCard(train, opts = {}) {
 
   return tpl;
 }
+
+/**
+ * One train in a From → To journey list (or a departure from From).
+ * Shows when it leaves your station and when it reaches your destination.
+ * @param {object} j  result of findJourneys()/findDepartures(): board, alight,
+ *                    minutesUntil, durationMins, tomorrow, stopsBetween, line…
+ * @param {{ lineName?: string, first?: boolean, toTerminus?: boolean }} opts
+ */
+export function createJourneyRow(j, opts = {}) {
+  const { lineName = '', first = false, toTerminus = false } = opts;
+  const row = document.createElement('div');
+  const lineCls = j.line ? ` line-${String(j.line).replace(/_/g, '-')}` : '';
+  row.className = `train-card journey-row${lineCls}${first ? ' is-next' : ''}`;
+  row.dataset.trainId = escapeHTML(String(j.trainNo || j.number || ''));
+
+  const dep = j.board?.time ?? '';
+  const arr = j.alight?.time ?? '';
+  const mins = j.minutesUntil;
+  /* Count down to the expected (delay-adjusted) time when live data has it.
+     Live countdown only within 2 h; further out show the time/day instead. */
+  const cdTime = j.expectedTime || dep;
+  const cdRaw = calculateCountdown(cdTime);
+  const cdNum = parseInt(cdRaw, 10);
+  const countdown = mins <= 120
+    ? `<span class="train-card-countdown" data-departure="${escapeHTML(cdTime)}">${escapeHTML(isNaN(cdNum) ? cdRaw : `in ${cdNum} min`)}</span>`
+    : `<span class="train-card-countdown is-later">${j.tomorrow ? 'Tomorrow' : `in ${Math.floor(mins / 60)} h ${mins % 60} min`}</span>`;
+  const duration = j.durationMins != null ? `${j.durationMins} min` : '';
+  const stops = j.stopsBetween > 0 ? `${j.stopsBetween} stop${j.stopsBetween === 1 ? '' : 's'}` : '';
+  const platform = j.board?.platform != null && j.board.platform !== '' ? `Platform ${escapeHTML(String(j.board.platform))}` : '';
+  const terminus = stationName(j.to || j.departures?.at(-1)?.station);
+  const type = j.type ? `<span class="train-type-badge ${escapeHTML(String(j.type).toLowerCase())}">${escapeHTML(j.type)}</span>` : '';
+
+  row.innerHTML = `
+    ${first ? '<span class="jr-next-label">Next train</span>' : ''}
+    <div class="jr-top">
+      <div class="jr-times" aria-label="Leaves ${escapeHTML(formatClock(dep))}${arr ? `, arrives ${escapeHTML(formatClock(arr))}` : ''}">
+        <span class="jr-dep">${escapeHTML(formatClock(dep))}</span>
+        <span class="jr-arrow" aria-hidden="true">→</span>
+        <span class="jr-arr">${escapeHTML(formatClock(arr))}</span>
+      </div>
+      ${countdown}
+    </div>
+    <div class="jr-meta">
+      ${[duration, stops, platform].filter(Boolean).map(x => `<span>${x}</span>`).join('<span aria-hidden="true">·</span>')}
+    </div>
+    <div class="jr-train">
+      ${lineName ? `<span class="line-chip${lineCls}">${escapeHTML(lineName)}</span>` : ''}
+      ${type}
+      <span class="jr-name">${escapeHTML(toTerminus ? `to ${terminus}`
+        : terminus && terminus !== stationName(j.alight?.station) ? `towards ${terminus}` : (j.name || ''))}</span>
+      <span class="status-container"></span>
+    </div>`;
+
+  /* Live status for real trains: only when RailRadar knows something
+     (a delay, or a cancellation) — no "Scheduled" noise on every row */
+  row.updateStatus = (live) => {
+    const sc = row.querySelector('.status-container');
+    if (!sc) return;
+    const d = live?.delayMinutes;
+    sc.innerHTML = live?.type === 'cancelled' ? '<span class="delay-badge">Cancelled</span>'
+      : d == null ? ''
+      : d > 0 ? `<span class="delay-badge">${escapeHTML(String(d))} min late</span>`
+      : d < 0 ? `<span class="on-time-badge">${escapeHTML(String(-d))} min early</span>`
+      : '<span class="on-time-badge">On time</span>';
+  };
+  return row;
+}

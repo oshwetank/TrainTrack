@@ -30,8 +30,10 @@
 
 .tracker-title {
   display: flex;
+  flex-wrap: wrap;               /* subtitle below the title, badge beside it */
   justify-content: space-between;
   align-items: center;
+  gap: var(--space-xs) var(--space-sm);
 }
 
 .tracker-title h2 {
@@ -188,8 +190,21 @@
 }
 
 .in-transit-indicator.board-indicator {
-  background: var(--text-secondary);
+  background: var(--primary-dark);   /* white on dark terracotta: AA contrast */
+  color: var(--on-accent);
 }
 .in-transit-indicator.board-indicator::after {
-  border-left-color: var(--text-secondary);
+  border-left-color: var(--primary-dark);
 }
+
+/* ── v2.0: your trip within the train's run ───────────────────────────── */
+.tracker-subtitle {
+  flex-basis: 100%;
+  width: 100%;
+  margin-top: var(--space-xs);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+.stop-item.outside { opacity: 0.45; }
+.stop-item.is-board .stop-name,
+.stop-item.is-alight .stop-name { font-weight: 700; color: var(--text-primary); }

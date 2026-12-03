@@ -68,12 +68,17 @@ export function initJourneyTracker(train, backCallback) {
   if (!container) return;
 
   const route   = train.route || train.stops || [];
-  const fromStr = escapeHTML(stationName(train.from || train.origin || route[0]) || 'Origin');
-  const toStr   = escapeHTML(stationName(train.to || train.destination || route.at(-1)) || 'Destination');
+  const stops   = _stops(train);
+  /* Your trip within the train's run: where you board and get off. Trains
+     opened from a From → To search carry both; otherwise the whole run. */
+  const boardCode  = train.board?.station ?? train.stationDeparture?.station ?? stops[0]?.code;
+  const alightCode = train.alight?.station ?? stops.at(-1)?.code ?? train.to;
+  const terminus   = stationName(train.to || train.destination || route.at(-1));
+  const fromStr = escapeHTML(stationName(boardCode) || 'Origin');
+  const toStr   = escapeHTML(stationName(alightCode) || 'Destination');
   const typeStr = escapeHTML(train.type || 'Local');
   const typeClass = escapeHTML(train.type ? train.type.toLowerCase() : '');
-  const stops   = _stops(train);
-  const arrival = stops.at(-1)?.time;
+  const arrival = train.alight?.time ?? stops.find(x => x.code === alightCode && x.time)?.time ?? stops.at(-1)?.time;
 
   container.innerHTML = `
     <div class="tracker-header">
@@ -84,11 +89,12 @@ export function initJourneyTracker(train, backCallback) {
       <div class="tracker-title">
         <h2>${fromStr} to ${toStr}</h2>
         <span class="train-type-badge ${typeClass}">${typeStr}</span>
+        <p class="tracker-subtitle">${escapeHTML(train.name || 'Local train')}${terminus && terminus !== stationName(alightCode) ? ` · towards ${escapeHTML(terminus)}` : ''}</p>
       </div>
     </div>
 
     <div class="eta-display" id="etaDisplay">
-      <div class="eta-label">Scheduled arrival at ${toStr}</div>
+      <div class="eta-label">Arrives at ${toStr}</div>
       <div class="eta-time">${escapeHTML(arrival ? formatClock(arrival) : '--:--')}</div>
       <div class="tracker-status" id="trackerStatus" aria-live="polite"></div>
     </div>
@@ -124,7 +130,7 @@ export function initJourneyTracker(train, backCallback) {
 
   /* Notify Family — pre-filled WhatsApp message with train info */
   container.querySelector('.btn-notify')?.addEventListener('click', () => {
-    const dest = stationName(train.to || route.at(-1)) || 'my destination';
+    const dest = stationName(alightCode) || 'my destination';
     const name = train.name || 'a Local Train';
     const when = arrival ? `, due ${formatClock(arrival)}` : '';
     const msg  = encodeURIComponent(
@@ -151,12 +157,22 @@ export function renderJourneyTimeline(train) {
   }
 
   const pos = _position(stops);
-  const boardAt = train.stationDeparture?.station ?? null;
+  const boardAt  = train.board?.station ?? train.stationDeparture?.station ?? null;
+  const alightAt = train.alight?.station ?? null;
+  const boardIdx  = boardAt  ? stops.findIndex(x => x.code === boardAt) : -1;
+  const alightIdx = alightAt ? stops.findIndex((x, i) => i > boardIdx && x.code === alightAt) : -1;
 
   const statusEl = document.getElementById('trackerStatus');
   if (statusEl) {
     let text = '';
-    if (pos.state === 'before') {
+    const boardTime = boardIdx > 0 ? stops[boardIdx].time : null;
+    const notYetAtBoard = boardTime && (pos.state === 'before' || (pos.state === 'running' && pos.idx < boardIdx));
+    if (notYetAtBoard) {
+      const m = minutesUntil(boardTime);
+      text = m > 0 ? `Reaches ${stationName(boardAt)} in ${m} min` : `Due at ${stationName(boardAt)} now`;
+    } else if (alightIdx > 0 && (pos.state === 'arrived' || (pos.state === 'running' && pos.idx >= alightIdx))) {
+      text = `You've reached ${stationName(alightAt)} (by timetable)`;
+    } else if (pos.state === 'before') {
       text = `Departs ${stationName(stops[0].code)} in ${pos.minsToStart} min`;
     } else if (pos.state === 'arrived') {
       text = 'Arrived (by timetable)';
@@ -177,10 +193,14 @@ export function renderJourneyTimeline(train) {
   container.innerHTML = stops.map((s, idx) => {
     const isPast    = pos.state === 'arrived' ? idx < stops.length - 1 : idx < pos.idx;
     const isCurrent = pos.state !== 'before' && pos.state !== 'unknown' && idx === pos.idx;
-    const cls = isPast ? 'stop-item completed' : isCurrent ? 'stop-item active' : 'stop-item';
+    /* Stops outside your trip are dimmed */
+    const outside = (boardIdx >= 0 && idx < boardIdx) || (alightIdx > 0 && idx > alightIdx);
+    const cls = ['stop-item', isPast ? 'completed' : isCurrent ? 'active' : '', outside ? 'outside' : '',
+      idx === boardIdx ? 'is-board' : '', idx === alightIdx ? 'is-alight' : ''].filter(Boolean).join(' ');
     const marker = isCurrent
       ? `<div class="in-transit-indicator">${pos.state === 'arrived' ? 'ARRIVED' : 'NOW'}</div>`
-      : s.code === boardAt ? '<div class="in-transit-indicator board-indicator">YOUR STOP</div>' : '';
+      : idx === boardIdx ? '<div class="in-transit-indicator board-indicator">GET ON</div>'
+      : idx === alightIdx ? '<div class="in-transit-indicator board-indicator">GET OFF</div>' : '';
     return `
       <div class="${cls}">
         <div class="stop-dot"></div>
