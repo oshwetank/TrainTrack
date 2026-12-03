@@ -5,7 +5,7 @@
 > A fully offline-capable Progressive Web App built on zero-dependency Vanilla JS.
 > Install from your browser — no app store required.
 
-[![Version](https://img.shields.io/badge/version-v1.9.2-E55934?style=flat)](https://github.com/oshwetank/TrainTrack)
+[![Version](https://img.shields.io/badge/version-v2.0.0-E55934?style=flat)](https://github.com/oshwetank/TrainTrack)
 [![PWA](https://img.shields.io/badge/PWA-Ready-38B000?logo=googlechrome&logoColor=white)](https://web.dev/progressive-web-apps/)
 [![Framework](https://img.shields.io/badge/Framework-None-1D4ED8)](https://github.com/oshwetank/TrainTrack)
 [![License](https://img.shields.io/badge/License-MIT-6B6B6B)](LICENSE)
@@ -142,12 +142,13 @@ Four strategies mapped to URL patterns:
 
 Live data comes from the [RailRadar API](https://railradar.in/docs) (`https://api.railradar.in/v1`) via a Cloudflare Worker proxy that holds the API key.
 
-With a suburban station chosen, home shows RailRadar's live board for it (real trains, platforms and delays); otherwise, for Metro, or when live data is unavailable, it uses `schedules.json`. Failures are never fatal.
+Pick **From** and **To**: the app lists the real trains between them (RailRadar's timetable, cached for a day) with departure and arrival times, live delays where known, and lets you tap one to follow it. With only From, it shows departures (live board where available). Metro and offline use the bundled sample timetable.
 
 ```
 Proxy:    https://traintrack-proxy.oshwetank.workers.dev/proxy
 Endpoint: /stations/{code}/live?hours=2      — live departure board at a station
 Endpoint: /trains/{number}/live?haltsOnly=true — one train's live run (journey tracker)
+Endpoint: /trains/between/{from}/{to}?type=local — timetable of trains between two stations (cached a day)
 ```
 
 The key is on RailRadar's free plan (100 requests/month shared by all users), so the proxy caches every answer for 2 minutes and backs off on 429. See `CONTEXT.md` for details.

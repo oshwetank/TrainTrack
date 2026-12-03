@@ -25,6 +25,7 @@ const VIEW_DISPLAY = { search: 'flex' };          /* default: block */
 const FADES        = new Set(['alerts', 'settings']);
 
 let _current = 'home';
+const _scrollY = {};   /* last scroll position per view (only Home is restored) */
 const _hooks = {
   alerts:   { onShow: el => initAlertsView(el) },
   settings: { onShow: el => initSettingsView(el) },
@@ -54,6 +55,7 @@ export function showView(view) {
   if (!t) return false;
 
   const prevEl = VIEW_EL[t.hide]();
+  _scrollY[t.hide] = window.scrollY;
   _current = t.show;                       /* commit first: hooks may route again */
 
   if (prevEl) {
@@ -74,6 +76,9 @@ export function showView(view) {
     }
   }
   _syncNav(t.nav);
+  /* Open every screen at its top (the tracker used to open halfway down,
+     wherever the train list had been scrolled); return to Home where you were */
+  window.scrollTo(0, t.show === 'home' ? (_scrollY.home ?? 0) : 0);
   _hooks[t.show]?.onShow?.(el);
   return true;
 }

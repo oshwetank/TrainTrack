@@ -30,6 +30,7 @@ const BOARD = (() => {
 })();
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
 const PROXY = 'traintrack-proxy.oshwetank.workers.dev';
+const BETWEEN = readFileSync(path.join(ROOT, 'tests/fixtures/between-ADH-CCG.json'), 'utf8');
 const BOARD_NOW = '2026-11-29T21:06:22+05:30';      /* when the fixture was captured */
 
 let failures = 0;
@@ -52,6 +53,9 @@ async function session({ prefs = {}, at = BOARD_NOW, failDisruptions = false, pr
       await new Promise(r => setTimeout(r, proxy.delayMs));
       if (u.pathname === '/proxy/stations/ADH/live') {
         return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: BOARD });
+      }
+      if (u.pathname === '/proxy/trains/between/ADH/CCG') {
+        return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: BETWEEN });
       }
       return route.fulfill({ status: 404, headers: cors, contentType: 'application/json', body: '{}' });
     }
@@ -129,7 +133,7 @@ const ADH = { tt_line: 'western', tt_from: 'ADH' };
   await page.clock.runFor(20 * 60_000);
   hits.length = 0;
   await setHidden(page, false); await page.waitForTimeout(1500);
-  const bar = await text(page, '#stationBar');
+  const bar = await text(page, '#resultsHeader');
   check('R4 auto-refresh off: expired board refetched and shown live', boardHits() >= 1 && /Live/.test(bar), `requests=${boardHits()} bar="${bar}"`);
   await browser.close();
 }
@@ -144,26 +148,23 @@ const ADH = { tt_line: 'western', tt_from: 'ADH' };
   await browser.close();
 }
 
-/* R6 · two cards for one journey always agree with storage */
+/* R6 · the save-journey button always matches what is stored */
 {
-  const { browser, page } = await session({ prefs: ADH });
+  const { browser, page } = await session({ prefs: { ...ADH, tt_to: 'CCG' } });
   await page.goto('http://traintrack.test/'); await page.waitForTimeout(1500);
-  const dests = await page.$$eval('.train-card', els => els.map(e => e.dataset.journey));
-  const dup = dests.find((d, i) => d && dests.indexOf(d) !== i);
-  if (!dup) {
-    check('R6 fixture has two cards for one journey', false, JSON.stringify(dests));
-  } else {
-    const idx = dests.reduce((a, d, i) => (d === dup ? [...a, i] : a), []);
-    const flags = () => page.$$eval('.train-card .save-btn', els => els.map(e => e.classList.contains('saved')));
-    await page.click(`.train-card >> nth=${idx[0]} >> .save-btn`);
-    let f = await flags();
-    const afterSave = idx.every(i => f[i]);
-    await page.click(`.train-card >> nth=${idx[1]} >> .save-btn`);
-    f = await flags();
-    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('tt_favs') || '[]').length);
-    check('R6 bookmark state is shared by same-journey cards and matches storage',
-      afterSave && idx.every(i => !f[i]) && stored === 0, `afterSave=${afterSave} flags=${idx.map(i => f[i])} stored=${stored}`);
-  }
+  const state = () => page.evaluate(() => ({
+    pressed: document.querySelector('[data-action=save]')?.getAttribute('aria-pressed'),
+    stored: JSON.parse(localStorage.getItem('tt_favs') || '[]').length,
+    chips: document.querySelectorAll('#savedJourneys:not([hidden]) .journey-badge').length,
+  }));
+  await page.click('[data-action=save]'); await page.waitForTimeout(150);
+  const saved = await state();
+  await page.click('[data-action=save]'); await page.waitForTimeout(150);
+  const unsaved = await state();
+  check('R6 save-journey button, saved chips and storage always agree',
+    saved.pressed === 'true' && saved.stored === 1 && saved.chips === 1 &&
+    unsaved.pressed === 'false' && unsaved.stored === 0 && unsaved.chips === 0,
+    JSON.stringify({ saved, unsaved }));
   await browser.close();
 }
 
@@ -223,8 +224,7 @@ const ADH = { tt_line: 'western', tt_from: 'ADH' };
     visible: ['.home-container', '#journeyTracker', '#searchContainer', '#alertsView', '#settingsView']
       .filter(s => getComputedStyle(document.querySelector(s)).display !== 'none'),
   }));
-  await page.click('#btnHeaderSearch').catch(() => {});        /* hidden behind settings: no-op */
-  await page.click('.bottom-nav [data-view=home]'); await page.click('#btnHeaderSearch'); await page.waitForTimeout(200);
+  await page.click('.bottom-nav [data-view=home]'); await page.click('[data-action=pick-from]'); await page.waitForTimeout(200);
   const searchOnly = await page.evaluate(() => ['.home-container', '#searchContainer']
     .map(s => getComputedStyle(document.querySelector(s)).display));
   check('R10 one view at a time; no stale fade class',
@@ -262,14 +262,48 @@ const ADH = { tt_line: 'western', tt_from: 'ADH' };
 {
   const { browser, page } = await session({ at: '2026-11-30T09:00:00+05:30' });
   await page.goto('http://traintrack.test/?from=CSMT&to=TNA&line=central'); await page.waitForTimeout(1200);
-  const bar = await text(page, '#stationBar');
-  const tab = await page.$eval('.line-tab.active', e => e.dataset.line);
+  const bar = await text(page, '#journeyCard');
   const search = await page.evaluate(() => location.search);
   await page.goto('http://traintrack.test/?from=<script>&line=nope'); await page.waitForTimeout(800);
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem('tt_from')));
   check('R12 launch params set the journey, clean the URL, and reject bad values',
-    /CSMT/.test(bar) && /Thane/.test(bar) && tab === 'central' && search === '' && after === 'CSMT',
-    `bar="${bar}" tab=${tab} search="${search}" fromAfterBadLink=${after}`);
+    /CSMT/.test(bar) && /Thane/.test(bar) && search === '' && after === 'CSMT',
+    `card="${bar}" search="${search}" fromAfterBadLink=${after}`);
+  await browser.close();
+}
+
+/* R13 · the core flow: choose From, then To (opens by itself), see the real
+        trains between them, tap one, and the tracker shows your trip */
+{
+  const { browser, page, hits } = await session({});
+  await page.goto('http://traintrack.test/'); await page.waitForTimeout(1000);
+  await page.click('[data-action=pick-from]');
+  await page.fill('#searchInput', 'andh'); await page.click('.search-result-item >> nth=0'); await page.waitForTimeout(300);
+  const toOpened = await page.isVisible('#searchContainer') && /going/.test(await text(page, '#searchTitle'));
+  await page.fill('#searchInput', 'church'); await page.click('.search-result-item >> nth=0'); await page.waitForTimeout(1500);
+  const card = await text(page, '#journeyCard');
+  const rows = await page.$$eval('.journey-row', els => els.map(e => e.innerText.replace(/\s+/g, ' ')));
+  const realTimetable = hits.some(h => h === '/proxy/trains/between/ADH/CCG');
+  await page.click('.journey-row >> nth=0'); await page.waitForTimeout(500);
+  const tracker = await page.isVisible('#journeyTracker') ? await text(page, '#etaDisplay') : '(tracker not shown)';
+  check('R13 From → To → list of real trains → tap one → tracker shows arrival at To',
+    toOpened && /Andheri/.test(card) && /Churchgate/.test(card) && rows.length >= 5 && realTimetable &&
+    rows.every(r => /\d{2}:\d{2} → \d{2}:\d{2}/.test(r)) && /Arrives at Churchgate/i.test(tracker),
+    `toOpened=${toOpened} rows=${rows.length} real=${realTimetable} first="${rows[0]?.slice(0, 60)}" tracker="${tracker.slice(0, 60)}"`);
+  await browser.close();
+}
+
+/* R14 · first open: no wall of unrelated trains — just From/To and guidance */
+{
+  const { browser, page } = await session({});
+  await page.goto('http://traintrack.test/'); await page.waitForTimeout(1000);
+  const s = await page.evaluate(() => ({
+    rows: document.querySelectorAll('.train-card').length,
+    guide: !!document.querySelector('.onboarding'),
+    fromBtn: !!document.querySelector('[data-action=pick-from]') && !!document.querySelector('[data-action=pick-to]'),
+    fits: document.documentElement.scrollHeight <= innerHeight + 120,
+  }));
+  check('R14 first open shows From/To and guidance, no unrelated trains', s.rows === 0 && s.guide && s.fromBtn && s.fits, JSON.stringify(s));
   await browser.close();
 }
 

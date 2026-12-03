@@ -161,3 +161,42 @@
 /* Recent searches — greyed, no section header */
 .search-result-recent .search-result-name { color: var(--text-secondary); }
 .search-result-recent .search-result-icon { opacity: 0.55; }
+
+/* ── v2.0 station picker ──────────────────────────────────────────────── */
+.search-title {
+  font-family: var(--font-heading);
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.search-header-input {
+  padding-top: var(--space-sm);
+  border-bottom: 1px solid var(--border);
+}
+.search-input { min-height: 48px; font-size: 1.0625rem; }
+
+.search-section-title {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+  margin: var(--space-md) 0 var(--space-sm);
+}
+.search-section-title:first-child { margin-top: 0; }
+
+.search-results-list { display: flex; flex-direction: column; gap: var(--space-sm); }
+
+button.search-result-item {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: var(--text-primary);
+  min-height: 56px;
+}
+.search-result-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}

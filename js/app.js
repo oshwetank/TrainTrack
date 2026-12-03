@@ -1,16 +1,18 @@
-import { createTrainCard } from './components/trainCard.js';
+import { createTrainCard, createJourneyRow } from './components/trainCard.js';
 import { initJourneyTracker, stopJourneyTracking } from './components/journeyTracker.js';
 import { initBottomNav, showView, registerViewHooks } from './components/bottomNav.js';
-import { initSearch } from './components/searchUI.js';
+import { initSearch, openStationSearch } from './components/searchUI.js';
 import { getGreeting, calculateCountdown, formatClock } from './utils/timeUtils.js';
 import {
-  getNextDepartures, escapeHTML, timeoutSignal,
+  escapeHTML, timeoutSignal,
   normalizeSchedules, setStationNames, stationName,
   boardToTrains, liveStationCode, liveTrainToTrain,
+  findJourneys, findDepartures, linesServing,
+  compactBetween, betweenToJourneys, annotateWithBoard,
 } from './utils/dataUtils.js';
 import {
   resourceInitial, resourceReducer, usableData, shouldFetch, liveState as liveStateOf,
-  createScheduler, alertInitial, alertStep, isFavourite, toggleFavourite, journeyKey,
+  createScheduler, alertInitial, alertStep, isFavourite, toggleFavourite,
   createSession,
 } from './utils/stateMachines.js';
 
@@ -48,7 +50,7 @@ const TrainTrack = (() => {
      1. CONFIG
      ========================================================================= */
   const Config = Object.freeze({
-    VERSION: '1.9.2',
+    VERSION: '2.0.0',
 
     /* Static dataset - served from same origin, always available */
     SCHEDULES_URL:    './schedules.json',
@@ -262,11 +264,11 @@ const TrainTrack = (() => {
     const record = key => _records.get(key) ?? resourceInitial();
     const dispatch = (key, ev) => { _records.set(key, resourceReducer(record(key), ev)); };
 
-    function _fetchLive(key, path) {
+    function _fetchLive(key, path, ttlMs = Config.LIVE_TTL_MS) {
       if (_inflight.has(key)) return _inflight.get(key);
       const rec = record(key);
       const now = Date.now();
-      const fresh = usableData(rec, now, Config.LIVE_TTL_MS);
+      const fresh = usableData(rec, now, ttlMs);
       if (fresh != null) return Promise.resolve(fresh);
       if (rec.phase === 'failed' && now < rec.retryAt) {
         const err = new Error('Live data backing off');
@@ -327,7 +329,51 @@ const TrainTrack = (() => {
       return record(`board:${code}`);
     }
 
-    return { loadSchedules, fetchStationBoard, fetchTrainLive, boardRecord };
+    /* ── Real timetable between two stations (RailRadar, static) ─────────
+       GET /v1/trains/between/{from}/{to}?type=local. Kept for a day, in
+       memory and (compacted) on the phone, so a journey costs one request
+       per station pair per day across all users (the proxy caches too). */
+    const BETWEEN_TTL_MS = 24 * 60 * 60 * 1000;
+    const LS_BETWEEN = 'tt_between';
+    const _compact = new Map();   /* key → compact list for the record's data */
+
+    function _betweenStore() {
+      try { return JSON.parse(localStorage.getItem(LS_BETWEEN)) ?? {}; } catch { return {}; }
+    }
+
+    function fetchBetween(from, to) {
+      const key = `between:${from}:${to}`;
+      return _fetchLive(key, `/trains/between/${encodeURIComponent(from)}/${encodeURIComponent(to)}?type=local`, BETWEEN_TTL_MS)
+        .then(data => {
+          const list = compactBetween(data);
+          _compact.set(key, list);
+          try {
+            const store = _betweenStore();
+            store[key] = { at: Date.now(), list };
+            const keep = Object.entries(store).sort((a, b) => b[1].at - a[1].at).slice(0, 6);
+            localStorage.setItem(LS_BETWEEN, JSON.stringify(Object.fromEntries(keep)));
+          } catch { /* storage full or blocked: the in-memory copy still works */ }
+          return list;
+        });
+    }
+
+    function betweenRecord(from, to) {
+      return record(`between:${from}:${to}`);
+    }
+
+    /* Usable compact list for a pair (memory, else the phone's copy), or null */
+    function betweenList(from, to) {
+      const key = `between:${from}:${to}`;
+      const rec = record(key);
+      if (usableData(rec, Date.now(), BETWEEN_TTL_MS) != null) {
+        if (!_compact.has(key)) _compact.set(key, compactBetween(rec.data));
+        return _compact.get(key);
+      }
+      const saved = _betweenStore()[key];
+      return saved && Date.now() - saved.at < BETWEEN_TTL_MS ? saved.list : null;
+    }
+
+    return { loadSchedules, fetchStationBoard, fetchTrainLive, boardRecord, fetchBetween, betweenRecord, betweenList, BETWEEN_TTL_MS };
   })();
 
   /* =========================================================================
@@ -376,7 +422,32 @@ const TrainTrack = (() => {
       return _stations.find(s => s.line === line && s.name.toLowerCase() === n) ?? null;
     }
 
-    return { index, query, getByCode, getAnyByCode, getByName };
+    /* Stations by name (one result per name, with every line it is on),
+       matching the start of any word: "parle" finds Vile Parle. */
+    function queryNames(text, limit = 12) {
+      if (!text) return [];
+      const q = text.trim().toLowerCase();
+      if (!q) return [];
+      const groups = new Map();
+      _stations.forEach(s => {
+        const name = s.name.toLowerCase();
+        const hit = name.startsWith(q) || name.split(/[\s.\-]+/).some(w => w.startsWith(q)) || s.code.toLowerCase() === q;
+        if (!hit) return;
+        if (!groups.has(s.name)) groups.set(s.name, { name: s.name, code: s.code, line: s.line, lines: [] });
+        const g = groups.get(s.name);
+        if (!g.lines.includes(s.line)) g.lines.push(s.line);
+      });
+      return [...groups.values()]
+        .sort((a, b) => (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q)) || a.name.localeCompare(b.name))
+        .slice(0, limit);
+    }
+
+    /* Name for a saved station code (codes are unique enough across lines) */
+    function nameOf(code) {
+      return code ? (getAnyByCode(code)?.name ?? null) : null;
+    }
+
+    return { index, query, queryNames, nameOf, getByCode, getAnyByCode, getByName };
   })();
 
   /* =========================================================================
@@ -388,8 +459,9 @@ const TrainTrack = (() => {
     let _scheduleData = null;
     let _renderedKey = null;   /* identity of the train list currently on screen */
     let _scheduler = null;     /* ISM-02: owns the 60 s timers */
+    let _view = 'trains';      /* with From and To set: 'trains' (to To) | 'live' (board at From) */
 
-    /* -- 5a. Show loading skeleton in the train list -- */
+    /* -- 5a. Show loading state in the results list -- */
     function _setLoading(loading) {
       const list = document.getElementById('trainList');
       if (!list) return;
@@ -397,7 +469,7 @@ const TrainTrack = (() => {
         list.innerHTML = `
           <div class="loading-state" aria-live="polite" aria-label="Loading trains">
             <div class="spinner" aria-hidden="true"></div>
-            <p>Loading trains…</p>
+            <p>Loading timetable…</p>
           </div>`;
       }
     }
@@ -407,31 +479,6 @@ const TrainTrack = (() => {
       _scheduleData = normalizeSchedules(raw);
       setStationNames(_scheduleData);
       Search.index(_scheduleData);
-    }
-
-    /* Highlight the tab for `line` (also used after a search changes the line) */
-    function _syncLineTabs(line) {
-      document.querySelectorAll('.line-tab').forEach(tab => {
-        const isActive = tab.dataset.line === line;
-        tab.classList.toggle('active', isActive);
-        if (isActive) tab.setAttribute('aria-current', 'page');
-        else           tab.removeAttribute('aria-current');
-      });
-    }
-
-    function _initLineTabs() {
-      _syncLineTabs(Store.getPrefs().line || 'western');
-
-      document.querySelectorAll('.line-tab').forEach(tab => {
-        tab.addEventListener('click', () => {
-          const selectedLine = tab.dataset.line;
-          _syncLineTabs(selectedLine);
-          /* The chosen station is kept; _resolveStation() maps it onto the
-             new line (or falls back to all departures) at render time. */
-          Store.savePrefs({ line: selectedLine });
-          if (_scheduleData) _renderHome();
-        });
-      });
     }
 
     /* Notification.requestPermission() returns a promise in current browsers,
@@ -447,23 +494,83 @@ const TrainTrack = (() => {
       });
     }
 
-    /* Station bar: change / clear station, clear destination, enable reminders */
-    function _initStationBar() {
-      const bar = document.getElementById('stationBar');
-      if (!bar) return;
-      bar.addEventListener('click', (e) => {
+    /* ── Journey card: From / To / swap / save ───────────────────────────── */
+    function _initJourneyCard() {
+      const card = document.getElementById('journeyCard');
+      if (!card) return;
+      card.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-action]');
         if (!btn) return;
-        const action = btn.dataset.action;
-        if (action === 'change') {
-          document.getElementById('btnHeaderSearch')?.click();
-        } else if (action === 'clear') {
-          Store.savePrefs({ from: null, to: null });
-          _renderHome();
-        } else if (action === 'clear-to') {
-          Store.savePrefs({ to: null });
-          _renderHome();
-        } else if (action === 'notify') {
+        const prefs = Store.getPrefs();
+        switch (btn.dataset.action) {
+          case 'pick-from': openStationSearch('from'); break;
+          case 'pick-to':   openStationSearch('to'); break;
+          case 'swap':
+            if (prefs.from || prefs.to) {
+              Store.savePrefs({ from: prefs.to, to: prefs.from });
+              _refresh();
+            }
+            break;
+          case 'save':
+            if (prefs.from && prefs.to) {
+              _toggleSavedJourney(prefs.from, prefs.to);
+              _refresh();
+            }
+            break;
+        }
+      });
+    }
+
+    /* A From → To pair is saved whatever line older versions stored with it */
+    function _isSavedJourney(from, to) {
+      return Store.getFavourites().some(f => f.from === from && f.to === to);
+    }
+    function _toggleSavedJourney(from, to) {
+      const matches = Store.getFavourites().filter(f => f.from === from && f.to === to);
+      if (matches.length) matches.forEach(f => Store.removeFavourite(f.from, f.to, f.line));
+      else Store.toggleFavouriteJourney({ from, to, line: '' });
+    }
+
+    function _renderJourneyCard(fromName, toName, saved) {
+      const card = document.getElementById('journeyCard');
+      if (!card) return;
+      const field = (kind, label, name, placeholder) => `
+        <button class="journey-field${name ? '' : ' is-empty'}" type="button" data-action="pick-${kind}"
+                aria-label="${label}: ${escapeHTML(name ?? 'not chosen')}. Tap to choose.">
+          <span class="jf-dot jf-dot-${kind}" aria-hidden="true"></span>
+          <span class="jf-text">
+            <span class="jf-label">${label}</span>
+            <span class="jf-value">${escapeHTML(name ?? placeholder)}</span>
+          </span>
+        </button>`;
+      card.innerHTML = `
+        <div class="jf-fields">
+          ${field('from', 'From', fromName, 'Choose your station')}
+          ${field('to', 'To', toName, 'Where are you going?')}
+        </div>
+        <div class="jf-side">
+          <button class="jf-icon-btn" type="button" data-action="swap" aria-label="Swap From and To" ${fromName || toName ? '' : 'disabled'}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M7 4l-3 3M7 4l3 3M17 20V4M17 20l-3-3M17 20l3-3"/></svg>
+          </button>
+          ${fromName && toName ? `
+          <button class="jf-icon-btn${saved ? ' is-saved' : ''}" type="button" data-action="save"
+                  aria-pressed="${saved}" aria-label="${saved ? 'Remove saved journey' : 'Save this journey'}">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="${saved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+          </button>` : ''}
+        </div>`;
+    }
+
+    /* ── Results header: title, live/timetable note, view tabs, reminders ── */
+    function _initResultsHeader() {
+      const header = document.getElementById('resultsHeader');
+      if (!header) return;
+      header.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-action]');
+        if (!btn) return;
+        if (btn.dataset.action === 'view') {
+          _view = btn.dataset.view;
+          _refresh();
+        } else if (btn.dataset.action === 'notify') {
           if (typeof Notification === 'undefined') return;
           _requestPermission().then(() => {
             _renderHome();
@@ -473,19 +580,71 @@ const TrainTrack = (() => {
       });
     }
 
+    const _LIVE_NOTE = {
+      live:      '<span class="live-note live-on"><span class="live-dot" aria-hidden="true"></span>Live</span>',
+      loading:   '<span class="live-note">Checking live data…</span>',
+      quota:     '<span class="live-note">Timetable · live data limit reached</span>',
+      error:     '<span class="live-note">Timetable · live data unavailable</span>',
+      timetable: '<span class="live-note">Timetable</span>',
+    };
+
+    function _liveNote(liveState, asOf) {
+      if (liveState === 'stale' && asOf) {
+        const hhmm = `${String(asOf.getHours()).padStart(2, '0')}:${String(asOf.getMinutes()).padStart(2, '0')}`;
+        return `<span class="live-note">Live · as of ${escapeHTML(formatClock(hhmm))}</span>`;
+      }
+      return _LIVE_NOTE[liveState] ?? '';
+    }
+
+    function _renderResultsHeader(h) {
+      const header = document.getElementById('resultsHeader');
+      if (!header) return;
+      if (h.mode === 'empty') { header.innerHTML = ''; return; }
+      const canAsk = typeof Notification !== 'undefined' && Notification.permission === 'default'
+        && (h.mode === 'journey' || h.mode === 'departures');
+      const tabs = h.canLive && h.toName ? `
+        <div class="view-tabs" role="tablist" aria-label="What to show">
+          <button class="view-tab${h.view === 'trains' ? ' active' : ''}" type="button" role="tab" aria-selected="${h.view === 'trains'}" data-action="view" data-view="trains">Trains to ${escapeHTML(h.toName)}</button>
+          <button class="view-tab${h.view === 'live' ? ' active' : ''}" type="button" role="tab" aria-selected="${h.view === 'live'}" data-action="view" data-view="live">Live at ${escapeHTML(h.fromName)}</button>
+        </div>` : '';
+      let title = '';
+      let note = '';
+      if (h.mode === 'journey' || h.mode === 'loading') {
+        title = `Trains from ${escapeHTML(h.fromName)} to ${escapeHTML(h.toName)}`;
+        if (h.source === 'railradar') {
+          note = h.liveState === 'live'
+            ? '<span class="live-note live-on"><span class="live-dot" aria-hidden="true"></span>Live delays</span><span class="live-note">Tap a train to follow it</span>'
+            : '<span class="live-note">Real timetable · tap a train to follow it</span>';
+        } else if (h.source === 'sample') {
+          note = '<span class="live-note">Offline sample timetable — may be incomplete</span>';
+        } else if (h.mode === 'journey') {
+          note = '<span class="live-note">Approximate times (sample timetable) · tap a train to follow it</span>';
+        }
+      } else if (h.mode === 'departures') {
+        title = `Departures from ${escapeHTML(h.fromName)}`;
+        note = h.source === 'live' || h.liveState !== 'n/a' ? _liveNote(h.liveState, h.liveAsOf) : '<span class="live-note">Timetable</span>';
+      } else {
+        title = h.toName ? `${escapeHTML(h.fromName)} → ${escapeHTML(h.toName)}` : escapeHTML(h.fromName ?? '');
+      }
+      header.innerHTML = `
+        ${tabs}
+        <h3 class="results-title">${title}</h3>
+        <div class="results-meta">
+          ${note}
+          ${canAsk ? '<button class="station-link" type="button" data-action="notify">Remind me when to leave</button>' : ''}
+        </div>`;
+    }
+
     /* App shortcuts (manifest.json) and shared links open the app with
-       ?from=CODE&to=CODE&line=LINE. Apply them as the chosen journey, then
-       drop them from the address bar so a reload doesn't re-apply them.
-       Unknown stations are handled at render time like any saved station. */
+       ?from=CODE&to=CODE. Apply them as the chosen journey, then drop them
+       from the address bar so a reload doesn't re-apply them. Unknown codes
+       simply resolve to no station. */
     function _applyLaunchParams() {
       const params = new URLSearchParams(location.search);
       if (![...params.keys()].length) return;
       const code = v => (/^[A-Z0-9_]{1,10}$/.test(v ?? '') ? v : null);
-      const line = params.get('line');
       const from = code(params.get('from'));
-      if (from && Config.LINES.includes(line)) {
-        Store.savePrefs({ line, from, to: code(params.get('to')) });
-      }
+      if (from) Store.savePrefs({ from, to: code(params.get('to')) });
       history.replaceState(null, '', location.pathname + location.hash);
     }
 
@@ -494,31 +653,26 @@ const TrainTrack = (() => {
 
       _applyLaunchParams();
       initBottomNav();
-      _initLineTabs();
-      _initStationBar();
+      _initJourneyCard();
+      _initResultsHeader();
       initSearch(App, Store, Search);
 
       const greetingEl = document.getElementById('greeting');
-      if (greetingEl) greetingEl.textContent = getGreeting() + ', Traveler';
+      if (greetingEl) greetingEl.textContent = getGreeting();
 
-      /* Show skeleton immediately */
       _setLoading(true);
 
       try {
         const cached = await Store.getCachedSchedules();
         if (cached) {
           _useData(cached);
-          _renderHome();
-          _renderSavedJourneys();
+          _refresh();
         }
 
         const { data: freshData } = await API.loadSchedules();
         await Store.cacheSchedules(freshData);
         _useData(freshData);
-        if (!cached) {
-          _renderHome();
-          _renderSavedJourneys();
-        }
+        if (!cached) _refresh();
 
       } catch (e) {
         console.error('[TrainTrack] Failed to load schedule data:', e);
@@ -555,146 +709,184 @@ const TrainTrack = (() => {
         _renderHome();
       });
 
+      /* Search picked a station (From or To) */
       window.addEventListener('traintrack:station-changed', () => {
-        _syncLineTabs(Store.getPrefs().line || 'western');
-        _renderHome();
-        _renderSavedJourneys();
+        _view = 'trains';
+        _refresh();
       });
 
       /* Settings changed (e.g. 24-hour clock) — redraw times */
       window.addEventListener('traintrack:prefs-changed', () => {
-        if (!_scheduleData) return;
-        _renderHome();
-        _renderSavedJourneys();
+        if (_scheduleData) _refresh();
+      });
+    }
+
+    function _refresh() {
+      _renderHome();
+      _renderSavedJourneys();
+    }
+
+    const _SUBURBAN = new Set(['western', 'central', 'harbour', 'trans_harbour']);
+
+    /* Live boards for a station: one per distinct real station code on the
+       suburban lines that serve it (Dadar = DDR on Western, DR on Central). */
+    function _liveTargets(fromName) {
+      return linesServing(_scheduleData, fromName)
+        .filter(x => _SUBURBAN.has(x.line))
+        .map(x => ({ ...x, liveCode: liveStationCode(x.code) }));
+    }
+
+    /* Everything the home view shows, derived from prefs + the current time */
+    function _computeHome() {
+      const prefs    = Store.getPrefs();
+      const now      = new Date();
+      const fromName = Search.nameOf(prefs.from);
+      const toName   = Search.nameOf(prefs.to);
+      const targets  = fromName ? _liveTargets(fromName) : [];
+      const canLive  = targets.length > 0;
+      const view     = toName && canLive ? _view : (toName ? 'trains' : 'live');
+
+      let mode, upcoming = [], source = 'timetable', liveState = 'n/a', liveAsOf = null, interchange = null;
+      let pairs = [];
+
+      if (!fromName) {
+        mode = 'empty';
+      } else if (toName && fromName === toName) {
+        mode = 'same';
+      } else if (toName && view === 'trains') {
+        /* Real timetable from RailRadar for suburban pairs; live delays from
+           the From station's board where it knows the train. */
+        pairs = _railPairs(fromName, toName);
+        const lists = pairs.map(p => ({ p, list: API.betweenList(p.from, p.to) }));
+        if (lists.some(x => x.list)) {
+          const seen = new Set();
+          upcoming = lists.flatMap(({ p, list }) => list
+            ? betweenToJourneys(list, { now, line: p.lines.length === 1 ? p.lines[0] : null, limit: 12 })
+            : [])
+            .filter(j => !seen.has(j.trainNo) && seen.add(j.trainNo))
+            .sort((a, b) => a.minutesUntil - b.minutesUntil)
+            .slice(0, 10);
+          const boardRec = API.boardRecord(pairs[0].from);
+          const board = usableData(boardRec, now, Config.LIVE_MAX_AGE_MS);
+          if (board) upcoming = annotateWithBoard(upcoming, board, { now });
+          liveState = liveStateOf(boardRec, now, Config.LIVE_MAX_AGE_MS, Config.LIVE_TTL_MS);
+          liveAsOf  = boardRec.dataAt ? new Date(boardRec.dataAt) : null;
+          source = 'railradar';
+        }
+        const fetching = pairs.some(p => API.betweenRecord(p.from, p.to).phase === 'loading');
+        if (source === 'railradar' && upcoming.length) {
+          mode = 'journey';
+        } else if (fetching && source !== 'railradar') {
+          mode = 'loading';
+        } else {
+          upcoming = findJourneys(_scheduleData, fromName, toName, { now, limit: 10 });
+          source = pairs.length ? 'sample' : 'timetable';
+          if (upcoming.length) {
+            mode = 'journey';
+          } else {
+            mode = 'noroute';
+            interchange = _suggestInterchange(fromName, toName);
+          }
+        }
+      } else {
+        mode = 'departures';
+        /* Live board(s) for suburban stations when fresh enough; else timetable */
+        if (canLive) {
+          const recs = targets.map(t => ({ t, rec: API.boardRecord(t.liveCode) }));
+          const boards = recs.filter(({ rec }) => usableData(rec, now, Config.LIVE_MAX_AGE_MS) != null);
+          if (boards.length) {
+            upcoming = boards.flatMap(({ t, rec }) => boardToTrains(usableData(rec, now, Config.LIVE_MAX_AGE_MS), {
+              stationCode: t.liveCode, line: t.line, now, limit: 8,
+              lineStations: (_scheduleData.stations[t.line] ?? []).map(s => liveStationCode(s.code)),
+            })).sort((a, b) => a.minutesUntil - b.minutesUntil).slice(0, 10);
+            source = 'live';
+          }
+          const first = recs[0].rec;
+          liveState = liveStateOf(first, now, Config.LIVE_MAX_AGE_MS, Config.LIVE_TTL_MS);
+          liveAsOf  = first.dataAt ? new Date(first.dataAt) : null;
+        }
+        if (source !== 'live') upcoming = findDepartures(_scheduleData, fromName, { now, limit: 10 });
+      }
+
+      const saved = !!(prefs.from && prefs.to) && _isSavedJourney(prefs.from, prefs.to);
+      const key = [mode, prefs.from ?? '', prefs.to ?? '', view, source, liveState, saved,
+        ...upcoming.map(t => `${t.trainNo || t.number}@${t.expectedTime || t.stationDeparture?.time}:${t.live?.type ?? ''}`)].join('|');
+      return { prefs, fromName, toName, mode, view, canLive, targets, pairs, upcoming, source, liveState, liveAsOf, interchange, saved, key };
+    }
+
+    /* Station pairs RailRadar can answer for: one per distinct pair of real
+       codes on the suburban lines serving both stations (Andheri → Goregaon
+       is ADH → GMN on both Western and Harbour: one pair, two lines). */
+    function _railPairs(fromName, toName) {
+      const to = new Map(linesServing(_scheduleData, toName).filter(x => _SUBURBAN.has(x.line)).map(x => [x.line, x.code]));
+      const pairs = new Map();
+      linesServing(_scheduleData, fromName).filter(x => _SUBURBAN.has(x.line) && to.has(x.line)).forEach(x => {
+        const from = liveStationCode(x.code), dest = liveStationCode(to.get(x.line));
+        if (from === dest) return;
+        const k = `${from}>${dest}`;
+        if (!pairs.has(k)) pairs.set(k, { from, to: dest, lines: [] });
+        pairs.get(k).lines.push(x.line);
+      });
+      return [...pairs.values()];
+    }
+
+    /* Fetch the real timetable for the chosen pair when it isn't on the
+       phone yet (one request per pair per day, shared via the proxy). */
+    function _ensureBetween() {
+      if (!_scheduleData || document.hidden) return;
+      const prefs = Store.getPrefs();
+      const fromName = Search.nameOf(prefs.from), toName = Search.nameOf(prefs.to);
+      if (!fromName || !toName || fromName === toName || _view !== 'trains') return;
+      _railPairs(fromName, toName).forEach(p => {
+        if (API.betweenList(p.from, p.to)) return;
+        const allowed = shouldFetch(API.betweenRecord(p.from, p.to), Date.now(), {
+          ttlMs: API.BETWEEN_TTL_MS, maxAgeMs: API.BETWEEN_TTL_MS, autoref: false, visible: !document.hidden,
+        });
+        if (!allowed) return;
+        API.fetchBetween(p.from, p.to)
+          .catch(() => { /* fall back to the sample timetable; the record holds the failure */ })
+          .finally(() => { if (_computeHome().key !== _renderedKey) _renderHome(); });
+      });
+    }
+
+    /* A station both lines share, for "no direct train — change at …" */
+    function _suggestInterchange(fromName, toName) {
+      const fromLines = linesServing(_scheduleData, fromName).map(x => x.line);
+      const toLines   = linesServing(_scheduleData, toName).map(x => x.line);
+      for (const a of fromLines) {
+        for (const b of toLines) {
+          const names = new Set((_scheduleData.stations[b] ?? []).map(s => s.name));
+          const hit = (_scheduleData.stations[a] ?? []).find(s => names.has(s.name) && s.name !== fromName && s.name !== toName);
+          if (hit) return { name: hit.name, fromLine: a, toLine: b };
+        }
+      }
+      return null;
+    }
+
+    /* Fetch live boards only while they are on screen (From set, departures
+       or live view), and only when shouldFetch() allows (ISM-01). */
+    function _ensureBoard() {
+      if (!_scheduleData || document.hidden) return;
+      const prefs    = Store.getPrefs();
+      const fromName = Search.nameOf(prefs.from);
+      if (!fromName) return;
+      const codes = [...new Set(_liveTargets(fromName).map(t => t.liveCode))];
+      codes.forEach(code => {
+        const allowed = shouldFetch(API.boardRecord(code), Date.now(), {
+          ttlMs: Config.LIVE_TTL_MS, maxAgeMs: Config.LIVE_MAX_AGE_MS,
+          autoref: prefs.autoref, visible: !document.hidden,
+        });
+        if (!allowed) return;
+        API.fetchStationBoard(code)
+          .catch(() => { /* fall back to the timetable; the board record holds the failure */ })
+          .finally(() => { if (_computeHome().key !== _renderedKey) _renderHome(); });
       });
     }
 
     const _LINE_NAMES = {
-      western: 'Western line',
-      central: 'Central line',
-      harbour: 'Harbour line',
-      trans_harbour: 'Trans-Harbour line',
-      metro_aqua: 'Metro Line 1 (Aqua)',
-      metro_red: 'Metro Line 2A (Red)',
-      metro_yellow: 'Metro Line 7 (Yellow)',
+      western: 'Western', central: 'Central', harbour: 'Harbour', trans_harbour: 'Trans-Harbour',
+      metro_aqua: 'Metro 1', metro_red: 'Metro 2A', metro_yellow: 'Metro 7',
     };
-
-    /**
-     * Map a saved station code onto `line`. Interchanges are matched by name
-     * (Dadar is DDR on Western but DR on Central). Returns
-     * { code, name, offLine } — offLine is true when a station is saved but
-     * does not exist on this line, in which case code is null.
-     */
-    function _resolveStation(from, line) {
-      if (!from) return { code: null, name: null, offLine: false };
-      const direct = Search.getByCode(from, line);
-      if (direct) return { code: direct.code, name: direct.name, offLine: false };
-      const known = Search.getAnyByCode(from);
-      const twin  = known && Search.getByName(known.name, line);
-      if (twin) return { code: twin.code, name: twin.name, offLine: false };
-      return { code: null, name: known?.name ?? from, offLine: true };
-    }
-
-    /* Live boards exist for suburban stations only (RailRadar has no Metro) */
-    function _liveCode(line, station) {
-      if (!station.code || line.startsWith('metro_')) return null;
-      return liveStationCode(station.code);
-    }
-
-    /* Everything the home view shows, derived from prefs + the current time.
-       Uses RailRadar's live board for the chosen station when a recent one is
-       cached, otherwise the built-in timetable. */
-    function _computeHome() {
-      const prefs   = Store.getPrefs();
-      const line    = prefs.line || 'western';
-      const station = _resolveStation(prefs.from, line);
-      /* A destination only applies together with a boarding station */
-      const dest    = station.code ? _resolveStation(prefs.to, line) : { code: null };
-      const now     = new Date();
-
-      const liveCode = _liveCode(line, station);
-      const rec      = liveCode ? API.boardRecord(liveCode) : null;
-      const board    = rec ? usableData(rec, now, Config.LIVE_MAX_AGE_MS) : null;
-      let upcoming, source;
-      if (board) {
-        const lineStations = (_scheduleData?.stations?.[line] ?? []).map(s => liveStationCode(s.code));
-        upcoming = boardToTrains(board, {
-          stationCode: liveCode, lineStations, line, to: dest.code ? liveStationCode(dest.code) : null, now,
-        });
-        source = 'live';
-      } else {
-        upcoming = getNextDepartures(_scheduleData?.trains?.[line] || [], station.code, 5, now, dest.code);
-        source = 'timetable';
-      }
-      const liveState = rec ? liveStateOf(rec, now, Config.LIVE_MAX_AGE_MS, Config.LIVE_TTL_MS) : 'n/a';
-      const liveAsOf  = rec?.dataAt ? new Date(rec.dataAt) : null;
-
-      const key = [line, station.code ?? '', dest.code ?? '', station.offLine, source, liveState,
-        ...upcoming.map(t => `${t.trainNo || t.number}@${t.expectedTime || t.stationDeparture.time}:${t.live?.type ?? ''}`)].join('|');
-      return { prefs, line, station, dest, upcoming, key, source, liveState, liveCode, liveAsOf };
-    }
-
-    /* Fetch the live board when shouldFetch() allows it (ISM-01): never while
-       hidden, loading or backing off; refresh stale data only with
-       "Auto-refresh live data" on; always replace data too old to show. */
-    function _ensureBoard() {
-      if (!_scheduleData || document.hidden) return;
-      const prefs = Store.getPrefs();
-      const line  = prefs.line || 'western';
-      const code  = _liveCode(line, _resolveStation(prefs.from, line));
-      if (!code) return;
-      const allowed = shouldFetch(API.boardRecord(code), Date.now(), {
-        ttlMs: Config.LIVE_TTL_MS, maxAgeMs: Config.LIVE_MAX_AGE_MS,
-        autoref: prefs.autoref, visible: !document.hidden,
-      });
-      if (!allowed) return;
-      API.fetchStationBoard(code)
-        .catch(() => { /* fall back to the timetable; the board record holds the failure */ })
-        .finally(() => { if (_computeHome().key !== _renderedKey) _renderHome(); });
-    }
-
-    const _LIVE_NOTE = {
-      live:  '<span class="live-note live-on"><span class="live-dot" aria-hidden="true"></span>Live</span>',
-      loading:   '<span class="live-note">Checking live data…</span>',
-      quota:     '<span class="live-note">Timetable · live data limit reached</span>',
-      error:     '<span class="live-note">Timetable · live data unavailable</span>',
-      timetable: '<span class="live-note">Timetable</span>',
-    };
-
-    function _liveNote(liveState, asOf) {
-      if (liveState === 'stale' && asOf) {
-        const hhmm = `${String(asOf.getHours()).padStart(2, '0')}:${String(asOf.getMinutes()).padStart(2, '0')}`;
-        return `<span class="live-note">Live · as of ${escapeHTML(formatClock(hhmm))}</span>`;
-      }
-      return _LIVE_NOTE[liveState] ?? '';
-    }
-
-    function _renderStationBar(line, station, dest, liveState, liveAsOf) {
-      const bar = document.getElementById('stationBar');
-      if (!bar) return;
-      const lineName = escapeHTML(_LINE_NAMES[line] || line);
-      if (station.code) {
-        const canAsk = typeof Notification !== 'undefined' && Notification.permission === 'default';
-        bar.innerHTML = `
-          <span class="station-bar-label">From</span>
-          <button class="station-chip" type="button" data-action="change" aria-label="Change station, currently ${escapeHTML(station.name)}">${escapeHTML(station.name)}</button>
-          <button class="station-clear" type="button" data-action="clear" aria-label="Clear station">×</button>
-          ${dest.code ? `
-            <span class="station-bar-label">to</span>
-            <span class="station-chip station-chip-static">${escapeHTML(dest.name)}</span>
-            <button class="station-clear" type="button" data-action="clear-to" aria-label="Show trains to any destination">×</button>` : ''}
-          ${_liveNote(liveState, liveAsOf)}
-          ${canAsk ? `<button class="station-link" type="button" data-action="notify">Remind me when to leave</button>` : ''}`;
-      } else if (station.offLine) {
-        bar.innerHTML = `
-          <span class="station-bar-hint">${escapeHTML(station.name)} isn’t on the ${lineName} — showing all departures</span>
-          <button class="station-link" type="button" data-action="change">Change</button>`;
-      } else {
-        bar.innerHTML = `
-          <button class="station-chip station-chip-empty" type="button" data-action="change">Choose your station</button>
-          <span class="station-bar-hint">Showing all departures on the ${lineName}</span>`;
-      }
-    }
 
     /* ISM-05: each tracker opening is a session. Async results apply only
        to the session that requested them; however the tracker is left (Back,
@@ -719,127 +911,95 @@ const TrainTrack = (() => {
         API.fetchTrainLive(train.trainNo)
           .then(data => {
             const full = liveTrainToTrain(data, train);
-            if (full && _trackerSession.isCurrent(session)) initJourneyTracker(full, back);
+            /* Only if that run really calls at your stops, in order */
+            const codes = full?.departures?.map(d => d.station) ?? [];
+            const b = train.board ? codes.indexOf(train.board.station) : 0;
+            const a = train.alight ? codes.lastIndexOf(train.alight.station) : codes.length - 1;
+            if (full && b !== -1 && a > b && _trackerSession.isCurrent(session)) initJourneyTracker(full, back);
           })
           .catch(() => { /* keep the board-only view */ });
       }
     }
 
-    /* A saved journey is "my station → where this train goes". With no
-       station chosen, the train's origin stands in for it. */
-    function _journeyFor(t, line) {
-      const route = t.route || t.stops || [];
-      return {
-        from: t.stationDeparture?.station || t.from || route[0] || '',
-        to:   t.to || route.at(-1) || '',
-        line: t.line || line,
-      };
+    function _renderEmpty(list, h) {
+      if (h.mode === 'loading') {
+        list.innerHTML = `
+          <div class="loading-state" role="status">
+            <div class="spinner" aria-hidden="true"></div>
+            <p>Finding trains from ${escapeHTML(h.fromName)} to ${escapeHTML(h.toName)}…</p>
+          </div>`;
+      } else if (h.mode === 'empty') {
+        list.innerHTML = `
+          <div class="onboarding" role="status">
+            <p class="onboarding-title">Where are you travelling today?</p>
+            <p class="onboarding-text">Tap <strong>From</strong> and choose your station, then <strong>To</strong> for where you're going. You'll see every train between them — tap one to follow it stop by stop.</p>
+            <p class="onboarding-text">Choose only <strong>From</strong> to see all departures (live where available).</p>
+          </div>`;
+      } else if (h.mode === 'same') {
+        list.innerHTML = `
+          <div class="empty-state" role="status">
+            <span class="empty-icon" aria-hidden="true">↔️</span>
+            <p>From and To are the same station.</p>
+            <p class="empty-hint">Change one of them to see trains.</p>
+          </div>`;
+      } else if (h.mode === 'noroute') {
+        const via = h.interchange
+          ? `<p class="empty-hint">Try changing at <strong>${escapeHTML(h.interchange.name)}</strong>: ${escapeHTML(_LINE_NAMES[h.interchange.fromLine] ?? '')} train to ${escapeHTML(h.interchange.name)}, then ${escapeHTML(_LINE_NAMES[h.interchange.toLine] ?? '')} to ${escapeHTML(h.toName)}.</p>
+             <button class="station-link" type="button" data-plan-via="${escapeHTML(h.interchange.name)}">Plan the first leg to ${escapeHTML(h.interchange.name)}</button>`
+          : '<p class="empty-hint">TrainTrack plans direct trains only for now.</p>';
+        list.innerHTML = `
+          <div class="empty-state" role="status">
+            <span class="empty-icon" aria-hidden="true">🔀</span>
+            <p>No direct train from <strong>${escapeHTML(h.fromName)}</strong> to <strong>${escapeHTML(h.toName)}</strong>.</p>
+            ${via}
+          </div>`;
+        list.querySelector('[data-plan-via]')?.addEventListener('click', (e) => {
+          const name = e.currentTarget.dataset.planVia;
+          const code = linesServing(_scheduleData, name).find(x => x.line === h.interchange.fromLine)?.code;
+          if (code) { Store.savePrefs({ to: code }); _refresh(); }
+        });
+      } else {
+        list.innerHTML = `
+          <div class="empty-state" role="status">
+            <span class="empty-icon" aria-hidden="true">🚉</span>
+            <p>No trains found from <strong>${escapeHTML(h.fromName)}</strong>.</p>
+          </div>`;
+      }
     }
 
     function _renderHome() {
       const list = document.getElementById('trainList');
-      if (!list) return;
-      _ensureBoard();   /* first, so the view below can show "Checking live data…" */
-      const { line, station, dest, upcoming, key, liveState, liveAsOf } = _computeHome();
-      _renderedKey = key;
+      if (!list || !_scheduleData) return;
+      _ensureBetween(); /* first, so the view below can show "Finding trains…" */
+      _ensureBoard();
+      const h = _computeHome();
+      _renderedKey = h.key;
 
-      _renderStationBar(line, station, dest, liveState, liveAsOf);
+      _renderJourneyCard(h.fromName, h.toName, h.saved);
+      _renderResultsHeader(h);
+      document.querySelector('.home-container')?.classList.toggle('is-empty', h.mode === 'empty');
       list.innerHTML = '';
 
-      /* Empty state */
-      if (upcoming.length === 0) {
-        const lineName = escapeHTML(_LINE_NAMES[line] || line);
-        const where = station.code
-          ? `from <strong>${escapeHTML(station.name)}</strong>${dest.code ? ` to <strong>${escapeHTML(dest.name)}</strong>` : ''} on the ${lineName}`
-          : `on the <strong>${lineName}</strong>`;
-        list.innerHTML = `
-          <div class="empty-state" role="status">
-            <span class="empty-icon" aria-hidden="true">🚉</span>
-            <p>No trains ${where} in the next 2 hours.</p>
-            <p class="empty-hint">Try a different line or check back soon.</p>
-          </div>`;
-        const hero = document.getElementById('nextTrainCard');
-        if (hero) {
-          hero.style.setProperty('--progress', '0%');
-          hero.innerHTML = `
-            <div class="empty-hero">
-              <span class="empty-hero-icon" aria-hidden="true">🕰️</span>
-              <p>No trains in the next 2 hours.</p>
-            </div>`;
-        }
-        return;
-      }
+      if (!h.upcoming.length) { _renderEmpty(list, h); return; }
 
-      /* Render train cards */
-      upcoming.forEach(t => {
-        const journey = _journeyFor(t, line);
-        const card = createTrainCard(t, {
-          isSaved: Store.isFavouriteJourney(journey),
-          journeyKey: journeyKey(journey),
-          /* Storage decides; every card for the same journey follows (ISM-04) */
-          onSave: () => {
-            const saved = Store.toggleFavouriteJourney(journey);
-            const k = journeyKey(journey);
-            list.querySelectorAll('.train-card').forEach(c => { if (c.dataset.journey === k) c.setSaved(saved); });
-            _renderSavedJourneys();
-            return saved;
-          },
-        });
-
+      h.upcoming.forEach((t, i) => {
+        const card = h.source === 'live'
+          ? createTrainCard(t, {})
+          : createJourneyRow(t, { lineName: _LINE_NAMES[t.line] ?? t.line, first: i === 0, toTerminus: h.mode === 'departures' });
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
         card.addEventListener('click', () => _openTracker(t));
+        card.addEventListener('keydown', (e) => {
+          if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); _openTracker(t); }
+        });
         if (t.isLive) card.updateStatus(t.live);
         list.appendChild(card);
       });
-
-      /* Hero "next train" card — times and platform at the user's station */
-      const hero = document.getElementById('nextTrainCard');
-      if (hero) {
-        const next  = upcoming[0];
-        const route = next.route || next.stops || [];
-        const fromLabel = escapeHTML(stationName(next.from || route[0]));
-        const toLabel   = escapeHTML(stationName(next.to || route.at(-1)));
-        const typeStr   = escapeHTML(next.type || 'Local');
-
-        const depTimeRaw   = next.expectedTime || next.stationDeparture.time;
-        const countdownRaw = calculateCountdown(depTimeRaw);
-        const countdownNum = parseInt(countdownRaw, 10);
-        const isStatusText = isNaN(countdownNum);
-        /* The ring fits a number or one short word */
-        const ringWord     = { 'Departing now': 'Now', 'Departed': 'Gone' }[countdownRaw] ?? countdownRaw;
-        const displayStr   = isStatusText ? escapeHTML(ringWord) : String(countdownNum);
-        const pct          = isStatusText ? 0 : Math.max(0, Math.min(100, ((120 - countdownNum) / 120) * 100));
-        const platformRaw  = next.stationDeparture.platform;
-        const platformHtml = platformRaw != null && platformRaw !== ''
-          ? `<span class="hero-platform">Platform ${escapeHTML(String(platformRaw))}</span>` : '';
-        const delay        = next.live?.delayMinutes;
-        const delayStr     = delay > 0 ? ` · ${delay} min late` : delay < 0 ? ` · ${-delay} min early` : delay === 0 ? ' · on time' : '';
-        const departsHtml  = `<span class="hero-platform">Departs ${station.code ? escapeHTML(station.name) + ' ' : ''}${escapeHTML(formatClock(next.stationDeparture.time))}${escapeHTML(delayStr)}</span>`;
-
-        hero.style.setProperty('--progress', `${pct}%`);
-        hero.innerHTML = `
-          <div class="hero-body">
-            <div class="hero-route-info">
-              <h2>${fromLabel} → ${toLabel}</h2>
-              <span class="hero-train-type">${typeStr}</span>
-              ${departsHtml}
-              ${platformHtml}
-            </div>
-            <div class="hero-ring-wrapper" aria-label="${displayStr}${isStatusText ? '' : ' minutes until departure'}">
-              <div class="hero-ring">
-                <span class="hero-countdown" id="hero-countdown" data-departure="${escapeHTML(depTimeRaw)}">${displayStr}</span>
-                ${isStatusText ? '' : '<span class="hero-unit">min</span>'}
-              </div>
-            </div>
-          </div>
-          <button class="cta-button" id="btnHeroLeavNow">Leave Now</button>`;
-
-        document.getElementById('btnHeroLeavNow')?.addEventListener('click', () => _openTracker(next));
-      }
     }
 
     /* Every minute: rebuild the list if the set of upcoming trains changed
-       (one departed, a new one entered the 2-hour window, live data arrived),
-       otherwise just update countdowns; then refresh the live board if due. */
+       (one departed, a new one came into view, live data arrived),
+       otherwise just update countdowns; then refresh live data if due. */
     function _tick() {
       if (!_scheduleData) return;
       if (_computeHome().key !== _renderedKey) _renderHome();   /* also ensures the board */
@@ -855,53 +1015,45 @@ const TrainTrack = (() => {
       if (!_scheduleData) return;
       if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
 
-      const { prefs, station, upcoming } = _computeHome();
+      const { prefs, fromName, upcoming } = _computeHome();
+      if (!fromName) return;
       const walkMins = Number(prefs.walkTime) || Config.DEFAULT_WALK_TIME;
       const { state, fire } = alertStep(_alertState, {
-        station: station.code, upcoming, walkMins, now: Date.now(),
+        station: prefs.from, upcoming, walkMins, now: Date.now(),
       });
       _alertState = state;
       if (!fire) return;
 
       const depTime = fire.expectedTime || fire.stationDeparture.time;
+      const dest = fire.alight ? ` to ${stationName(fire.alight.station)}` : '';
       /* Notification bodies are plain text — no HTML escaping */
       new Notification('TrainTrack — Time to leave!', {
-        body: `${fire.name || 'Your train'} departs ${station.name} at ${formatClock(depTime)} (in ${fire.minutesUntil} min). Walk time: ${walkMins} min.`,
+        body: `${fire.name || 'Your train'}${dest} leaves ${fromName} at ${formatClock(depTime)} (in ${fire.minutesUntil} min). Walk time: ${walkMins} min.`,
         icon: './icons/icon-192.png',
         badge: './icons/icon-192.png',
         tag: 'departure-alert',
       });
     }
 
-    const _LINE_VAR = {
-      western: '--western', central: '--central', harbour: '--harbour',
-      trans_harbour: '--trans-harbour', metro_aqua: '--metro-aqua',
-      metro_red: '--metro-red', metro_yellow: '--metro-yellow',
-    };
-
     function _renderSavedJourneys() {
-      const container = document.querySelector('.journey-list');
+      const section = document.getElementById('savedJourneys');
+      const container = section?.querySelector('.journey-list');
       if (!container) return;
 
       const favs = Store.getFavourites();
+      section.hidden = favs.length === 0;
       container.innerHTML = '';
-
-      if (favs.length === 0) {
-        container.innerHTML = '<p class="no-saved-hint">Tap the bookmark on a train to save a journey.</p>';
-        return;
-      }
+      if (!favs.length) return;
 
       const prefs = Store.getPrefs();
       favs.forEach(({ from, to, line }) => {
-        const lineVar  = _LINE_VAR[line] || '--primary';
-        const fromName = stationName(from);
-        const toName   = stationName(to);
-        const selected = prefs.from === from && prefs.to === to && prefs.line === line;
+        const fromName = Search.nameOf(from) ?? stationName(from);
+        const toName   = Search.nameOf(to) ?? stationName(to);
+        const selected = prefs.from === from && prefs.to === to;
         const select = (f, t) => {
-          Store.savePrefs({ from: f, to: t, line });
-          _syncLineTabs(line);
-          _renderHome();
-          _renderSavedJourneys();
+          Store.savePrefs({ from: f, to: t });
+          _view = 'trains';
+          _refresh();
         };
 
         const badge = document.createElement('div');
@@ -911,35 +1063,22 @@ const TrainTrack = (() => {
         badge.setAttribute('aria-pressed', String(selected));
         badge.setAttribute('aria-label', `Show trains from ${fromName} to ${toName}`);
         badge.innerHTML = `
-          <span class="journey-dot" style="background:var(${lineVar})" aria-hidden="true"></span>
           <span class="journey-route">${escapeHTML(fromName)} → ${escapeHTML(toName)}</span>
-          <button class="journey-swap" aria-label="Swap direction" title="Swap">⇄</button>
-          <button class="journey-remove" aria-label="Remove saved journey" title="Remove">×</button>
+          <button class="journey-remove" aria-label="Remove saved journey ${escapeHTML(fromName)} to ${escapeHTML(toName)}" title="Remove">×</button>
         `;
 
         badge.addEventListener('click', (e) => {
-          if (e.target.closest('.journey-remove') || e.target.closest('.journey-swap')) return;
+          if (e.target.closest('.journey-remove')) return;
           select(from, to);
         });
-
         badge.addEventListener('keydown', (e) => {
           if (e.target !== badge) return;
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            select(from, to);
-          }
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(from, to); }
         });
-
-        badge.querySelector('.journey-swap').addEventListener('click', (e) => {
-          e.stopPropagation();
-          select(to, from);
-        });
-
         badge.querySelector('.journey-remove').addEventListener('click', (e) => {
           e.stopPropagation();
           Store.removeFavourite(from, to, line);
-          _renderSavedJourneys();
-          _renderHome();
+          _refresh();
         });
 
         container.appendChild(badge);
@@ -947,20 +1086,6 @@ const TrainTrack = (() => {
     }
 
     function _updateCountdowns() {
-      /* Update hero countdown */
-      const heroEl = document.getElementById('hero-countdown');
-      if (heroEl?.dataset.departure) {
-        const raw = calculateCountdown(heroEl.dataset.departure);
-        const num = parseInt(raw, 10);
-        heroEl.textContent = isNaN(num) ? ({ 'Departing now': 'Now', 'Departed': 'Gone' }[raw] ?? raw) : String(num);
-        const hero = document.getElementById('nextTrainCard');
-        if (hero && !isNaN(num)) {
-          const pct = Math.max(0, Math.min(100, ((120 - num) / 120) * 100));
-          hero.style.setProperty('--progress', `${pct}%`);
-        }
-      }
-
-      /* Update all train card countdown pills */
       document.querySelectorAll('.train-card-countdown[data-departure]').forEach(el => {
         const raw = calculateCountdown(el.dataset.departure);
         const num = parseInt(raw, 10);

@@ -592,3 +592,299 @@ section h3 {
   font-style: italic;
   color: var(--text-secondary);   /* --warning fails AA contrast at this size */
 }
+
+/* ════════════════════════════════════════════════════════════════════════
+   v2.0 · Journey-first home (From → To → pick a train)
+   ════════════════════════════════════════════════════════════════════════ */
+
+/* Room for the iPhone status bar / notch and the bottom nav in an
+   installed (standalone) app */
+.home-container {
+  max-width: 640px;
+  margin: 0 auto;
+  padding-top: calc(var(--space-md) + env(safe-area-inset-top));
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+.home-header {
+  display: block;
+  margin-bottom: var(--space-md);
+}
+.home-greeting {
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  margin-bottom: 2px;
+}
+.home-title {
+  font-size: var(--font-size-xl);
+  color: var(--text-primary);
+}
+
+/* ── Journey card ─────────────────────────────────────────────────────── */
+.journey-card {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-sm);
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  padding: var(--space-sm);
+  margin-bottom: var(--space-lg);
+  border: 1px solid var(--border);
+}
+
+.jf-fields {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.journey-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  width: 100%;
+  min-height: 64px;
+  padding: var(--space-sm) var(--space-md);
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+  text-align: left;
+  font: inherit;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.journey-field + .journey-field {
+  border-top: 1px solid var(--border);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.journey-field:active { background: var(--surface-low); }
+.journey-field:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+.jf-dot {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-full);
+  border: 3px solid var(--primary);
+  background: var(--surface);
+}
+.jf-dot-to { background: var(--primary); }
+
+.jf-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.jf-label {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+}
+.jf-value {
+  font-family: var(--font-heading);
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.journey-field.is-empty .jf-value {
+  color: var(--primary-dark);
+  font-weight: 600;
+}
+[data-theme="dark"] .journey-field.is-empty .jf-value { color: var(--primary); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .journey-field.is-empty .jf-value { color: var(--primary); }
+}
+
+.jf-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-sm);
+  padding-right: var(--space-xs);
+}
+.jf-icon-btn {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--surface-low);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.jf-icon-btn:disabled { opacity: 0.35; cursor: default; }
+.jf-icon-btn.is-saved { color: var(--primary); border-color: var(--primary); }
+.jf-icon-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ── Saved journeys strip ─────────────────────────────────────────────── */
+.saved-journeys[hidden] { display: none; }
+.saved-journeys { margin-bottom: var(--space-lg); }
+.section-label {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-sm);
+}
+.journey-badge .journey-route { font-size: var(--font-size-base); }
+
+/* ── Results ──────────────────────────────────────────────────────────── */
+.results-header:empty { display: none; }
+.results-header { margin-bottom: var(--space-md); }
+.results-title {
+  font-size: var(--font-size-md);
+  margin-bottom: var(--space-xs);
+}
+.results-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-md);
+}
+
+.view-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: var(--space-md);
+  background: var(--surface-low);
+  border-radius: var(--radius-full);
+}
+.view-tab {
+  flex: 1;
+  min-height: 40px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: none;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 var(--space-sm);
+}
+.view-tab.active {
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ── Journey row (one train between From and To) ─────────────────────── */
+.journey-row { gap: var(--space-xs); }
+.journey-row.is-next { box-shadow: var(--shadow-md); }
+.journey-row:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.jr-next-label {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--primary-dark);
+}
+[data-theme="dark"] .jr-next-label { color: var(--primary); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .jr-next-label { color: var(--primary); }
+}
+
+.jr-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.jr-times {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  font-family: var(--font-heading);
+  font-weight: 700;
+}
+.jr-dep, .jr-arr { font-size: var(--font-size-xl); }
+.jr-arr { color: var(--text-secondary); }
+.jr-arrow { color: var(--text-tertiary); }
+
+.jr-top .train-card-countdown {
+  color: var(--primary);
+  background: var(--surface-low);
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  font-weight: 700;
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+.jr-top .train-card-countdown.is-later { color: var(--text-secondary); }
+
+.jr-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.jr-train {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-sm);
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+}
+
+.line-chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--on-accent);
+  background: var(--primary);
+  white-space: nowrap;
+}
+.line-chip.line-western       { background: var(--western); }
+.line-chip.line-central       { background: var(--central); }
+.line-chip.line-harbour       { background: var(--harbour); }
+.line-chip.line-trans-harbour { background: var(--trans-harbour); }
+.line-chip.line-metro-aqua    { background: var(--metro-aqua); }
+.line-chip.line-metro-red     { background: var(--metro-red); }
+.line-chip.line-metro-yellow  { background: var(--metro-yellow); color: var(--on-accent-dark); }
+
+/* ── First-run guidance (instead of a wall of unrelated trains) ───────── */
+.onboarding {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: var(--space-lg);
+  border: 1px dashed var(--border);
+}
+.onboarding-title {
+  font-family: var(--font-heading);
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  margin-bottom: var(--space-sm);
+}
+.onboarding-text {
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.onboarding-text + .onboarding-text { margin-top: var(--space-sm); }
+
+/* Secondary views and the tracker also clear the status bar when installed */
+#journeyTracker,
+.secondary-view {
+  padding-top: calc(var(--space-md) + env(safe-area-inset-top));
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}

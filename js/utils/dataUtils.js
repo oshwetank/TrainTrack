@@ -285,3 +285,200 @@ export function liveTrainToTrain(data, base = {}) {
     live: { ...(base.live || {}), delayMinutes: data.delayMinutes ?? base.live?.delayMinutes ?? null },
   };
 }
+
+/* ── Journey planning (From → To) ─────────────────────────────────────────
+   Stations are matched by NAME across lines, so "Andheri" covers the
+   Western, Harbour and Metro 1 stations and the user never has to pick a
+   line. Times come from schedules.json (per-stop times). */
+
+/** [{ line, code }] for every line that has a station called `name` */
+export function linesServing(data, name) {
+  if (!name) return [];
+  const n = String(name).toLowerCase();
+  const out = [];
+  Object.entries(data?.stations ?? {}).forEach(([line, list]) => {
+    const s = (list ?? []).find(st => st.name.toLowerCase() === n);
+    if (s) out.push({ line, code: s.code });
+  });
+  return out;
+}
+
+function _mins(hhmm) {
+  const [h, m] = String(hhmm).split(':').map(Number);
+  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+}
+
+/* Minutes from now until the next daily occurrence of HH:MM (0–1439): a
+   train that left a minute ago next runs tomorrow. */
+function _ahead(depMin, now) {
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  return (depMin - nowMin + 1440) % 1440;
+}
+
+function _result(t, line, boardIdx, alightIdx, now) {
+  const deps = t.departures;
+  const b = deps[boardIdx], a = deps[alightIdx];
+  const depMin = _mins(b.time), arrMin = _mins(a.time);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const ahead = _ahead(depMin, now);
+  const board = { station: b.station, time: b.time, platform: b.platform };
+  return {
+    ...t,
+    line: t.line || line,
+    board,
+    alight: { station: a.station, time: a.time },
+    stationDeparture: board,
+    minutesUntil: ahead,
+    durationMins: arrMin == null ? null : (arrMin - depMin + 1440) % 1440,
+    tomorrow: depMin < nowMin,
+    stopsBetween: alightIdx - boardIdx,
+  };
+}
+
+/**
+ * Trains from station `fromName` to station `toName`, on every line that
+ * serves both, soonest first. Only trains that actually stop at both (in
+ * that order) are returned — fast trains that skip either are excluded.
+ * Always returns the next trains, even at night (they may be tomorrow's).
+ */
+export function findJourneys(data, fromName, toName, { now = new Date(), limit = 10 } = {}) {
+  const fromLines = linesServing(data, fromName);
+  const toLines   = linesServing(data, toName);
+  const out = [];
+  fromLines.forEach(({ line, code: fc }) => {
+    const tc = toLines.find(t => t.line === line)?.code;
+    if (!tc || tc === fc) return;
+    (data.trains?.[line] ?? []).forEach(t => {
+      const deps = t.departures ?? [];
+      const i = deps.findIndex(d => d.station === fc && d.time);
+      if (i === -1) return;
+      const j = deps.findIndex((d, k) => k > i && d.station === tc && d.time);
+      if (j === -1) return;
+      out.push(_result(t, line, i, j, now));
+    });
+  });
+  out.sort((a, b) => a.minutesUntil - b.minutesUntil || (a.durationMins ?? 0) - (b.durationMins ?? 0));
+  return out.slice(0, limit);
+}
+
+/** Departures from `fromName` on every line, soonest first (to the terminus) */
+export function findDepartures(data, fromName, { now = new Date(), limit = 8 } = {}) {
+  const out = [];
+  linesServing(data, fromName).forEach(({ line, code }) => {
+    (data.trains?.[line] ?? []).forEach(t => {
+      const deps = t.departures ?? [];
+      const i = deps.findIndex(d => d.station === code && d.time);
+      if (i === -1 || i === deps.length - 1) return;           /* terminates here */
+      out.push(_result(t, line, i, deps.length - 1, now));
+    });
+  });
+  out.sort((a, b) => a.minutesUntil - b.minutesUntil);
+  return out.slice(0, limit);
+}
+
+/** Lines connecting two stations directly (for "no direct train" help) */
+export function commonLines(data, fromName, toName) {
+  const to = new Set(linesServing(data, toName).map(x => x.line));
+  return linesServing(data, fromName).filter(x => to.has(x.line)).map(x => x.line);
+}
+
+/* ── RailRadar "trains between stations" (real timetable) ─────────────────
+   GET /v1/trains/between/{from}/{to}?type=local — static, so the app keeps
+   a compact copy for a day (see API.fetchBetween in app.js). */
+
+const _DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+/** Keep only what the journey list needs (≈ 4× smaller than the response) */
+export function compactBetween(data) {
+  return (data?.trains ?? []).map(t => ({
+    n: String(t.train?.number ?? ''),
+    name: t.train?.name ?? '',
+    ac: /\bAC\b/.test(t.train?.type ?? ''),
+    days: t.train?.runDays ?? _DAYS,
+    from: t.from?.code, dep: t.from?.departure, dday: t.from?.day ?? 1,
+    to: t.to?.code, arr: t.to?.arrival,
+    dur: t.duration ?? null,
+    halts: t.totalHaltsBetween ?? null,
+  })).filter(t => t.n && t.dep && t.arr);
+}
+
+/**
+ * Compact between-list → journey rows (same shape as findJourneys()), next
+ * departures first. A train counts as running on a date if its run day (the
+ * day it leaves its origin, `dday` days earlier) is in `days`.
+ * Fast/slow is read from the number of halts: a train stopping at ≤ 60 % of
+ * the most stops on this pair is "Fast".
+ */
+export function betweenToJourneys(list, { now = new Date(), line = null, limit = 10 } = {}) {
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const maxHalts = Math.max(0, ...list.map(t => t.halts ?? 0));
+  const runsOn = (t, date) => {
+    const origin = new Date(date);
+    origin.setDate(origin.getDate() - ((t.dday ?? 1) - 1));
+    return (t.days ?? _DAYS).includes(_DAYS[origin.getDay()]);
+  };
+  const tomorrow = new Date(now); tomorrow.setDate(tomorrow.getDate() + 1);
+
+  const out = [];
+  list.forEach(t => {
+    const depMin = _mins(t.dep);
+    if (depMin == null) return;
+    const isTomorrow = depMin < nowMin;
+    if (!runsOn(t, isTomorrow ? tomorrow : now)) return;
+    const board = { station: t.from, time: t.dep, platform: undefined };
+    const fast = maxHalts > 0 && t.halts != null && t.halts <= maxHalts * 0.6;
+    out.push({
+      trainNo: t.n,
+      name: t.name,
+      type: t.ac ? 'AC' : fast ? 'Fast' : 'Slow',
+      line,
+      from: t.from,
+      to: t.to,
+      /* Your two stops, until the tracker loads the train's full run */
+      route: [t.from, t.to],
+      departures: [{ station: t.from, time: t.dep }, { station: t.to, time: t.arr }],
+      board,
+      alight: { station: t.to, time: t.arr },
+      stationDeparture: board,
+      minutesUntil: (depMin - nowMin + 1440) % 1440,
+      durationMins: t.dur,
+      tomorrow: isTomorrow,
+      stopsBetween: t.halts != null ? t.halts + 1 : null,
+      isLive: true,                       /* a real train: the tracker can fetch its run */
+      live: { type: 'scheduled', delayMinutes: null },
+      source: 'railradar',
+    });
+  });
+  out.sort((a, b) => a.minutesUntil - b.minutesUntil);
+  return out.slice(0, limit);
+}
+
+/**
+ * Add live status from the From station's live board to journey rows, by
+ * real train number: delay, expected departure, platform, cancelled.
+ * Trains the board says have already left (early, or simply gone) are
+ * dropped, and the rest re-sorted by expected departure.
+ */
+export function annotateWithBoard(journeys, board, { now = new Date() } = {}) {
+  const byNo = new Map((board?.trains ?? []).map(b => [String(b.train?.number), b]));
+  return journeys.map(j => {
+    const b = byNo.get(String(j.trainNo));
+    if (!b?.live) return j;
+    const delay = b.live.type === 'scheduled' ? null : (Number.isFinite(b.live.delayMinutes) ? b.live.delayMinutes : null);
+    const exp = b.live.expectedDepartureTime ? new Date(b.live.expectedDepartureTime) : null;
+    const expectedTime = exp && !isNaN(exp)
+      ? `${String(exp.getHours()).padStart(2, '0')}:${String(exp.getMinutes()).padStart(2, '0')}` : undefined;
+    const platform = b.stop?.platform ?? j.board.platform;
+    const board2 = { ...j.board, platform };
+    const gone = b.live.type === 'departed' || (exp && !isNaN(exp) && exp - now < -30_000 && !j.tomorrow);
+    return {
+      ...j,
+      board: board2,
+      stationDeparture: board2,
+      expectedTime,
+      minutesUntil: exp && !isNaN(exp) && !j.tomorrow ? Math.max(0, Math.floor((exp - now) / 60000)) : j.minutesUntil,
+      live: { type: b.live.type, delayMinutes: delay },
+      gone,
+    };
+  }).filter(j => !j.gone).sort((a, b) => a.minutesUntil - b.minutesUntil);
+}

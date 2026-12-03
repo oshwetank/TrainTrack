@@ -119,3 +119,18 @@ test('gate: network failure is a 502 answer, not a thrown error', async () => {
   const gate = createGate({ fetchImpl: async () => { throw new TypeError('network'); }, apiKey: 'k' });
   assert.equal((await gate.get('u', 'a')).status, 502);
 });
+
+test('trains-between: known station pairs only, cached for a day', async () => {
+  assert.ok(matchRoute('/trains/between/ADH/CCG'));
+  assert.equal(matchRoute('/trains/between/ADH/ADH'), null);
+  assert.equal(matchRoute('/trains/between/ADH/ZZZZ'), null);
+  assert.equal(matchRoute('/trains/between/NDLS/CCG'), null);    // not a Mumbai suburban station
+  assert.equal(matchRoute('/trains/between/ADH/CCG').route.ttlS, 86400);
+  let t = 0;
+  const calls = [];
+  const gate = createGate({ fetchImpl: async u => { calls.push(u); return new Response('{"ok":1}', { status: 200 }); }, apiKey: 'k', now: () => t });
+  await gate.get('u', 'between', 86400);
+  t = 23 * 3600 * 1000;
+  assert.equal((await gate.get('u', 'between', 86400)).cache, 'HIT');
+  assert.equal(calls.length, 1);
+});

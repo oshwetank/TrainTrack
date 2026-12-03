@@ -52,47 +52,24 @@
   <!-- HOME VIEW -->
   <div class="home-container">
     <header class="home-header">
-      <h1 id="greeting">Good evening, Traveler</h1>
-      <div class="header-actions">
-        <button class="icon-btn" type="button" id="btnHeaderSearch" aria-label="Search">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        </button>
-      </div>
+      <p class="home-greeting" id="greeting">Good evening</p>
+      <h1 class="home-title">Plan your train</h1>
     </header>
 
-    <nav class="line-tabs" aria-label="Railway line">
-      <div class="tab-group" aria-label="Suburban lines">
-        <button class="line-tab tab-western active" type="button" data-line="western" aria-current="page">Western</button>
-        <button class="line-tab tab-central" type="button" data-line="central">Central</button>
-        <button class="line-tab tab-harbour" type="button" data-line="harbour">Harbour</button>
-        <button class="line-tab tab-trans-harbour" type="button" data-line="trans_harbour">Trans-Harbour</button>
-      </div>
-      <div class="tab-group tab-group-metro" aria-label="Metro lines">
-        <button class="line-tab tab-metro-aqua" type="button" data-line="metro_aqua">Metro 1</button>
-        <button class="line-tab tab-metro-red" type="button" data-line="metro_red">Metro 2A</button>
-        <button class="line-tab tab-metro-yellow" type="button" data-line="metro_yellow">Metro 7</button>
-      </div>
-    </nav>
+    <!-- From / To — the heart of the app (app.js _renderJourneyCard) -->
+    <section class="journey-card" id="journeyCard" aria-label="Your journey"></section>
 
-    <div class="station-bar" id="stationBar" aria-live="polite">
-      <!-- Populated by app.js _renderStationBar() -->
-    </div>
-
-    <section class="next-train-card" id="nextTrainCard" aria-label="Next train">
-      <!-- Dynamically populated by JS -->
-    </section>
-
-    <section class="saved-journeys" id="savedJourneys">
-      <h3>Saved Journeys</h3>
+    <section class="saved-journeys" id="savedJourneys" aria-label="Saved journeys" hidden>
+      <h2 class="section-label">Saved journeys</h2>
       <div class="journey-list">
-        <!-- Dynamically populated by app.js _renderSavedJourneys() -->
+        <!-- app.js _renderSavedJourneys() -->
       </div>
     </section>
 
-    <section class="next-trains" id="nextTrains">
-      <h3>Next Trains</h3>
-      <div class="train-list" id="trainList" aria-live="polite" aria-label="Upcoming trains">
-        <!-- Dynamically populated -->
+    <section class="results" id="results" aria-label="Trains">
+      <div class="results-header" id="resultsHeader" aria-live="polite"></div>
+      <div class="train-list" id="trainList" aria-label="Trains">
+        <!-- app.js _renderHome() -->
       </div>
     </section>
   </div>
@@ -116,18 +93,17 @@
   <div class="search-container" id="searchContainer" style="display: none;" aria-label="Search stations">
     <div class="search-header">
       <button class="icon-btn search-back-btn" id="btnSearchBack" aria-label="Back">Back</button>
+      <p class="search-title" id="searchTitle">Where are you starting from?</p>
+    </div>
+    <div class="search-header search-header-input">
       <div class="search-input-wrapper">
-        <input type="text" id="searchInput" class="search-input" placeholder="Search station (e.g., Andheri)" aria-label="Station name" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults" aria-haspopup="listbox" />
+        <input type="text" id="searchInput" class="search-input" placeholder="From station (e.g. Andheri)" aria-label="Station name" autocomplete="off" enterkeyhint="search" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="searchResults" aria-haspopup="listbox" />
         <button class="clear-search-btn" id="btnClearSearch" aria-label="Clear search" style="display: none;">×</button>
       </div>
     </div>
     <div class="search-results-viewport">
       <div class="search-results-list" id="searchResults" role="listbox" aria-label="Station suggestions" aria-live="polite">
         <!-- Populated by searchUI.js -->
-        <div class="search-placeholder">
-          <span class="search-icon" aria-hidden="true">🔍</span>
-          <p>Type to search stations</p>
-        </div>
       </div>
     </div>
   </div>
