@@ -14,7 +14,10 @@ Rules that still hold:
 - All text from data goes through `esc()`.
 - Requests to outside servers time out after 8 seconds and fall back to the timetable.
 
-- Every screen must say something the rider can act on. The city map and the scenery picture were removed in 2.1.0 because the owner found them useless. Do not bring them back.
+- Every screen must say something the rider can act on, first. The city map with all trains was removed in 2.1.0 because the owner found it useless. Do not bring it back. A still train picture is also out.
+- The moving window (`js/world/`, 3.0.0) stays because the owner asked for it. It shows the real place, hour and train type of the screen on top of it. It must never slow the app, cover a control or claim to be live. How and why: `docs/DESIGN.md`.
+- The styles take only a mood from anime and open-world games. No logos, characters, fonts or artwork of any game, film or series.
+- Small pictures and words about places live in `js/world/places.js`. Add a line only if you are sure it is true.
 - Going to a new screen adds one history entry, so Back always works: train, list, home. Never call `draw` from `tick` and `tick` from `draw` (that loop crashed 2.0.0).
 - Coach positions are shown only with a source (`docs/RESEARCH.md`).
 - Every APK must be tested as an update over 1.9.2: its service worker kept showing the old screens. `tools/android/` holds the fix (`start/` goes into the APK's web folder). Never register a service worker inside the Android app.

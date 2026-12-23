@@ -4,6 +4,7 @@ import { WORLDS, ORDER, light, css, isDark, sun } from './sky.js';
 import { Pen, ART, ZONES } from './art.js';
 import { LOCAL, localPlace, alongLocal, alongFar, farPlace, nearestFar, story } from './places.js';
 import { livery } from '../coaches.js';
+import { dayOf } from '../engine.js';
 import { store } from '../store.js';
 import { esc, icon, sheet, reduced, $ } from '../ui.js';
 
@@ -60,11 +61,13 @@ export const windowHtml = (lead = '') => `<button class="window" data-act="postc
 const KIND = { deco: 'By the sea', mill: 'Old mill country', creek: 'The creek', salt: 'Salt pans', forest: 'Forest', hills: 'Hills', ghat: 'The ghats', field: 'Farms and fields', coast: 'Coconut palms and coast', desert: 'Desert', village: 'Villages', node: 'New city' };
 let shown = null;
 /* Keep the "out of the window" line in step with the scene. */
-export function follow(el, abs, start) { const f = p => { const b = $('[data-window]', el); if (!b || !p || !el.isConnected) return; shown = p; const t = story(p, world()) || KIND[p.zone] || 'Watch the city go by', w = $('[data-words]', b); w.innerHTML = `<span class="swapin" style="display:block;color:inherit;font-size:inherit"><b>${b.dataset.lead ? `${esc(b.dataset.lead)} ` : ''}${esc(p.name)}</b><span>${esc(t)}</span></span>`; picture($('canvas', b), p, abs(), world(), { w: 38, h: 46 }); }; heard = f; f(start || scene.last || scene.o?.places[0]); }
+export function follow(el, abs, start) { const f = p => { const b = $('[data-window]', el); if (!b || !p || !el.isConnected) return; shown = p; const t = story(p, world()) || KIND[p.zone] || 'Watch the city go by', w = $('[data-words]', b); w.innerHTML = `<span class="swapin" style="display:block;color:inherit;font-size:inherit"><b>${b.dataset.lead ? `${esc(b.dataset.lead)} ` : ''}${esc(p.name)}</b><span>${esc(t)}</span></span>`; picture($('canvas', b), p, bestLight(dayOf(abs()), world()), world(), { w: 38, h: 46 }); }; heard = f; f(start || scene.last || scene.o?.places[0]); }
 export function postcard(abs) {
   const p = shown; if (!p) return; const same = p.then === p.now, T = (h, t) => t ? `<div class="tale"><b>${h}</b><span>${esc(t)}</span></div>` : '', a = T(same ? 'Known for' : 'For those who remember', p.then), b = same ? '' : T('These days', p.now);
   const d = sheet(p.name, `<div class="postcard"><canvas></canvas><p>${esc(p.name)}${p.mr ? ` <span class="mr" lang="mr">${esc(p.mr)}</span>` : ''}</p></div>${world() === 'ticket' ? a + b : b + a}${p.code && p.stn !== false && LOCAL[p.code] ? `<a class="btn" href="#/s/${p.code}" data-close>Trains at ${esc(p.name)}</a>` : ''}`, true); picture($('canvas', d), p, abs);
 }
 export const worldPicker = () => `<div class="worlds" role="radiogroup" aria-label="Style">${ORDER.map(k => `<label><input type="radio" name="world" value="${k}" ${world() === k ? 'checked' : ''}><span><canvas data-w="${k}"></canvas><b>${WORLDS[k].name}</b><small>${WORLDS[k].line}</small></span></label>`).join('')}</div>`;
-export function paintPicker(el, day) { const s = sun(day); el.querySelectorAll('canvas[data-w]').forEach(c => { const k = c.dataset.w, m = { poster: s.noon, anime: s.rise + 100, neon: s.set + 4, ticket: s.rise + 120 }[k]; picture(c, LOCAL_ART[k], day * 1440 + m, k); }); }
+/* Small pictures are always painted in each style's best light, so they can be made out at night too. */
+const bestLight = (day, w) => { const s = sun(day); return day * 1440 + { poster: s.noon, anime: s.rise + 100, neon: s.set + 4, ticket: s.rise + 120 }[w]; };
+export function paintPicker(el, day) { el.querySelectorAll('canvas[data-w]').forEach(c => { const k = c.dataset.w; picture(c, LOCAL_ART[k], bestLight(day, k), k); }); }
 const LOCAL_ART = { poster: { art: 'csmt', zone: 'fort' }, anime: { art: 'sealink', zone: 'creek' }, neon: { art: 'necklace', zone: 'deco' }, ticket: { art: 'byculla', zone: 'town' } };

@@ -43,6 +43,7 @@ export class Scene {
     } else { g.fillStyle = 'rgba(255,250,230,.12)'; g.beginPath(); g.arc(sx, sy, 34, 0, 7); g.fill(); g.fillStyle = '#fbf3d6'; g.beginPath(); g.arc(sx, sy, 17, 0, 7); g.fill(); g.fillStyle = css(mix(top, mid, .4)); g.beginPath(); g.arc(sx + 8, sy - 5, 15, 0, 7); g.fill(); }
     this.texture(g, W, H);
     // clouds, one strip that drifts and repeats
+    if (this.base > 300) { const q = g.createLinearGradient(0, 0, 0, this.base * .74); for (const [at, a] of [[0, 0], [.35, .34], [.72, .4], [1, 0]]) q.addColorStop(at, css(L.on.veil, a)); g.fillStyle = q; g.fillRect(0, 0, W, this.base * .74); }   // a soft shade so words stay clear over a low sun
     const cw = this.cw = Math.max(900, W), k = this.clouds = canvas(Math.round(cw * d), Math.round(H * d)), q = k.getContext('2d'); q.scale(d, d); const cc = mix(L.cloud, L.on.veil, L.on.a), n = this.world === 'anime' ? 5 : 7;
     for (let i = 0; i < n; i++) for (const off of [0, -cw, cw]) { const x = (i + .2 + rnd(i + 40) * .5) * cw / n + off, y = this.base * (this.world === 'anime' ? .62 - rnd(i) * .16 : .12 + rnd(i + 7) * .4), s = .7 + rnd(i + 70) * .7; if (x > -320 && x < cw + 320) this.cloud(q, x, y, s, cc, i, L); }
   }

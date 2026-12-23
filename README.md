@@ -19,11 +19,13 @@ Then open http://localhost:3737. There is nothing to install or build. Add `?at=
 |---|---|
 | `js/engine.js` | The railway: which trains run, where they are, trip planning. No screen code |
 | `js/views/` | The screens |
+| `js/world/` | The moving window: sky, landmarks, trains, the four styles, words about each place, sounds |
 | `js/ride.js` | The train you chose: get-off alert, GPS |
 | `js/coaches.js` | Train shapes and the coach guide |
 | `js/live.js`, `js/config.js` | Live delays, and the settings for them |
 | `data/` | The timetables (made by `tools/build_data.py`, do not edit by hand) |
 | `proxy/` | Small Cloudflare server that keeps the RailRadar key secret |
+| `tools/subset_marathi.py` | Trims the Marathi font to the names in use. Run it again when you add a Marathi name |
 | `tools/android/` | The two files that differ from a plain Capacitor 7 Android project (with `@capacitor/app`) |
 | `tests/` | Checks |
 
@@ -47,6 +49,10 @@ node --test tests/*.test.mjs
 node tests/app.e2e.cjs        # needs Playwright and the local server above
 node tests/android-update.cjs  # new Android app over the old one
 ```
+
+## The look
+
+Four styles (Bombay Poster, Anime Sky, Neon Coast, Old Bombay), all painted by code, so the pictures add no image files. The window behind each screen shows the station, hour and train you are looking at. Why it looks this way, and the sources: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Release a new version
 
