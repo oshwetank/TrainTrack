@@ -10,8 +10,12 @@ Rules that still hold:
 - `data/*.json` comes only from `tools/build_data.py`. Fix the source or the script, not the output.
 - Change `VERSION` (js/config.js) and `CACHE` (sw.js) together.
 - `js/engine.js` has no screen code, so it can be tested alone.
-- Colours come from the tokens at the top of `css/app.css`. Line colours come from the data. `scene.js` has its own small set.
+- Colours come from the tokens at the top of `css/app.css`. Line colours come from the data. Train liveries are in `css/app.css` and `js/coaches.js`.
 - All text from data goes through `esc()`.
 - Requests to outside servers time out after 8 seconds and fall back to the timetable.
+
+- Every screen must say something the rider can act on. The city map and the scenery picture were removed in 2.1.0 because the owner found them useless. Do not bring them back.
+- Going to a new screen adds one history entry, so Back always works: train, list, home. Never call `draw` from `tick` and `tick` from `draw` (that loop crashed 2.0.0).
+- Coach positions are shown only with a source (`docs/RESEARCH.md`).
 
 Decisions, sources and gaps: `docs/RESEARCH.md`.

@@ -37,9 +37,20 @@ Kinds of train covered: slow, semi-fast, fast, 12 and 15 car, AC, AC that become
 There is no free, reliable live feed for every local. The app uses three levels and always says which one you see:
 1. **By timetable.** The engine works out where the train should be, including speeding up and braking.
 2. **Live delays.** Reads a station board from RailRadar through our own server. Off until the key is set up.
-3. **Your phone's GPS.** When you tap "I'm on this train", the phone can match its position to the track and work out how late you are. This is free, and the position never leaves the phone.
+3. **Your phone's GPS.** When you tap "Take this train" and switch GPS on, the phone can match its position to the track and work out how late you are. This is free, and the position never leaves the phone.
 
-RailRadar's free plan is 500 requests a month (30 a minute), for non-commercial use. Its price page lists live suburban data as an Enterprise extra, although a board we saved in November 2026 did include locals. Test this with your key before promising live locals to anyone. In that saved board, 129 of 132 locals had a number that is in our timetable, but for 24 of those the number belonged to a different train. The app therefore accepts a live delay only when the number **and** the scheduled time at that station agree (105 trains on that board). The rest stay on the timetable.
+RailRadar's free plan is 500 requests a month (30 a minute), for non-commercial use. On 23 December 2026 the project's own server returned live locals: a Borivali board with 126 locals, 125 of them with a platform. Numbers are not reliable (RailRadar reuses some and has renumbered others), so a row counts only if number, time and destination agree, or if start, end and time all agree and only one train fits. That matched 122 or more of the 126. A delay can be an estimate, so the train page also says where the train was last really reported, and warns when that is more than 15 minutes old.
+
+### Coach positions
+
+Coach 1 is at the Churchgate or CSMT end.
+
+| Train | Shown | Source |
+|---|---|---|
+| Western AC, 12 car | Ladies 1 and 12, senior seats 2 and 11, Divyang seats 4 and 7 | [Government press release, December 2017](https://www.pib.gov.in/PressReleasePage.aspx?PRID=1514002) |
+| Western non-AC, 12 car | Ladies seats in 11, senior seats in 3 and 12 | News reports: mumbailive.com (2022), Free Press Journal (July 2025) |
+| Central non-AC | Note only: senior compartment in coach 6 of some trains | Free Press Journal (July 2025) |
+| Anything else | Nothing, and the screen says so | No reliable source found for first class, luggage, Divyang or the main ladies coaches |
 
 ## 4. Technology, and what it costs
 
@@ -48,20 +59,20 @@ RailRadar's free plan is 500 requests a month (30 a minute), for non-commercial 
 | App | Plain HTML, CSS and JavaScript. Nothing to install or build | ₹0 |
 | Hosting | GitHub Pages | ₹0 |
 | Data | Files inside the app, worked out on the phone | ₹0 |
-| Live delays | Cloudflare Worker (`proxy/`) that hides the key and shares answers | ₹0 on the free plan |
+| Live running | Cloudflare Worker (`proxy/`) that hides the key and shares answers | ₹0 on the free plan |
 | Android | The same app wrapped with Capacitor | ₹0 (Play Store is a one-time US$25) |
 
 Why not a server with a database? Every question, such as "next train" or "how do I change at Dadar", can be answered on the phone in a few milliseconds. No server means no bill, no outage, and it works in a tunnel.
 
 ## 5. How the screens are organised
 
-Four tabs, at most two levels deep:
+Three tabs. The main one goes one way forward and one way back:
 
-- **Route** (home): two stations on a yellow station board. Everything below follows from them: next trains, the moving train, a map cropped to your route, first and last train. With no direct train it becomes a step-by-step trip across lines and metro.
-  - **On board**: after "I'm on this train", the same tab shows the next stop, when to get off, an alert one stop before, and what comes next.
-- **Map**: every train in the city. Filter by line, tap a train, or drag the time of day.
-- **Search**: one box for stations, codes, nicknames (VT, BCT, Elphinstone) and train numbers. Station pages and line diagrams open from here.
-- **Outstation**: where to, from which terminus, which days.
+1. **Home**: from, to, your saved and recent routes with the next train, and the train you are taking.
+2. **Trains**: every train between the two stations. Time, fast or slow, AC or not, platform, where it is now, how late. Trains that already left stay above. A late train stays in the queue until it really goes. Filters for fast, slow, AC, non-AC and time. With no direct train, a step-by-step trip.
+3. **Your train**: minutes to your station, platform, delay, the train moving between real stops, and where to stand. "Take this train" adds the get-off alert and GPS.
+
+**Stations** searches stations, nicknames and train numbers. **Outstation** covers long-distance trains.
 
 One set of screens adapts, instead of hundreds of separate ones. What changes it:
 
@@ -74,7 +85,6 @@ One set of screens adapts, instead of hundreds of separate ones. What changes it
 | Sunday or holiday | Fewer trains, with a notice |
 | A later fast train wins | "Gets there first" and "A later train arrives 9:22" |
 | Very late at night | The next train and a button to show it |
-| Where you are | Scenery follows the real line: towers in the south, hills at Borivali, creeks as bridges |
 
 ## 6. Design rules used
 
@@ -84,7 +94,7 @@ One set of screens adapts, instead of hundreds of separate ones. What changes it
 - **Movement carries meaning.** The train moves because it is moving. Nothing decorative loops. "Less movement" and the phone's own setting are respected.
 - **Common complaints about existing apps** were trains that do not exist, stale data and no way to plan from A to B. Those three came first.
 - Countdown minutes round down, so nobody is told they have longer than they do.
-- Touch targets are 44 px or more, except trains on the line diagram, which are 24 px high with extra touch area.
+- Touch targets are 44 px or more.
 
 ## 7. Sources
 - Mumbai Data Atlas: https://github.com/naijilnj/mumbai-data-atlas

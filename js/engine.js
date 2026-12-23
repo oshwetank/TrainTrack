@@ -42,7 +42,6 @@ export class Net {
     local.walk.forEach(([a, b, m]) => { this.walks[a].push([b, m]); this.walks[b].push([a, m]); });
     this.seg = {};
     for (const k in geo.seg) this.seg[k] = this.#shape(geo.seg[k]);
-    this.coast = geo.coast.map(c => this.#points(c, 0));
     this.pats = local.pat.map(([line, raw]) => this.#pattern(line, raw));
     this.trains = local.tr.map(([no, p, start, f, fl], id) => {
       const t = [start]; for (const d of local.prof[f]) t.push(t[t.length - 1] + d);
@@ -52,7 +51,8 @@ export class Net {
     });
     this.metro = this.lines.filter(l => l.freq).map(l => this.#metro(l));
     this.holiday = () => false;                                            // set by the app
-    this.delays = new Map();                                               // `${no}|${day}` → minutes, filled by live.js
+    this.delays = new Map();                                               // key(tr, day) → minutes late, filled by live.js
+    this.manual = new Map();                                               // the same, from this phone's GPS or the rider; wins over live
     this.#places();
   }
   #points(f, at) { const o = [[f[at] / 1e4, f[at + 1] / 1e4]]; let a = f[at], b = f[at + 1]; for (let i = at + 2; i < f.length; i += 2) { a += f[i]; b += f[i + 1]; o.push([a / 1e4, b / 1e4]); } return o; }
@@ -111,7 +111,8 @@ export class Net {
     const f = tr.pat.stopAt[a], g = tr.pat.stopAt[b], span = g - f + 1, skip = span - (b - a + 1);
     return skip === 0 ? 'Slow' : skip / span > .3 || (g - f > 3 && skip / span > .22) ? 'Fast' : 'Semi-fast';
   }
-  delay(tr, day) { return this.delays.get(`${tr.no}|${day}`) || 0; }
+  key(tr, day) { return `${tr.id}|${day}`; }
+  delay(tr, day) { const k = `${tr.id}|${day}`; return this.manual.get(k) ?? this.delays.get(k) ?? 0; }
 
   // ── departures ───────────────────────────────────────────────────────
   /* Every train that leaves `st` in [from, to); optional `to` places restrict it to trains that go there. */
@@ -172,18 +173,6 @@ export class Net {
     }
     return best;
   }
-  /* Everything moving at `abs`: used by the map and the line diagram. */
-  running(abs, lines) {
-    const out = [], today = dayOf(abs);
-    for (const tr of this.trains) {
-      if (lines && !lines.includes(tr.line)) continue;
-      for (const day of [today - 1, today]) {
-        const m = abs - day * DAY - this.delay(tr, day);
-        if (m >= tr.t[0] && m < tr.t[tr.t.length - 1] && this.runs(tr, day)) out.push({ tr, day, ...this.where(tr, day, abs) });
-      }
-    }
-    return out;
-  }
 
   // ── metro: a frequency, not a timetable ──────────────────────────────
   headway(line, abs) {
@@ -193,20 +182,6 @@ export class Net {
   metroAt(line, dir, abs) {
     const d = this.metro.find(x => x[0].line === line)[dir], m = ((abs % DAY) + DAY) % DAY;
     return { open: m >= d.first && m <= d.last, first: d.first, last: d.last, every: this.headway(line, abs) };
-  }
-  /* Evenly spaced stand-ins for metro trains, only to animate the map. */
-  metroMarkers(abs) {
-    const m = ((abs % DAY) + DAY) % DAY, out = [];
-    for (const pair of this.metro) for (const d of pair) {
-      const h = this.headway(d.line, abs);
-      for (let t = d.first + Math.ceil((m - d.total - d.first) / h) * h; t <= Math.min(m, d.last); t += h) {
-        if (t < d.first) continue;
-        const e = m - t; let k = 0; while (k < d.cum.length - 2 && e >= d.cum[k + 1]) k++;
-        const dur = d.cum[k + 1] - d.cum[k], x = Math.min(1, (e - d.cum[k]) / Math.max(.2, dur - .4));
-        out.push({ line: d.line, p: this.pointAt(d, d.km[k] + (d.km[k + 1] - d.km[k]) * runCurve(x, .3)) });
-      }
-    }
-    return out;
   }
 
   // ── journeys with changes ────────────────────────────────────────────
@@ -288,17 +263,6 @@ export class Net {
     }
     const ok = out.filter(j => !out.some(o => o !== j && o.dep >= j.dep && o.arr <= j.arr && o.changes <= j.changes && (o.dep > j.dep || o.arr < j.arr || o.changes < j.changes)));
     return ok.sort((a, b) => a.dep - b.dep || a.arr - b.arr);
-  }
-  /* What the route screen shows: direct trains when they exist, otherwise journeys with changes. */
-  journeys(src, dst, t0, count = 12) {
-    const direct = this.departures(src.members, t0, t0 + 180, dst.members);
-    if (direct.length) {
-      let soonest = Infinity;                                              // walk back so each train knows if a later one overtakes it
-      const list = direct.map(l => ({ legs: [l], rides: [l], dep: l.dep, arr: l.arr, changes: 0 }));
-      for (let i = list.length - 1; i >= 0; i--) { if (soonest < list[i].arr) list[i].beaten = soonest; soonest = Math.min(soonest, list[i].arr); }
-      return { direct: true, list: list.slice(0, count) };
-    }
-    return { direct: false, list: this.plan(src, dst, t0, 4) };
   }
   hasDirect(src, dst) { return src.members.some(s => this.stations[s].calls.some(([id, k]) => dst.members.some(d => this.trains[id].pat.ord.get(d) > k))); }
   nearest(lat, lon, n = 3, railOnly = false) {

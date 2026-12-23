@@ -1,7 +1,9 @@
 /* The engine against the real data files. Run: node --test tests/*.test.mjs */
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 import { Net, Outstation, MODE, clock, dowOf, dayOf } from '../js/engine.js';
-import { readBoard, apply } from '../js/live.js';
+import { readBoard, readTrain, applyBoard, applyTrain, platform, progress, live, off } from '../js/live.js';
+import { split } from '../js/views/trains.js';
+import { coachPlan, outbound } from '../js/coaches.js';
 const J = f => JSON.parse(fs.readFileSync(new URL(`../${f}`, import.meta.url)));
 const fresh = () => new Net(J('data/local.json'), J('data/geo.json')), net = fresh();
 const DAY = (y, m, d) => Math.floor(Date.UTC(y, m - 1, d) / 864e5), WED = DAY(2026, 12, 23), SAT = WED + 3, SUN = WED + 4;
@@ -38,8 +40,32 @@ test('position: starts at 0, never goes back, ends at the end, matches the clock
     t.t.forEach((m, k) => { if (k && k < t.t.length - 1) assert.equal(net.where(t, WED, b + m - .1).at, k); }); assert.equal(net.where(t, WED, b + t.t.at(-1)).state, 'ended'); assert.equal(net.where(t, WED, b + t.t[0] - 1).state, 'before'); }
 });
 test('GPS: a point on the track gives back the right place and time', () => { const t = train('94016'); for (const m of [20, 41, 60, 85]) { const w = net.where(t, WED, WED * 1440 + t.t[0] + m), [a, b] = net.pointAt(t.pat, w.km), s = net.snap(t.pat, a, b); assert.ok(s.off < 5 && Math.abs(s.km - w.km) < .15, `${s.off} ${s.km} ${w.km}`); if (w.state === 'moving') assert.ok(Math.abs(net.timeAtKm(t, s.km) - t.t[0] - m) < 1); } });
-test('a live delay moves the train and its countdown', () => { const n = fresh(), t = n.trains.find(x => x.no === '94016'), T = WED * 1440 + t.t[0] + 40, a = n.where(t, WED, T).km; n.delays.set(`94016|${WED}`, 6); assert.equal(n.where(t, WED, T + 6).km, a); });
-test('live: reads a real RailRadar board', () => { const n = fresh(), rows = readBoard(J('tests/fixtures/board-ADH.json')), D = DAY(2026, 11, 29); assert.ok(rows.length > 50); assert.equal(apply(n, rows, 0, 'ADH'), 105); assert.equal(n.delays.get(`90867|${D}`), 6); assert.ok(rows.some(r => r.no === '94131' && r.delay === 4)); assert.equal(n.delays.has(`94131|${D}`), false, 'same number, different train'); assert.deepEqual(readBoard({}), []); assert.deepEqual(readBoard(null), []); });
+test('a live delay moves the train and its countdown', () => { const n = fresh(), t = n.trains.find(x => x.no === '94016'), T = WED * 1440 + t.t[0] + 40, a = n.where(t, WED, T).km; n.delays.set(n.key(t, WED), 6); assert.equal(n.where(t, WED, T + 6).km, a); });
+test('live: reads a real RailRadar board and matches the right trains', () => {
+  const n = fresh(), rows = readBoard(J('tests/fixtures/board-ADH.json')), D = DAY(2026, 11, 29); off(n); assert.ok(rows.length > 50); assert.ok(applyBoard(n, rows, 0, 'ADH') >= 105);
+  const t = n.trains.find(x => x.no === '90867'); assert.equal(n.delays.get(n.key(t, D)), 6); assert.deepEqual(readBoard({}), []); assert.deepEqual(readBoard(null), []);
+});
+test('live: Borivali board of 23 December, matched by number or by start, end and time', () => {
+  const n = fresh(), now = at(WED, 21, 3), rows = readBoard(J('tests/fixtures/board-BVI.json')); off(n); const m = applyBoard(n, rows, now, 'BVI'); assert.ok(rows.length >= 120 && m >= rows.length - 6, `${m} of ${rows.length}`);
+  for (const [k, r] of live.info) { const [id] = k.split('|'), t = n.trains[id], i = t.pat.stops.findIndex(s => P('BVI').members.includes(s)), d = Math.abs(t.t[i] % 1440 - r.sched); assert.ok(Math.min(d, 1440 - d) <= 3, r.no); assert.ok(P(r.src === 'EPR' ? 'PBHD' : r.src).members.includes(t.pat.stops[0]), r.no); }
+  assert.equal(new Set([...live.info.keys()]).size, m, 'no train is matched twice');
+  const t = n.trains.find(x => x.no === '90892'), k = t.pat.ord.get(P('BVI').i); assert.deepEqual(platform(n, t, WED, P('BVI').i), { n: '5', now: true }); assert.ok(n.delay(t, WED) >= 42);
+  // a train 42 minutes late is still to come, not gone
+  const { left, ahead } = split(n, n.departures(P('BVI').members, now - 180, now + 60, P('CCG').members), now); assert.ok(ahead.some(x => x.l.tr === t) && !left.some(x => x.l.tr === t)); assert.ok(left.length); for (let i = 1; i < ahead.length; i++) assert.ok(ahead[i].exp >= ahead[i - 1].exp); assert.ok(k >= 0);
+  // reported "upcoming" when checked, so it cannot have left before that
+  for (const x of ahead) if (progress(n, x.l, now) === 'due') assert.ok(x.exp <= now);
+});
+test('live: one train says where it was last seen, and a different train with its number is refused', () => {
+  const n = fresh(), now = at(WED, 21, 3), t = n.trains.find(x => x.no === '90892'), j = J('tests/fixtures/train-90892.json'), g = readTrain(n, t, WED, j, now); off(n);
+  assert.equal(g.seen.name, 'Virar'); assert.equal(g.seen.left, true); assert.equal(clock(g.seen.at), '8:15'); assert.equal(g.platforms.get('BVI'), '5'); applyTrain(n, t, WED, g, now); assert.equal(n.delay(t, WED), g.delay);
+  assert.equal(readTrain(n, n.trains.find(x => x.no === '94016'), WED, j, now), null); assert.equal(readTrain(n, t, WED + 1, j, now), null); assert.equal(readTrain(n, t, WED, null, now), null);
+  n.manual.set(n.key(t, WED), 9); assert.equal(n.delay(t, WED), 9, 'GPS or the rider wins'); off(n);
+});
+test('coaches: AC layout as published, first coach at the city end, front of the train is right', () => {
+  const ac = net.trains.find(t => net.lines[t.line].id === 'W' && net.isAC(t, WED) && !net.isLadies(t, WED) && !(t.fl & 32)), k = coachPlan(net, ac, WED); assert.equal(k.n, 12); assert.deepEqual(k.at, { 1: 'L', 2: 'S', 4: 'D', 7: 'D', 11: 'S', 12: 'L' });
+  assert.equal(outbound(net, train('90892')), false); assert.equal(outbound(net, net.departures(P('CCG').members, at(WED, 9), at(WED, 10))[0].tr), true);
+  for (const t of net.trains) { const p = coachPlan(net, t, WED); assert.ok(p.note && Object.keys(p.at).every(c => c >= 1 && c <= p.n)); }
+});
 test('planner: legs join up and never leave too little time', () => {
   for (const [a, b, h] of [['KYN', 'ADH', 9], ['VSH', 'M3-10', 9], ['URAN', 'BVI', 10], ['VR', 'PNVL', 8], ['TNA', 'CCG', 18], ['M1-1', 'NM1-11', 11], ['KHPI', 'DRD', 6]]) {
     const L = net.plan(P(a), P(b), at(WED, h)); assert.ok(L.length, `${a}-${b}`);
@@ -49,8 +75,8 @@ test('planner: legs join up and never leave too little time', () => {
 test('planner: close to the best possible arrival', () => {
   for (const [a, b, h] of [['TNA', 'CCG', 8], ['VR', 'KYN', 17], ['MIRA', 'NEU', 19], ['CSMT', 'BVI', 12], ['PNVL', 'BVI', 7]]) { const ideal = brute(P(a).members, P(b).members, at(WED, h)), got = Math.min(...net.plan(P(a), P(b), at(WED, h)).map(j => j.arr)); assert.ok(got - ideal <= 25, `${a}-${b}: ${clock(got)} against ${clock(ideal)}`); }
 });
-test('planner: answers for every kind of pair, quickly', () => { let worst = 0, none = []; const Q = net.places.filter((_, i) => i % 9 === 0); for (const a of Q) for (const b of Q) if (a !== b) { const t = performance.now(), r = net.journeys(a, b, at(WED, 10)); worst = Math.max(worst, performance.now() - t); if (!r.list.length) none.push(`${a.code}-${b.code}`); } assert.ok(none.length < Q.length, `no way: ${none.slice(0, 12)} (${none.length})`); assert.ok(worst < 400, `${worst} ms`); });
-test('metro: closed at night, opens in the morning', () => { const l = net.lines.findIndex(x => x.id === 'M3'); assert.equal(net.metroAt(l, 0, at(WED, 3)).open, false); assert.equal(net.metroAt(l, 0, at(WED, 9)).open, true); assert.equal(net.metroMarkers(at(WED, 3)).length, 0); const j = net.plan(P('M3-1'), P('M3-10'), at(WED, 3))[0]; assert.ok(j.dep >= at(WED, 5, 55)); });
+test('planner: answers for every kind of pair, quickly', () => { let worst = 0, none = []; const Q = net.places.filter((_, i) => i % 9 === 0); for (const a of Q) for (const b of Q) if (a !== b) { const t = performance.now(), r = net.plan(a, b, at(WED, 10)); worst = Math.max(worst, performance.now() - t); if (!r.length) none.push(`${a.code}-${b.code}`); } assert.ok(none.length < Q.length, `no way: ${none.slice(0, 12)} (${none.length})`); assert.ok(worst < 400, `${worst} ms`); });
+test('metro: closed at night, opens in the morning', () => { const l = net.lines.findIndex(x => x.id === 'M3'); assert.equal(net.metroAt(l, 0, at(WED, 3)).open, false); assert.equal(net.metroAt(l, 0, at(WED, 9)).open, true); const j = net.plan(P('M3-1'), P('M3-10'), at(WED, 3))[0]; assert.ok(j.dep >= at(WED, 5, 55)); });
 test('station names used by several lines are one place', () => { assert.deepEqual(P('DR'), P('DDR')); assert.equal(P('DDR').lines.length, 3); });
 test('outstation: overnight trains, running days, positions', () => { const o = new Outstation(J('data/outstation.json')), t = o.byNo.get('12951'); assert.equal(t.from, 'Mumbai Central'); assert.ok(t.stops.at(-1).arr > 1440); assert.equal(o.at(t, WED, WED * 1440 + t.stops[0].dep + 60).state, 'moving'); for (const x of o.trains) for (let i = 1; i < x.stops.length; i++) assert.ok(x.stops[i].arr >= x.stops[i - 1].dep, x.no); assert.ok(o.calling(['MMCT'], WED).some(c => c.t.no === '12951')); });
 test('weekday arithmetic', () => { assert.equal(dowOf(WED), 3); assert.equal(dowOf(SUN), 0); });

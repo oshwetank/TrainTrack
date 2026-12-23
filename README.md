@@ -1,6 +1,6 @@
 # TrainTrack
 
-Mumbai locals, metro and outstation trains in one light app that works offline. Pick two stations and see your next train, where it should be right now, and when to get off.
+Mumbai locals, metro and outstation trains in one light app that works offline. Pick two stations and see every train: platform, fast or slow, AC or not, how late, and where it is. Choose one to follow it to your station and be told when to get off.
 
 Open it at https://oshwetank.github.io/TrainTrack/ (it updates when `main` is updated), or install the APK from this repository.
 
@@ -19,19 +19,24 @@ Then open http://localhost:3737. There is nothing to install or build. Add `?at=
 |---|---|
 | `js/engine.js` | The railway: which trains run, where they are, trip planning. No screen code |
 | `js/views/` | The screens |
-| `js/scene.js`, `js/map.js` | The moving train and the city map |
+| `js/ride.js` | The train you chose: get-off alert, GPS |
+| `js/coaches.js` | Train shapes and the coach guide |
 | `js/live.js`, `js/config.js` | Live delays, and the settings for them |
 | `data/` | The timetables (made by `tools/build_data.py`, do not edit by hand) |
 | `proxy/` | Small Cloudflare server that keeps the RailRadar key secret |
+| `tools/android/` | The two files that differ from a plain Capacitor 7 Android project (with `@capacitor/app`) |
 | `tests/` | Checks |
 
-## Turn on live delays
+## Live running
+
+Live running is on by default and comes from the server in `proxy/`. The version running there today works for most stations. It refuses about 35 codes (for example Matunga, Kalwa, Ulhasnagar and Karjat side stations) until you deploy the version in this repository. For those, the app asks a nearby station, so it knows the delay but not the platform.
 
 The key goes on the server, never in the app or in GitHub.
 
 1. In the `proxy` folder run `npx wrangler secret put RAILRADAR_API_KEY` and paste the key when it asks.
 2. Run `npx wrangler deploy`.
-3. In the app: Settings, then **Show live delays**.
+
+An open list asks once every 3 minutes, and an open train every 2 to 4 minutes. RailRadar's free plan is 500 requests a month for all users together, so check your plan before sharing the app widely.
 
 If the live server fails or its free limit runs out, the app goes back to the timetable and says so.
 

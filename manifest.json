@@ -42,17 +42,6 @@
   ],
   "shortcuts": [
     {
-      "name": "Map of all trains",
-      "short_name": "Map",
-      "url": "./#/map",
-      "icons": [
-        {
-          "src": "icons/icon-192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
       "name": "Search stations and trains",
       "short_name": "Search",
       "url": "./#/search",

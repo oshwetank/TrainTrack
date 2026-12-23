@@ -1,13 +1,14 @@
 /* Small shared pieces: escaping, icons, words and rows used on several screens. */
 import { store } from './store.js';
 import { clock, ampm, dowOf, dayOf, dateOf } from './engine.js';
+import { report, platform, isLive } from './live.js';
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 export const $ = (q, el = document) => el.querySelector(q);
 export const $$ = (q, el = document) => [...el.querySelectorAll(q)];
 const P = {
   route: '<circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M6 7.5V13a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3"/>',
-  map: '<path d="M9 4 3 6.5v13L9 17l6 3 6-2.500v-13L15 7 9 4Zm0 0v13m6-10v13"/>',
+  
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
   far: '<path d="M7 3h10a2 2 0 0 1 2 2v9a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V5a2 2 0 0 1 2-2Zm-2 8h14M8 21l2-4m6 4-2-4M9 14h.01M15 14h.01"/>',
   swap: '<path d="M8 4v16m0 0-4-4m4 4 4-4m4 4V4m0 0-4 4m4-4 4 4"/>',
@@ -16,9 +17,9 @@ const P = {
   star: '<path d="m12 4 2.5 5.2 5.7.700-4.2 3.9 1.1 5.6-5.1-2.8-5.1 2.800L8 13.8 3.8 9.900l5.7-.700Z"/>',
   pin: '<path d="M12 21s7-6.3 7-11.500A7 7 0 0 0 5 9.500C5 14.7 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>', walk: '<circle cx="13" cy="4.5" r="1.7"/><path d="m9 21 2-6 3 2v4M7 12l2.5-3.500L13 8l2 3.5 3 1M11 15l1-6"/>',
-  play: '<path d="M8 5.500v13l10.5-6.500Z"/>', pause: '<path d="M9 6v12M15 6v12"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
+  
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15ZM10 21h4"/>', info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5m0-8.500v.01"/>',
-  fit: '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>', share: '<path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v6h14v-6"/>', check: '<path d="m5 12.5 4.5 4.500L19 7.5"/>',
+  share: '<path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v6h14v-6"/>', check: '<path d="m5 12.5 4.5 4.500L19 7.5"/>',
   train: '<path d="M7 4h10a2 2 0 0 1 2 2v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a2 2 0 0 1 2-2Zm-2 7h14"/>',
 };
 export const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
@@ -29,6 +30,7 @@ export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Fr
 const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const dayName = d => DAYS[dowOf(d)];
 export const dateLine = d => { const x = dateOf(d); return `${DAYS[dowOf(d)]} ${x.getUTCDate()} ${MON[x.getUTCMonth()]}`; };
+export const dateShort = d => { const x = dateOf(d); return `${DAYS[dowOf(d)].slice(0, 3)} ${x.getUTCDate()} ${MON[x.getUTCMonth()].slice(0, 3)}`; };
 export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 export const mins = m => { m = Math.max(0, Math.round(m)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; };
 /* How long until `t`: whole minutes, rounded down so nobody is told they have longer than they do. */
@@ -49,17 +51,39 @@ export const tags = (tr, day) => (net.isAC(tr, day) ? '<span class="tag ac">AC</
 export const trainHref = l => `#/t/${l.tr.id}/${l.day}/${l.a}/${l.b}`;
 export const lineTitle = l => l.full ? `${l.name} (${l.full})` : `${l.name} line`;
 
-/* One departure. `go` makes it a link to the train; otherwise it is a button that selects it. */
-export function trainRow(l, now, { dest, on, go, beaten, first, soon, id } = {}) {
-  const p = net.pace(l.tr, l.a, l.b), late = net.delay(l.tr, l.day), left = until(l.dep + late, now);
-  const sub = dest ? `Arrives ${T(l.arr + late)}, ${mins(l.arr - l.dep)}, ${plural(l.b - l.a, 'stop')}` : `From ${esc(net.stations[l.tr.pat.stops[0]].name)}, reaches ${T(l.arr + late)}`;
-  const body = `<span class="t">${T(l.dep)}<small>${late ? `${late > 0 ? 'late' : 'early'} ${Math.abs(late)}` : store.h24 ? '' : ampm(l.dep)}</small></span>
-    <span><span class="n">${paceMark(p)}<span>${esc(trainName(l.tr, l.a, l.b))}</span>${tags(l.tr, l.day)}</span>
-    <span class="d" style="display:block">${first ? '<span class="first">Gets there first. </span>' : ''}${sub}${beaten ? `. A later train arrives ${T(beaten)}` : ''}</span></span>
-    <span class="in">${left}${soon ? '<small>too soon</small>' : ''}</span>`;
-  const cls = `row${on ? ' on' : ''}${soon ? ' soon' : ''}`, st = lineAccent(net.lines[l.tr.line]);
-  return `<li>${go ? `<a class="${cls}" style="${st}" href="${trainHref(l)}">${body}</a>` : `<button class="${cls}" style="${st}" data-act="sel" data-id="${id}" aria-pressed="${!!on}">${body}</button>`}</li>`;
+/* One plain phrase for where a train is. `k` is your stop, to say how many stops away. */
+export function describe(tr, day, abs, k) {
+  const W = net.where(tr, day, abs), P = tr.pat, S = i => net.stations[P.stops[i]].name, n = P.stops.length - 1;
+  if (W.state === 'before') return `${k === 0 ? 'Starts here' : `Starts from ${S(0)}`}${W.starts < 1 ? ' now' : W.starts < 60 ? ` in ${Math.floor(W.starts)} min` : ` at ${T(day * 1440 + tr.t[0] + net.delay(tr, day))}`}`;
+  if (W.state === 'ended') return `Reached ${S(n)}`;
+  const away = k === undefined ? 0 : k - (W.state === 'dwell' ? W.at : W.next - 1), tail = away > 0 && !(W.state === 'dwell' && W.at === k) ? away === 1 ? ', your station is next' : `, ${away} stops away` : '';
+  if (W.state === 'dwell') return `At ${S(W.at)}${tail}`;
+  let i = 0; while (i < P.km.length - 2 && W.km > P.km[i + 1]) i++;
+  const near = W.km - P.km[i] < (P.km[i + 1] - P.km[i]) / 2; return `${near ? 'Just past' : 'Near'} ${net.stations[P.full[near ? i : i + 1]].name}${tail}`;
 }
+export const paceTag = p => `<span class="pace ${p === 'Slow' ? 'S' : 'F'}">${p}</span>`;
+export const pfTile = (p, big) => `<span class="pf${p ? '' : ' none'}${big ? ' big' : ''}"><small>Platform</small><b>${p ? esc(p.n.replace(',', ' or ')) : '?'}</b>${p && !p.now ? '<small>usually</small>' : p ? '' : '<small>not known</small>'}</span>`;
+/* One train at one station. Everything you need to choose it, on one card. */
+export function trainCard(l, now, { first, soon, beaten, state } = {}) {
+  const { tr, day } = l, late = net.delay(tr, day), known = isLive(net, tr, day), exp = l.dep + late, left = exp - now, rep = report(net, tr, day);
+  const when = rep?.cancelled || /cancel/i.test(rep?.type || '') ? 'Cancelled' : state === 'left' ? `${Math.max(1, Math.floor(-left))} min ago` : state === 'due' || left < 1 ? 'due now' : left < 60 ? `in ${Math.floor(left)} min` : '';
+  const how = known ? late > 0 ? `<span class="late">${late} min late</span>` : late < 0 ? `<span class="ok">${-late} min early</span>` : '<span class="ok">On time</span>' : '';
+  return { id: `${tr.id}|${day}`, href: trainHref(l), cls: `tcard${state === 'left' ? ' left' : ''}${soon ? ' soon' : ''}`, style: lineAccent(net.lines[tr.line]), html: `<span class="t"><b>${T(exp)}</b>${late ? `<s>${T(l.dep)}</s>` : ''}<small>${when || (store.h24 ? '' : ampm(exp))}</small></span>
+    <span class="mid"><span class="n">${paceTag(net.pace(tr, l.a, l.b))}${net.isLadies(tr, day) ? '<span class="tag ladies">Ladies only</span>' : ''}<span class="tag ${net.isAC(tr, day) ? 'ac">AC' : '">Non-AC'}</span>${tr.fl & 32 ? '<span class="tag">15 car</span>' : ''}</span>
+    <span class="to">${esc(endOf(tr).name)} train</span><span class="w${known ? ' live' : ''}">${known ? '<i class="pulse"></i>' : ''}${esc(state === 'due' ? known ? 'Due at your platform' : 'Due at your platform, if on time' : state === 'left' && !known ? `${describe(tr, day, now, l.a)}, if on time` : describe(tr, day, now, l.a))}${how ? `. ${how}` : ''}</span>
+    <span class="d">Reaches ${esc(net.stations[l.to].name)} ${T(l.arr + late)}${first ? '. <b class="ok">Gets there first</b>' : beaten ? `. A later train gets there ${T(beaten)}` : ''}${soon ? '. Too soon to walk' : ''}</span></span>${pfTile(platform(net, tr, day, l.from))}` };
+}
+/* Update a list in place, so a card never vanishes under your thumb. */
+export function patch(ul, cards) {
+  if (!ul) return; const have = new Map([...ul.children].map(li => [li.dataset.id, li]));
+  cards.forEach((c, i) => {
+    let li = have.get(c.id); if (!li) { li = document.createElement('li'); li.dataset.id = c.id; li.append(document.createElement('a')); } have.delete(c.id);
+    const a = li.firstChild; if (a.getAttribute('href') !== c.href) a.setAttribute('href', c.href); if (a.className !== c.cls) a.className = c.cls; if (a.getAttribute('style') !== c.style) a.setAttribute('style', c.style); if (a._h !== c.html) { a.innerHTML = c.html; a._h = c.html; }
+    if (ul.children[i] !== li) ul.insertBefore(li, ul.children[i] || null);
+  });
+  have.forEach(li => li.remove());
+}
+export const set = (el, q, h) => { const e = $(q, el); if (e && e._h !== h) { e.innerHTML = h; e._h = h; } };
 export const metroRow = (line, to, info) => `<li><a class="row" href="#/l/${net.lines[line].id}" style="${lineAccent(net.lines[line])}"><span class="t">${info.open ? `${String(info.every).replace('.5', '½')}<small>min gap</small>` : `${T(info.first)}<small>first</small>`}</span>
   <span><span class="n">${badge(net.lines[line])}<span>To ${esc(to)}</span></span><span class="d" style="display:block">${info.open ? `About every ${info.every} minutes until ${TT(info.last)}` : `Closed now. Runs ${TT(info.first)} to ${TT(info.last)}`}</span></span>${icon('go')}</a></li>`;
 export const legChips = j => `<span class="legs">${j.legs.map(l => l.type === 'walk' ? `<span class="leg walk">Walk ${Math.round(l.arr - l.dep)}</span>` : `<span class="leg" style="${lineVars(net.lines[l.type === 'metro' ? l.line : l.tr.line])}">${l.type === 'metro' ? esc(net.lines[l.line].name) : `${SHORT[net.pace(l.tr, l.a, l.b)]} ${esc(net.lines[l.tr.line].name)}`}</span>`).join('')}</span>`;
@@ -123,3 +147,5 @@ export function choosePlace(title, done, skip) {
 }
 const toast2 = (d, m) => { let n = $('.note', d); if (!n) { n = document.createElement('p'); n.className = 'note warn'; n.setAttribute('role', 'alert'); $('[data-list]', d).before(n); } n.textContent = m; };
 import { remember as remember2 } from './store.js';
+
+export const header = (title, sub, extra = '', cls = '') => `<header class="head ${cls}"><button class="icon" data-act="back" aria-label="Back">${icon('back')}</button><h1>${title}${sub ? `<small>${sub}</small>` : ''}</h1>${extra}</header>`;

@@ -1,0 +1,14 @@
+{
+  "appId": "in.oshwetank.traintrack",
+  "appName": "TrainTrack",
+  "webDir": "www",
+  "server": {
+    "hostname": "oshwetank.github.io",
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "adjustMarginsForEdgeToEdge": "auto",
+    "backgroundColor": "#eef1f6"
+  }
+}

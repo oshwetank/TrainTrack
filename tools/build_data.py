@@ -2,7 +2,7 @@
 """Builds TrainTrack's three data files from open datasets.
 
   data/local.json    stations, lines, every suburban train, metro frequencies
-  data/geo.json      track shapes between neighbouring stations + coastline
+  data/geo.json      track shapes between neighbouring stations
   data/outstation.json  long-distance trains that serve the Mumbai region
 
 Usage: python3 tools/build_data.py <mumbai-data-atlas checkout> <kaggle dir>
@@ -262,14 +262,13 @@ dump('local.json', dict(v='2026-12', built='2026-12-23', flags=F, st=stations, l
 
 # ── track shapes ─────────────────────────────────────────────────────────
 g = json.load(open(f'{ATLAS}/mumbai_suburban/data/raw/osm/mmr_rail_and_coastline_geom.json'))['elements']
-G = collections.defaultdict(dict); coast = []
+G = collections.defaultdict(dict)
 rn = lambda p: (round(p['lat'], 5), round(p['lon'], 5))
 for e in g:
     pts = [rn(p) for p in e['geometry']]
     if e['tags'].get('railway') == 'rail':
         for a, b in zip(pts, pts[1:]):
             w = hav(a, b); G[a][b] = w; G[b][a] = w
-    elif e['tags'].get('natural') == 'coastline': coast.append(pts)
 grid = collections.defaultdict(list)
 for n in G: grid[(int(n[0]*50), int(n[1]*50))].append(n)
 def near(p, r=.35):
@@ -320,18 +319,7 @@ for l in LINES:
             km = sum(hav(x, y) for x, y in zip(full, full[1:])) if r else hav(pa, pc) * 1.06
             seg[k] = [round(km, 2)] + delta(simplify(full, .00025))
 print('segments', len(seg), 'straight', miss)
-# join coastline ways, simplify
-ends = {c[0]: c for c in coast}; used = set(); chains = []
-heads = set(ends) - {c[-1] for c in coast}
-for s in list(heads) + list(ends):
-    if s in used: continue
-    ch = [s]
-    while ch[-1] in ends and ch[-1] not in used: used.add(ch[-1]); ch += ends[ch[-1]][1:]
-    if len(ch) > 3: chains.append(ch)
-cl = [simplify(c if c[0] != c[-1] else c[:len(c)//2] + c[len(c)//2:], .0006) if c[0] != c[-1] else simplify(c[:len(c)//2+1], .0006)[:-1] + simplify(c[len(c)//2:], .0006) for c in chains]
-cl = [c for c in cl if len(c) > 3 and hav(min(c), max(c)) > .8]
-print('coast', [(len(c), c[0] == c[-1], c[0], c[-1]) for c in cl])
-dump('geo.json', dict(seg=seg, coast=[delta(c) for c in cl]))
+dump('geo.json', dict(seg=seg))
 
 # ── long-distance trains ─────────────────────────────────────────────────
 A = rd(f'{KG}/indian-railways/IRCTC_cleaned.csv'); days = {}
