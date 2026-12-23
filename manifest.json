@@ -1,15 +1,19 @@
 {
   "name": "TrainTrack",
   "short_name": "TrainTrack",
-  "description": "Mumbai Local Train Tracker — real-time departures, delays and platforms for Western, Central and Harbour lines.",
+  "description": "Mumbai locals, metro and outstation trains in one light app that works offline. See your next train and where it should be now.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait-primary",
-  "background_color": "#12121d",
-  "theme_color": "#E55934",
+  "orientation": "any",
+  "background_color": "#eef1f6",
+  "theme_color": "#ffd21f",
   "lang": "en-IN",
-  "categories": ["travel", "utilities", "navigation"],
+  "categories": [
+    "travel",
+    "utilities",
+    "navigation"
+  ],
   "icons": [
     {
       "src": "icons/icon-192.png",
@@ -38,27 +42,26 @@
   ],
   "shortcuts": [
     {
-      "name": "Churchgate → Virar",
-      "short_name": "CCG→VR",
-      "description": "Quick search: Churchgate to Virar",
-      "url": "./?from=CCG&to=VR&line=western",
-      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+      "name": "Map of all trains",
+      "short_name": "Map",
+      "url": "./#/map",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     },
     {
-      "name": "CSMT → Thane",
-      "short_name": "CSMT→Thane",
-      "description": "Quick search: CSMT to Thane",
-      "url": "./?from=CSMT&to=TNA&line=central",
-      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
-    }
-  ],
-  "screenshots": [
-    {
-      "src": "icons/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "TrainTrack Home — Mumbai Local Train Tracker"
+      "name": "Search stations and trains",
+      "short_name": "Search",
+      "url": "./#/search",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
     }
   ],
   "prefer_related_applications": false,

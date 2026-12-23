@@ -35,19 +35,19 @@ const ALLOWED_ORIGINS = [
 
 const RAILRADAR_BASE = 'https://api.railradar.in/v1';
 
-/* Suburban station codes the app can ask about: every station in
-   schedules.json on the Western, Central, Harbour and Trans-Harbour lines,
-   with Harbour "_H" codes mapped to real codes (liveStationCode() in
-   js/utils/dataUtils.js). Regenerate if those station lists change. */
+/* Station codes the app can ask about: every suburban station in data/local.json,
+   plus a few older spellings. tests/proxy.test.mjs fails if one is missing. */
 export const KNOWN_STATIONS = new Set([
-  'ADH', 'AIRL', 'BA', 'BCL', 'BEPR', 'BIV', 'BND', 'BOR', 'BSR', 'BVI', 'BY', 'BYR', 'CCG', 'CHBTI',
-  'CHG', 'CLA', 'CMBR', 'CRY', 'CSMT', 'CTGN', 'CYR', 'DDR', 'DI', 'DIC', 'DIVA', 'DKRD', 'DR', 'DRD',
-  'DTVL', 'DVA', 'GC', 'GMN', 'GNSL', 'GTB', 'GTR', 'GV', 'GVHN', 'JNJ', 'JOS', 'KC', 'KHAG', 'KHAP',
-  'KHAR', 'KHPI', 'KILE', 'KJMG', 'KJT', 'KLV', 'KLVA', 'KNDS', 'KOPR', 'KPKK', 'KSRA', 'KYN', 'MBQ',
-  'MDD', 'MEL', 'MIRA', 'MLND', 'MM', 'MNKD', 'MNSV', 'MRU', 'MSD', 'MTG', 'MX', 'NEU', 'NHU', 'NIG',
-  'NIIJ', 'NRL', 'NSP', 'PBHD', 'PL', 'PLG', 'PNVL', 'PR', 'RABE', 'RMAR', 'RRD', 'SAH', 'SHLU', 'SIN',
-  'SNPD', 'SNRD', 'STC', 'SVE', 'SWDV', 'THK', 'TLNG', 'TNA', 'TRBE', 'TRGR', 'UOI', 'VGI', 'VGN', 'VK',
-  'VLP', 'VR', 'VSH', 'VTN', 'VVH', 'WDL',
+  'ABH', 'ABY', 'ADH', 'AIRL', 'ASO', 'ATG', 'BA', 'BCL', 'BEPR', 'BIV', 'BMDR', 'BND', 'BOR', 'BSR', 'BUD',
+  'BVI', 'BVS', 'BY', 'BYR', 'CCG', 'CHBTI', 'CHF', 'CHG', 'CLA', 'CMBR', 'CRD', 'CRY', 'CSMT', 'CTGN', 'CYR',
+  'DDR', 'DI', 'DIC', 'DIGH', 'DIVA', 'DKRD', 'DLV', 'DR', 'DRD', 'DRGI', 'DTVL', 'DVA', 'GAVN', 'GC', 'GMN',
+  'GNSL', 'GTB', 'GTBN', 'GTR', 'GV', 'GVHN', 'JNJ', 'JOS', 'KARP', 'KC', 'KCE', 'KDV', 'KE', 'KHAG', 'KHAP',
+  'KHAR', 'KHPI', 'KILE', 'KJMG', 'KJT', 'KLV', 'KLVA', 'KLY', 'KNDS', 'KOPR', 'KPHN', 'KPKK', 'KSRA', 'KYN', 'LWJ',
+  'MANR', 'MBQ', 'MDD', 'MEL', 'MIRA', 'MLND', 'MM', 'MMCT', 'MNKD', 'MNSV', 'MRU', 'MSD', 'MTG', 'MTN', 'MX',
+  'NESA', 'NEU', 'NHU', 'NIG', 'NIIJ', 'NRL', 'NSP', 'OMB', 'PBHD', 'PDI', 'PL', 'PLG', 'PNVL', 'PR', 'RABE',
+  'RMAR', 'RRD', 'SAH', 'SEMK', 'SHAD', 'SHLU', 'SIN', 'SION', 'SNCR', 'SNPD', 'SNRD', 'STC', 'SVE', 'SWDK', 'SWDV',
+  'THK', 'THS', 'TKNG', 'TLA', 'TLNG', 'TNA', 'TRBE', 'TRGR', 'TUH', 'ULNR', 'UOI', 'URAN', 'VDLR', 'VGI', 'VGN',
+  'VK', 'VLDI', 'VLP', 'VR', 'VSD', 'VSH', 'VTN', 'VVH', 'WDL',
 ]);
 
 /* Endpoints the app may call, as paths after /proxy. Anything else is 404. */
