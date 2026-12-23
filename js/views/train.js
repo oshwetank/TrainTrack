@@ -8,6 +8,8 @@ import { startRide, endRide, rideAct, isRide, gpsState } from '../ride.js';
 import { coachHtml, trainMark, livery } from '../coaches.js';
 import { boards } from './trains.js';
 import { missing } from './pages.js';
+import { look, aboard, follow, windowHtml, postcard } from '../world/window.js';
+import { chime, joint } from '../world/sound.js';
 
 export function trainView(ctx, [id, d, a, b]) {
   const { net, now } = ctx, tr = net.trains[+id], day = +d; if (!tr || !Number.isFinite(day) || Math.abs(day - dayOf(now())) > 400) return missing('That train is not in this timetable');
@@ -20,12 +22,13 @@ export function trainView(ctx, [id, d, a, b]) {
   const options = ph => !mine() || ph === 'over' ? '' : `<div class="rows opts"><label class="set"><span><b>Tell me one stop before ${esc(goal)}</b><p>Sound and vibration, while the app is open</p></span><input class="switch" type="checkbox" data-act="ride-alert" ${store.ride.alert ? 'checked' : ''}></label>${ph === 'on' ? `<label class="set"><span><b>Follow with this phone’s GPS</b><p>Shows how late you really are. Your location stays on the phone.</p></span><input class="switch" type="checkbox" data-act="ride-gps" ${gpsState().on ? 'checked' : ''}></label>` : ''}</div>`;
   function draw() {
     const note = net.notes[tr.no], days = tr.fl & 8 ? 'Monday to Friday' : tr.fl & 4 ? 'Not on Sundays or holidays' : tr.fl & 2 ? 'Not on Sundays' : 'Every day';
-    el.innerHTML = `<div style="${lineAccent(line)}">${header(`${T(l.dep)} to ${esc(endOf(tr).name)}`, `${esc(line.name)} line, train ${tr.no}`, `<button class="icon" data-act="share" aria-label="Share this train">${icon('share')}</button>`, 'boardy')}
-      <div class="pad two"><div><section class="now" aria-label="Your train now"><div class="nowtop"><div><p class="lead" data-lead></p><p class="count" data-count></p><p class="how" data-how></p></div><span data-pf></span></div><p class="say" data-say></p><p class="src" data-src></p><div data-ask></div><div data-acts></div></section><div data-opts></div>
+    el.innerHTML = `<div style="${lineAccent(line)}"><div class="sky" style="--gap:196px">${header(`${T(l.dep)} to ${esc(endOf(tr).name)}`, `${esc(line.name)} line, train ${tr.no}`, `<button class="icon" data-act="share" aria-label="Share this train">${icon('share')}</button>`, 'boardy')}
+      <section class="now" aria-label="Your train now"><div class="nowtop"><div><p class="lead" data-lead></p><p class="count" data-count></p><p class="how" data-how></p></div><span data-pf></span></div></section></div>
+      <div class="page"><div class="pad two"><div><div class="saying"><p class="say" data-say></p><p class="src" data-src></p><div data-ask></div><div data-acts></div></div>${runs ? windowHtml() : ''}<div data-opts></div>
         <p class="facts">${paceTag(net.pace(tr, A, B))}<span class="tag ${net.isAC(tr, day) ? 'ac">AC' : '">Non-AC'}</span>${tags(tr, day).replace(/<span class="tag ac">AC<\/span>/, '')}<span class="tag">${days}</span></p>
         ${note ? `<p class="note">${icon('info')}<span>${esc(note)}</span></p>` : ''}${tr.fl & 64 && !net.isAC(tr, day) ? `<p class="note">${icon('info')}<span>An AC train on weekdays. Runs with ordinary coaches today.</span></p>` : ''}${runs ? '' : `<p class="note warn">${icon('info')}<span>This train does not run on ${dateLine(day)}.</span></p>`}</div>
         <div><div class="section"><h2>Where it is</h2><div class="track" data-track></div></div></div>
-        <div class="section wide2"><h2>Where to stand</h2>${coachHtml(net, tr, day)}</div></div></div>`; drawn = '';
+        <div class="section wide2"><h2>Where to stand</h2>${coachHtml(net, tr, day)}</div></div></div></div>`; drawn = ''; if (runs) { look(aboard(tr, day, now())); follow(el, now); }
   }
   /* The stretch of line that matters now: from just behind the train to your stop. */
   function track(t, ph) {
@@ -67,9 +70,10 @@ export function trainView(ctx, [id, d, a, b]) {
       const near = Math.abs(l.dep + net.delay(tr, day) - t) < 15; if (!live.info.has(net.key(tr, day)) && !live.trains.has(net.key(tr, day))) refreshBoard(net, boards(net, [l], [l.from]), t).then(again);
       if (phase(t) !== 'over' && (live.board || live.bad.size || live.state === 'fail' || live.state === 'empty')) refreshTrain(net, tr, day, t, near ? 2 : 4).then(again);
     },
-    tick() { paint(); this.ask(); },
+    tick() { paint(); this.ask(); if (now() * 60 % 3 < 1 && !document.hidden && net.where(tr, day, now()).state === 'moving') joint(); },
     act(k, x) {
-      if (k === 'take') { startRide(ctx, l); paint(); toast(phase(now()) === 'on' ? `You’ll be told one stop before ${goal}` : 'This train is on your home screen now'); }
+      if (k === 'postcard') postcard(now());
+      if (k === 'take') { startRide(ctx, l); paint(); chime(); toast(phase(now()) === 'on' ? `You’ll be told one stop before ${goal}` : 'This train is on your home screen now'); }
       if (k === 'stop') { endRide(net); paint(); } if (k === 'all' || k === 'less') { all = k === 'all'; paint(); } if (k.startsWith('ride-')) { rideAct(ctx, k, x); paint(); }
       if (k === 'share') share(`${T(l.dep)} ${endOf(tr).name} train from ${me}, ${dayName(day)}. Reaches ${goal} at ${TT(l.arr + net.delay(tr, day))}. Train ${tr.no}.`);
     },

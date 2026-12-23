@@ -1,9 +1,9 @@
-/* Offline copy of the whole app (about 250 KB to download). Change CACHE with every release. */
-const CACHE = 'traintrack-2.1.1';
-const FILES = ['./', 'index.html', 'manifest.json', 'css/app.css', 'js/app.js', 'js/config.js', 'js/engine.js', 'js/live.js', 'js/ride.js', 'js/coaches.js', 'js/store.js', 'js/ui.js', 'js/views/home.js', 'js/views/trains.js', 'js/views/train.js', 'js/views/pages.js', 'data/local.json', 'data/geo.json', 'data/outstation.json', 'fonts/anek-latin.woff2', 'fonts/anek-devanagari.woff2', 'icons/icon-192.png', 'icons/icon-512.png'];
+/* Offline copy of the whole app (about 400 KB to download). Change CACHE with every release. */
+const CACHE = 'traintrack-3.0.0';
+const FILES = ['./', 'index.html', 'manifest.json', 'css/app.css', 'js/app.js', 'js/config.js', 'js/engine.js', 'js/live.js', 'js/ride.js', 'js/coaches.js', 'js/store.js', 'js/ui.js', 'js/views/home.js', 'js/views/trains.js', 'js/views/train.js', 'js/views/pages.js', 'js/views/welcome.js', 'js/world/sky.js', 'js/world/art.js', 'js/world/scene.js', 'js/world/places.js', 'js/world/window.js', 'js/world/sound.js', 'data/local.json', 'data/geo.json', 'data/outstation.json', 'fonts/anek-latin.woff2', 'fonts/anek-devanagari.woff2', 'fonts/yatra-one.woff2', 'fonts/mochiy-pop-one.woff2', 'fonts/righteous.woff2', 'fonts/rozha-one.woff2', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open(CACHE); await c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })));
-  const old = (await caches.keys()).some(k => k.startsWith('traintrack') && !k.startsWith('traintrack-2')); if (old) await self.skipWaiting();   // the 1.x app cannot ask to update, so replace it
+  const old = (await caches.keys()).some(k => k.startsWith('traintrack') && !/^traintrack-[23]/.test(k)); if (old) await self.skipWaiting();   // the 1.x app cannot ask to update, so replace it
 })()));
 self.addEventListener('activate', e => e.waitUntil((async () => { for (const k of await caches.keys()) if (k !== CACHE && /^(traintrack|tt)/i.test(k)) await caches.delete(k); await self.clients.claim(); })()));
 self.addEventListener('message', e => { if (e.data === 'go') self.skipWaiting(); });

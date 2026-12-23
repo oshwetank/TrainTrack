@@ -2,6 +2,7 @@
 import { store } from './store.js';
 import { clock, ampm, dowOf, dayOf, dateOf } from './engine.js';
 import { report, platform, isLive } from './live.js';
+import { sideTrain, livery } from './coaches.js';
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 export const $ = (q, el = document) => el.querySelector(q);
@@ -68,10 +69,10 @@ export function trainCard(l, now, { first, soon, beaten, state } = {}) {
   const { tr, day } = l, late = net.delay(tr, day), known = isLive(net, tr, day), exp = l.dep + late, left = exp - now, rep = report(net, tr, day);
   const when = rep?.cancelled || /cancel/i.test(rep?.type || '') ? 'Cancelled' : state === 'left' ? `${Math.max(1, Math.floor(-left))} min ago` : state === 'due' || left < 1 ? 'due now' : left < 60 ? `in ${Math.floor(left)} min` : '';
   const how = known ? late > 0 ? `<span class="late">${late} min late</span>` : late < 0 ? `<span class="ok">${-late} min early</span>` : '<span class="ok">On time</span>' : '';
-  return { id: `${tr.id}|${day}`, href: trainHref(l), cls: `tcard${state === 'left' ? ' left' : ''}${soon ? ' soon' : ''}`, style: lineAccent(net.lines[tr.line]), html: `<span class="t"><b>${T(exp)}</b>${late ? `<s>${T(l.dep)}</s>` : ''}<small>${when || (store.h24 ? '' : ampm(exp))}</small></span>
+  return { id: `${tr.id}|${day}`, href: trainHref(l), cls: `tcard${state === 'left' ? ' left' : ''}${soon ? ' soon' : ''}`, style: `${lineAccent(net.lines[tr.line])};--p:${Math.max(.13, Math.min(1, 1 - left / 30)).toFixed(3)}`, html: `<span class="t"><b>${T(exp)}</b>${late ? `<s>${T(l.dep)}</s>` : ''}<small>${when || (store.h24 ? '' : ampm(exp))}</small></span>
     <span class="mid"><span class="n">${paceTag(net.pace(tr, l.a, l.b))}${net.isLadies(tr, day) ? '<span class="tag ladies">Ladies only</span>' : ''}<span class="tag ${net.isAC(tr, day) ? 'ac">AC' : '">Non-AC'}</span>${tr.fl & 32 ? '<span class="tag">15 car</span>' : ''}</span>
     <span class="to">${esc(endOf(tr).name)} train</span><span class="w${known ? ' live' : ''}">${known ? '<i class="pulse"></i>' : ''}${esc(state === 'due' ? known ? 'Due at your platform' : 'Due at your platform, if on time' : state === 'left' && !known ? `${describe(tr, day, now, l.a)}, if on time` : describe(tr, day, now, l.a))}${how ? `. ${how}` : ''}</span>
-    <span class="d">Reaches ${esc(net.stations[l.to].name)} ${T(l.arr + late)}${first ? '. <b class="ok">Gets there first</b>' : beaten ? `. A later train gets there ${T(beaten)}` : ''}${soon ? '. Too soon to walk' : ''}</span></span>${pfTile(platform(net, tr, day, l.from))}` };
+    <span class="d">Reaches ${esc(net.stations[l.to].name)} ${T(l.arr + late)}${first ? '. <b class="ok">Gets there first</b>' : beaten ? `. A later train gets there ${T(beaten)}` : ''}${soon ? '. Too soon to walk' : ''}</span></span>${pfTile(platform(net, tr, day, l.from))}<span class="run" aria-hidden="true"><i>${sideTrain(livery(net, tr, day))}</i></span>` };
 }
 /* Update a list in place, so a card never vanishes under your thumb. */
 export function patch(ul, cards) {
@@ -96,7 +97,7 @@ export function toast(text, action, fn) {
 }
 export function sheet(title, body, short) {
   const d = document.createElement('dialog'); d.className = short ? 'short' : ''; d.setAttribute('aria-label', title);
-  d.innerHTML = `<div class="head plain"><h1 style="font-size:20px">${esc(title)}</h1><button class="icon" data-close aria-label="Close">${icon('x')}</button></div><div class="body">${body}</div>`;
+  d.innerHTML = `<div class="head"><h1>${esc(title)}</h1><button class="icon" data-close aria-label="Close">${icon('x')}</button></div><div class="body">${body}</div>`;
   document.body.append(d);
   d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-close]')) d.close(); });
   d.addEventListener('close', () => d.remove());
@@ -148,4 +149,4 @@ export function choosePlace(title, done, skip) {
 const toast2 = (d, m) => { let n = $('.note', d); if (!n) { n = document.createElement('p'); n.className = 'note warn'; n.setAttribute('role', 'alert'); $('[data-list]', d).before(n); } n.textContent = m; };
 import { remember as remember2 } from './store.js';
 
-export const header = (title, sub, extra = '', cls = '') => `<header class="head ${cls}"><button class="icon" data-act="back" aria-label="Back">${icon('back')}</button><h1>${title}${sub ? `<small>${sub}</small>` : ''}</h1>${extra}</header>`;
+export const header = (title, sub, extra = '', cls = '') => `<header class="sign head ${cls}"><button class="icon" data-act="back" aria-label="Back">${icon('back')}</button><h1>${title}${sub ? `<small>${sub}</small>` : ''}</h1>${extra}</header>`;

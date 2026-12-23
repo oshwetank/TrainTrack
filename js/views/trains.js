@@ -6,6 +6,7 @@ import { dayOf, dowOf, dateOf } from '../engine.js';
 import { liveText, refreshBoard, progress, platform } from '../live.js';
 import { HOLIDAYS } from '../config.js';
 import { missing } from './pages.js';
+import { look, way, atPlatform, follow, windowHtml, postcard } from '../world/window.js';
 
 const picked = { pace: null, kind: null };                                 // filters stay on while the app is open
 /* Split departures into gone and still to come, in the order they really run. */
@@ -28,10 +29,11 @@ export function tripView(ctx, [a, b]) {
   const chips = () => `<button class="chip" data-act="when" aria-pressed="${leaveAt !== null}">${icon('clock')}${leaveAt === null ? 'Now' : `${dayOf(leaveAt) === dayOf(now()) ? '' : `${dateShort(dayOf(leaveAt)).slice(0, 3)} `}${TT(leaveAt)}`}</button>${direct ? chip('pace', 'fast', picked.pace === 'fast', 'Fast') + chip('pace', 'slow', picked.pace === 'slow', 'Slow') + chip('kind', 'ac', picked.kind === 'ac', 'AC') + chip('kind', 'non', picked.kind === 'non', 'Non-AC') : ''}`;
   function draw() {
     const n = note();
-    el.innerHTML = `${header(`${esc(f.name)} <span aria-label="to">→</span> ${esc(t.name)}`, `<span data-clock></span>`, `<button class="icon" data-act="swap" aria-label="Swap direction">${icon('swap')}</button><button class="icon" data-act="save" aria-pressed="${isSaved()}" aria-label="${isSaved() ? 'Remove from your routes' : 'Save to your routes'}">${icon('star').replace('class="i"', `class="i"${isSaved() ? ' style="fill:currentColor"' : ''}`)}</button>`, 'boardy')}
-      <div class="pad narrow"><div class="chips" role="group" aria-label="Filter trains">${chips()}</div>${n ? `<p class="note warn">${icon('info')}<span>${n}</span></p>` : ''}
+    el.innerHTML = `<div class="sky">${header(`${esc(f.name)} <span aria-label="to">→</span> ${esc(t.name)}`, `<span data-clock></span>`, `<button class="icon" data-act="swap" aria-label="Swap direction">${icon('swap')}</button><button class="icon" data-act="save" aria-pressed="${isSaved()}" aria-label="${isSaved() ? 'Remove from your routes' : 'Save to your routes'}">${icon('star').replace('class="i"', `class="i"${isSaved() ? ' style="fill:currentColor"' : ''}`)}</button>`, 'boardy')}</div>
+      <div class="page"><div class="pad narrow"><div class="chips" role="group" aria-label="Filter trains">${chips()}</div>${n ? `<p class="note warn">${icon('info')}<span>${n}</span></p>` : ''}
       ${direct ? `<div data-left hidden><div class="bar"><h2>Already left</h2><button class="link" data-act="early">Show earlier</button></div><ul class="cards past"></ul></div>
-        <div class="bar"><h2>${leaveAt === null ? 'Coming next' : `From ${TT(leaveAt)}`}</h2><span class="small muted" data-src></span></div><ul class="cards next"></ul><div data-none></div><button class="btn wide" data-act="more" hidden>Show later trains</button><p class="small muted" data-day></p>` : `<div class="bar"><h2>Ways to get there</h2></div><p class="small muted" data-src></p><div data-plans></div>`}</div>`;
+        <div class="bar"><h2>${leaveAt === null ? 'Coming next' : `From ${TT(leaveAt)}`}</h2><span class="small muted" data-src></span></div><ul class="cards next"></ul><div data-none></div><button class="btn wide" data-act="more" hidden>Show later trains</button><p class="small muted" data-day></p>` : `<div class="bar"><h2>Ways to get there</h2></div><p class="small muted" data-src></p><div data-plans></div>`}${windowHtml()}</div></div>`;
+    look(direct ? atPlatform(f, now) : way(f, t, now())); follow(el, now);
     if (direct) { const d = dayOf(start() - 180) * 1440 + 180, all = net.departures(f.members, d, d + 1440, t.members); if (all.length) $('[data-day]', el).textContent = `${plural(all.length, 'direct train')} ${dayOf(start()) === dayOf(now()) ? 'today' : 'that day'}. First ${TT(all[0].dep)}, last ${TT(all.at(-1).dep)}.`; } else makePlans();
     fill();
   }
@@ -74,6 +76,7 @@ export function tripView(ctx, [a, b]) {
       if (first.length) refreshBoard(net, boards(net, first, direct ? f.members : []), now()).then(c => { if (c && el.isConnected) fill(); });
     },
     act(k, x) {
+      if (k === 'postcard') postcard(now());
       if (k === 'pace' || k === 'kind') { picked[k] = picked[k] === x.dataset.k ? null : x.dataset.k; more = 10; el.querySelectorAll(`[data-act=${k}]`).forEach(c => c.setAttribute('aria-pressed', picked[k] === c.dataset.k)); fill(); }
       if (k === 'clear') { picked.pace = picked.kind = null; draw(); }
       if (k === 'more') { more += 15; fill(); } if (k === 'early') { early += 10; fill(); }

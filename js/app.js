@@ -4,6 +4,10 @@ import { store } from './store.js';
 import { $, icon, useNet, toast } from './ui.js';
 import { HOLIDAYS } from './config.js';
 import { homeView } from './views/home.js';
+import { welcomeView } from './views/welcome.js';
+import { open, settle, paint, dark, world, useWorld } from './world/window.js';
+import { tap } from './world/sound.js';
+import { sideTrain } from './coaches.js';
 import { tripView } from './views/trains.js';
 import { trainView } from './views/train.js';
 import { rideWatch, wake } from './ride.js';
@@ -13,26 +17,28 @@ import { searchView, stationView, lineView, outView, farView, settingsView, miss
 const want = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.exec(new URLSearchParams(location.search).get('at') || ''), at = want ? Date.parse(`${want[0]}:00Z`) / 60000 : NaN, shift = Number.isFinite(at) ? at - absNow() : 0;
 const now = () => absNow() + shift;
 const json = async f => { const r = await fetch(f); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.json(); };
-const ctx = { now, out: null, net: null, theme, replace(h) { history.replaceState(history.state, '', h); go(); },
+const ctx = { now, out: null, net: null, theme, settle: () => settle(), replace(h) { history.replaceState(history.state, '', h); go(); },
   loadOut: () => ctx.pending ||= json('data/outstation.json').then(d => (ctx.out = new Outstation(d)), e => { ctx.pending = null; throw e; }) };
-const ROUTES = [[/^$/, homeView], [/^go\/([^/]+)\/([^/]+)$/, tripView], [/^t\/(\d+)\/(\d+)(?:\/(\d+)\/(\d+))?$/, trainView], [/^search(?:\/(.*))?$/, searchView], [/^s\/([^/]+)$/, stationView], [/^l\/([^/]+)(?:\/(\d+))?$/, lineView], [/^out$/, outView], [/^o\/(\d+)(?:\/(\d+))?$/, farView], [/^settings$/, settingsView]];
+const ROUTES = [[/^$/, c => store.world ? homeView(c) : welcomeView(c)], [/^go\/([^/]+)\/([^/]+)$/, tripView], [/^t\/(\d+)\/(\d+)(?:\/(\d+)\/(\d+))?$/, trainView], [/^search(?:\/(.*))?$/, searchView], [/^s\/([^/]+)$/, stationView], [/^l\/([^/]+)(?:\/(\d+))?$/, lineView], [/^out$/, outView], [/^o\/(\d+)(?:\/(\d+))?$/, farView], [/^settings$/, settingsView]];
 let view, step = 0; const main = $('main'), scrolls = [];
 
-function theme() { const dark = store.theme === 'dark' || (store.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches), R = document.documentElement; R.dataset.theme = dark ? 'dark' : 'light'; R.toggleAttribute('data-still', store.still); }
-function nav(tab) { $('.nav').innerHTML = [['route', '', 'Trains'], ['search', 'search', 'Stations'], ['far', 'out', 'Outstation']].map(([i, h, n]) => `<a href="#/${h}" ${(tab === i || tab === h) ? 'aria-current="page"' : ''}>${icon(i)}${n}</a>`).join(''); }
+/* Dark after sunset, or whenever the phone itself is dark. */
+function theme() { const d = store.theme === 'dark' || (store.theme === 'auto' && (dark(now()) || matchMedia('(prefers-color-scheme: dark)').matches)), R = document.documentElement, t = d ? 'dark' : 'light'; if (R.dataset.theme !== t) R.dataset.theme = t; R.dataset.world = world(); R.toggleAttribute('data-still', store.still); R.toggleAttribute('data-large', store.large); paint(); }
+function nav(tab) { const T = ['route', 'search', 'out'].indexOf(tab), N = $('.nav'); if (N.firstChild) { N.querySelectorAll('a').forEach((a, i) => i === T ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); N.style.setProperty('--at', T); return; } N.style.setProperty('--at', T); N.innerHTML = `<span class="loco" aria-hidden="true"><i>${sideTrain('cream', 2)}</i></span>` + [['route', '', 'Trains'], ['search', 'search', 'Stations'], ['far', 'out', 'Outstation']].map(([i, h, n]) => `<a href="#/${h}" ${(tab === i || tab === h) ? 'aria-current="page"' : ''}>${icon(i)}${n}</a>`).join(''); }
 /* If a screen breaks, say so and offer the way home. Never leave a dead page. */
-function broken(e) { console.error(e); try { view?.unmount?.(); } catch { /* already broken */ } view = { tab: 'route', up: '#/' }; main.innerHTML = '<div class="empty" style="min-height:70dvh;align-content:center"><h2>Something went wrong on this screen</h2><p>Your routes are safe.</p><a class="btn main" href="#/" data-home>Go to the start</a></div>'; $('[data-home]').onclick = () => { if (/^#?\/?$/.test(location.hash)) location.reload(); }; nav('route'); }
+function broken(e) { console.error(e); try { view?.unmount?.(); } catch { /* already broken */ } view = { tab: 'route', up: '#/' }; main.innerHTML = '<div class="page"><div class="empty" style="min-height:70dvh;align-content:center"><h2>Something went wrong on this screen</h2><p>Your routes are safe.</p><a class="btn main" href="#/" data-home>Go to the start</a></div></div>'; $('[data-home]').onclick = () => { if (/^#?\/?$/.test(location.hash)) location.reload(); }; nav('route'); }
 const safely = fn => { try { fn(); } catch (e) { broken(e); } };
 function go(scroll = 0, first) {
   safely(() => {
     let path = ''; try { path = decodeURI(location.hash.replace(/^#\/?/, '')); } catch { path = '?'; }
     const [re, make] = ROUTES.find(([r]) => r.test(path)) || []; view?.unmount?.(); view = null; document.querySelectorAll('dialog').forEach(d => d.close());
-    const v = make ? make(ctx, path.match(re).slice(1)) : missing('That page does not exist'), box = document.createElement('div'); box.className = 'view'; main.replaceChildren(box); view = v; v.mount(box); nav(v.tab); document.title = `${v.title} | TrainTrack`;
+    const v = make ? make(ctx, path.match(re).slice(1)) : missing('That page does not exist'), box = document.createElement('div'); box.className = 'view'; main.replaceChildren(box); view = v; v.mount(box); nav(v.tab); $('.nav').hidden = !!v.bare; settle(first ? null : box); document.title = `${v.title} | TrainTrack`;
     scrollTo(0, scroll); if (!first) main.focus({ preventScroll: true });
   });
 }
 /* Back: the previous screen, or the one above when the app was opened deep. */
 function back() { const d = document.querySelector('dialog[open]'); if (d) { d.close(); return true; } if (step > 0) { history.back(); return true; } if (!/^#?\/?$/.test(location.hash)) { ctx.replace(view?.up || '#/'); return true; } return false; }
+document.addEventListener('pointerdown', e => { if (e.target.closest('button, a, label')) tap(); }, { passive: true });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.closest('dialog')) return;
   if (b.dataset.act === 'back') { back(); return; }
@@ -43,21 +49,23 @@ addEventListener('scroll', () => { scrolls[step] = scrollY; }, { passive: true }
 addEventListener('hashchange', () => { const i = history.state?.i; if (Number.isInteger(i)) { step = i; go(scrolls[i] || 0); } else { step += 1; scrolls.length = step; history.replaceState({ i: step }, ''); go(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx.net) { wake(); tick(); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
-function tick() { safely(() => { rideWatch(ctx); view?.tick?.(); }); }
+let lit = 0;
+function tick() { safely(() => { rideWatch(ctx); view?.tick?.(); }); if (++lit % 60 === 0) theme(); }
+const doors = () => { const d = $('#doors'); if (!d) return; requestAnimationFrame(() => d.classList.add('open')); setTimeout(() => d.remove(), 800); };
 /* Android's own Back button. */
 function androidBack() { const A = window.Capacitor?.Plugins?.App; if (!A?.addListener) return; A.addListener('backButton', () => { const home = /^#?\/?$/.test(location.hash) && !document.querySelector('dialog[open]'); if (home || !back()) (A.minimizeApp || A.exitApp).call(A); }); }
 
 async function start() {
-  theme();
+  open(now); theme();
   try {
     const [local, geo] = await Promise.all([json('data/local.json'), json('data/geo.json')]);
-    const net = ctx.net = new Net(local, geo); useNet(net);
+    const net = ctx.net = new Net(local, geo); useNet(net); useWorld(net);
     net.holiday = day => { if (store.holiday?.day === day) return store.holiday.on; return !!HOLIDAYS[new Date(day * 864e5).toISOString().slice(5, 10)]; };
     // links from the app icon and from the old version: ?from=BVI&to=CCG
     const q = new URLSearchParams(location.search), a = net.place(q.get('from')), b = net.place(q.get('to')); let hash = location.hash; if (a && b && a !== b && /^#?\/?$/.test(hash)) hash = `#/go/${a.code}/${b.code}`; for (const k of ['from', 'to', 'line']) q.delete(k);
     step = history.state?.i || 0; history.replaceState({ i: step }, '', `${location.pathname}${q.size ? `?${q}` : ''}${hash}`); if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-    rideWatch(ctx); go(0, true); setInterval(tick, 1000); androidBack(); document.documentElement.dataset.ready = '1';
-  } catch (e) { console.error(e); main.innerHTML = `<div class="empty" style="min-height:70dvh;align-content:center"><h2>The timetable did not load</h2><p>It needs internet the first time. After that it works offline.</p><button class="btn main" id="again">Try again</button></div>`; $('#again').onclick = () => location.reload(); return; }
+    rideWatch(ctx); go(0, true); setInterval(tick, 1000); androidBack(); document.documentElement.dataset.ready = '1'; doors();
+  } catch (e) { console.error(e); doors(); main.innerHTML = `<div class="page empty" style="min-height:70dvh;align-content:center"><h2>The timetable did not load</h2><p>It needs internet the first time. After that it works offline.</p><button class="btn main" id="again">Try again</button></div>`; $('#again').onclick = () => location.reload(); return; }
   // The Android app already carries every file, so it does not need the offline copy.
   if (window.Capacitor || / wv\)/.test(navigator.userAgent)) { navigator.serviceWorker?.getRegistrations().then(l => l.forEach(r => r.unregister()), () => {}); return; }
   if ('serviceWorker' in navigator && location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname)) {

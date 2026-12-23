@@ -6,7 +6,7 @@
 <title>TrainTrack: Mumbai trains, moving</title>
 <meta name="description" content="Mumbai local trains, metro and outstation trains in one light app. See your next train, where it should be now and when to get off. Works offline.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://traintrack-proxy.oshwetank.workers.dev; object-src 'none'; base-uri 'self'">
-<meta name="theme-color" content="#ffd21f">
+<meta name="theme-color" content="#0b2130">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -16,6 +16,8 @@
 <script type="module" src="js/app.js"></script>
 </head>
 <body>
+<div id="doors" aria-hidden="true"><i></i><i></i><b></b></div>
+<div id="scene" aria-hidden="true"><canvas></canvas></div>
 <button class="skip" id="skip">Skip to content</button>
 <main id="main" tabindex="-1" style="outline:none"><noscript><p class="empty">TrainTrack needs JavaScript to work out train times.</p></noscript></main>
 <nav class="nav" aria-label="Main"></nav>

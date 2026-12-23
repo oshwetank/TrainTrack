@@ -1,5 +1,5 @@
 /* The only file to edit for deployment settings. */
-export const VERSION = '2.1.1';          // keep in step with CACHE in sw.js
+export const VERSION = '3.0.0';          // keep in step with CACHE in sw.js
 /* Your Cloudflare Worker (proxy/). It holds the RailRadar key as a secret, so
    the key never appears in this app. If it does not answer, the app
    falls back to the timetable and says so. */
