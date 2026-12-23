@@ -45,6 +45,7 @@ If the live server fails or its free limit runs out, the app goes back to the ti
 ```
 node --test tests/*.test.mjs
 node tests/app.e2e.cjs        # needs Playwright and the local server above
+node tests/android-update.cjs  # new Android app over the old one
 ```
 
 ## Release a new version

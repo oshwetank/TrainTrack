@@ -17,5 +17,6 @@ Rules that still hold:
 - Every screen must say something the rider can act on. The city map and the scenery picture were removed in 2.1.0 because the owner found them useless. Do not bring them back.
 - Going to a new screen adds one history entry, so Back always works: train, list, home. Never call `draw` from `tick` and `tick` from `draw` (that loop crashed 2.0.0).
 - Coach positions are shown only with a source (`docs/RESEARCH.md`).
+- Every APK must be tested as an update over 1.9.2: its service worker kept showing the old screens. `tools/android/` holds the fix (`start/` goes into the APK's web folder). Never register a service worker inside the Android app.
 
 Decisions, sources and gaps: `docs/RESEARCH.md`.
