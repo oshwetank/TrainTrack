@@ -5,7 +5,14 @@ const KEY = 'traintrack2';
 const base = { from: null, to: null, saved: [], recent: [], trips: [], walk: 0, h24: false, marathi: true, theme: 'auto', still: false, flip: true, holiday: null, liveData: true, ride: null, world: null, large: false, here: false, sound: false, touch: true };
 let s = { ...base };
 try { s = { ...base, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* private mode or damaged data: start fresh */ }
-for (const k of ['saved', 'recent', 'trips']) if (!Array.isArray(s[k])) s[k] = [];
+/* Saved data can be damaged or changed. Keep only what has the right shape, so no screen can break on it. */
+const text = v => typeof v === 'string' && v.length < 24, pair = v => Array.isArray(v) && v.length === 2 && v.every(text), whole = v => Number.isInteger(v) && v >= 0;
+for (const k in s) if (!(k in base)) delete s[k]; else if (typeof base[k] === 'boolean' && typeof s[k] !== 'boolean') s[k] = base[k];
+for (const [k, ok, n] of [['saved', pair, 40], ['trips', pair, 5], ['recent', text, 6]]) s[k] = Array.isArray(s[k]) ? s[k].filter(ok).slice(0, n) : [];
+for (const k of ['from', 'to']) if (!text(s[k])) s[k] = null;
+if (!whole(s.walk) || s.walk > 45) s.walk = 0; if (!['auto', 'light', 'dark'].includes(s.theme)) s.theme = 'auto';
+if (!whole(s.holiday?.day) || typeof s.holiday.on !== 'boolean') s.holiday = null;
+{ const r = s.ride; if (r && !(whole(r.id) && text(r.no) && whole(r.day) && whole(r.a) && whole(r.b) && r.b > r.a && (r.off === null || Number.isFinite(r.off)))) s.ride = null; }
 if (!ORDER.includes(s.world)) s.world = null;   // a style from an older version: show the choice once more
 export const store = s;
 export function save(change) { Object.assign(s, change); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage full or blocked: keep working in memory */ } }
@@ -15,7 +22,7 @@ export function rememberTrip(a, b) { save({ from: a, to: b, trips: [[a, b], ...s
 
 /* Platforms seen on live boards, so the usual one still shows with no internet. */
 const PF = 'traintrack2-platforms';
-let pf = new Map(); try { pf = new Map(JSON.parse(localStorage.getItem(PF) || '[]')); } catch { pf = new Map(); }
+let pf = new Map(); try { pf = new Map(JSON.parse(localStorage.getItem(PF) || '[]').filter(pair)); } catch { pf = new Map(); }
 const first = new Map(Object.entries(SEEN).flatMap(([c, m]) => Object.entries(m).flatMap(([p, nos]) => nos.split(' ').map(no => [`${c}|${no}`, p]))));
 export const usualPlatform = k => pf.get(k) ?? first.get(k);
 export function savePlatforms(list) { for (const [k, v] of list) { pf.delete(k); pf.set(k, v); } while (pf.size > 2500) pf.delete(pf.keys().next().value); try { localStorage.setItem(PF, JSON.stringify([...pf])); } catch { /* storage full: fine, it is only a memory aid */ } }

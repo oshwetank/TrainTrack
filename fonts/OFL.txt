@@ -1,3 +1,6 @@
+Copyright 2010 The Bangers Project Authors (https://github.com/googlefonts/bangers)
+Copyright 2018 The Staatliches Project Authors (https://github.com/googlefonts/staatliches)
+Marquee (marquee.woff2) is a cut-down, renamed copy of a font that is Copyright (c) 2010 by Sorkin Type Co (eben@eyebytes.com) with Reserved Font Name "Limelight"
 Copyright 2021 The Shippori Mincho Project Authors (https://github.com/fontdasu/ShipporiMincho)
 Horn (horn.woff2) is a cut-down, renamed copy of a font that is Copyright (c) 2011 by vernon adams (vern@newtypography.co.uk), with Reserved Font Names "Bowlby" "Bowlby One" and "Bowlby One SC"
 Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name "Righteous"

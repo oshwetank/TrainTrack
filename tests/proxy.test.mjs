@@ -116,3 +116,44 @@ test('gate: network failure is a 502 answer, not a thrown error', async () => {
   const gate = createGate({ fetchImpl: async () => { throw new TypeError('network'); }, apiKey: 'k' });
   assert.equal((await gate.get('u', 'a')).status, 502);
 });
+
+/* ── The whole server, attacked the way a stranger would ──────────────── */
+import worker, { RailRadarGate } from '../proxy/worker.js';
+
+function server({ limit } = {}) {
+  const asked = [], kept = new Map(), real = globalThis.fetch;
+  globalThis.fetch = async (url, o) => { asked.push([url, o.headers.Authorization]); return new Response('{"data":{}}', { headers: { 'X-RateLimit-Remaining-Month': '400' } }); };
+  const env = { RAILRADAR_API_KEY: 'test-key', DAILY_LIMIT: limit }, storage = { get: async k => kept.get(k), put: async (k, v) => { kept.set(k, structuredClone(v)); } };
+  let gate = new RailRadarGate({ storage }, env); env.GATE = { idFromName: n => n, get: () => ({ fetch: (u, o) => gate.fetch(new Request(u, o)) }) };
+  const call = (path, { origin = 'https://oshwetank.github.io', ip = '1.1.1.1', method = 'GET' } = {}) => worker.fetch(new Request(`https://w.dev/proxy${path}`, { method, headers: { ...(origin ? { Origin: origin } : {}), 'CF-Connecting-IP': ip } }), env);
+  return { asked, call, restart() { gate = new RailRadarGate({ storage }, env); }, end() { globalThis.fetch = real; } };
+}
+test('changing the address cannot get past the cache or reach other data', async () => {
+  const s = server();
+  try {
+    for (const q of ['', '?hours=2', '?hours=1', '?hours=99999', '?x=1', '?hours=2&hours=3', '?apiKey=1']) assert.equal((await s.call(`/stations/BVI/live${q}`, { ip: '2.2.2.2' })).status, 200);
+    assert.deepEqual(s.asked, [['https://api.railradar.in/v1/stations/BVI/live?hours=2', 'Bearer test-key']]);
+    for (const p of ['/trains/1/live', '/trains/abcde/live', '/trains/900010/live', '/trains/90001/live/x', '/trains/90001%2F..%2Fme/live', '/trains/..%2F..%2Fkeys/live', '/stations/BVI%3Fa/live', '/../v1/account', '//evil.example/live', '/']) assert.equal((await s.call(p, { ip: '2.2.2.3' })).status, 404, p);
+    assert.equal(s.asked.length, 1);
+  } finally { s.end(); }
+});
+test('strangers are refused and no address or key is echoed', async () => {
+  const s = server();
+  try {
+    for (const origin of ['https://evil.example', 'https://oshwetank.github.io.evil.example', 'null', 'http://oshwetank.github.io', '']) { const r = await s.call('/stations/BVI/live', { origin, ip: '3.3.3.3' }); assert.equal(r.status, 403); assert.equal(r.headers.get('Access-Control-Allow-Origin'), null); }
+    assert.equal((await s.call('/stations/BVI/live', { method: 'POST', ip: '3.3.3.3' })).status, 405); assert.equal(s.asked.length, 0);
+    const r = await s.call('/stations/ADH/live', { ip: '3.3.3.4' }); assert.ok(!JSON.stringify([...r.headers]).includes('test-key') && !(await r.text()).includes('test-key'));
+  } finally { s.end(); }
+});
+test('a flood of different trains from many addresses stops at the daily limit, even after a restart', async () => {
+  const s = server({ limit: 40 });
+  try {
+    const all = await Promise.all(Array.from({ length: 5000 }, (_, i) => s.call(`/trains/${10000 + i}/live`, { ip: `10.${i >> 8 & 255}.${i & 255}.1` }))), n = c => all.filter(r => r.status === c).length;
+    assert.equal(s.asked.length, 40); assert.equal(n(200), 40); assert.equal(n(429), 4960); s.restart();
+    const late = await s.call('/trains/99999/live', { ip: '9.9.9.9' }); assert.equal(late.status, 429); assert.ok(+late.headers.get('Retry-After') > 0); assert.equal(s.asked.length, 40);
+  } finally { s.end(); }
+});
+test('one address is slowed down after 60 requests a minute', async () => {
+  const s = server();
+  try { const r = []; for (let i = 0; i < 70; i++) r.push((await s.call('/stations/DDR/live', { ip: '7.7.7.7' })).status); assert.equal(r.filter(x => x === 200).length, 60); assert.equal(r.filter(x => x === 429).length, 10); assert.equal(s.asked.length, 1); } finally { s.end(); }
+});

@@ -13,17 +13,17 @@ import { trainView } from './views/train.js';
 import { rideWatch, wake } from './ride.js';
 import { searchView, stationView, lineView, outView, farView, settingsView, missing } from './views/pages.js';
 
-// ?at=2026-12-23T08:20 shows another time. Checked strictly: Chrome reads "null:00Z" as the year 2000.
-const want = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.exec(new URLSearchParams(location.search).get('at') || ''), at = want ? Date.parse(`${want[0]}:00Z`) / 60000 : NaN, shift = Number.isFinite(at) ? at - absNow() : 0;
+// ?at=2026-12-23T08:20 shows another time, for tests on this computer only: a shared link must never show wrong train times. Checked strictly: Chrome reads "null:00Z" as the year 2000.
+const want = ['localhost', '127.0.0.1'].includes(location.hostname) && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.exec(new URLSearchParams(location.search).get('at') || ''), at = want ? Date.parse(`${want[0]}:00Z`) / 60000 : NaN, shift = Number.isFinite(at) ? at - absNow() : 0;
 const now = () => absNow() + shift;
 const json = async f => { const r = await fetch(f); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.json(); };
 const ctx = { now, out: null, net: null, theme, settle: () => settle(), replace(h) { history.replaceState(history.state, '', h); go(); },
   loadOut: () => ctx.pending ||= json('data/outstation.json').then(d => (ctx.out = new Outstation(d)), e => { ctx.pending = null; throw e; }) };
 const ROUTES = [[/^$/, c => store.world ? homeView(c) : welcomeView(c)], [/^go\/([^/]+)\/([^/]+)$/, tripView], [/^t\/(\d+)\/(\d+)(?:\/(\d+)\/(\d+))?$/, trainView], [/^search(?:\/(.*))?$/, searchView], [/^s\/([^/]+)$/, stationView], [/^l\/([^/]+)(?:\/(\d+))?$/, lineView], [/^out$/, outView], [/^o\/(\d+)(?:\/(\d+))?$/, farView], [/^settings$/, settingsView]];
-let view, step = 0; const main = $('main'), scrolls = [];
+let view, bars, step = 0; const main = $('main'), scrolls = [];
 
 /* Dark after sunset, or whenever the phone itself is dark. */
-function theme() { const d = store.theme === 'dark' || (store.theme === 'auto' && (dark(now()) || matchMedia('(prefers-color-scheme: dark)').matches)), R = document.documentElement, t = d ? 'dark' : 'light'; if (R.dataset.theme !== t) R.dataset.theme = t; R.dataset.world = world(); R.toggleAttribute('data-still', store.still); R.toggleAttribute('data-large', store.large); paint(); }
+function theme() { const d = store.theme === 'dark' || (store.theme === 'auto' && (dark(now()) || matchMedia('(prefers-color-scheme: dark)').matches)), R = document.documentElement, t = d ? 'dark' : 'light'; if (R.dataset.theme !== t) R.dataset.theme = t; R.dataset.world = world(); R.toggleAttribute('data-still', store.still); R.toggleAttribute('data-large', store.large); if (bars !== t) { bars = t; window.Capacitor?.Plugins?.SystemBars?.setStyle?.({ style: t.toUpperCase() }); } paint(); }
 function nav(tab) { const T = ['route', 'search', 'out'].indexOf(tab), N = $('.nav'); if (N.firstChild) { N.querySelectorAll('a').forEach((a, i) => i === T ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); N.style.setProperty('--at', T); return; } N.style.setProperty('--at', T); N.innerHTML = `<span class="loco" aria-hidden="true"><i>${sideTrain('cream', 2)}</i></span>` + [['route', '', 'Trains'], ['search', 'search', 'Stations'], ['far', 'out', 'Outstation']].map(([i, h, n]) => `<a href="#/${h}" ${(tab === i || tab === h) ? 'aria-current="page"' : ''}>${icon(i)}${n}</a>`).join(''); }
 /* If a screen breaks, say so and offer the way home. Never leave a dead page. */
 function broken(e) { console.error(e); try { view?.unmount?.(); } catch { /* already broken */ } view = { tab: 'route', up: '#/' }; main.innerHTML = '<div class="page"><div class="empty" style="min-height:70dvh;align-content:center"><h2>Something went wrong on this screen</h2><p>Your routes are safe.</p><a class="btn main" href="#/" data-home>Go to the start</a></div></div>'; $('[data-home]').onclick = () => { if (/^#?\/?$/.test(location.hash)) location.reload(); }; nav('route'); }
@@ -46,7 +46,7 @@ document.addEventListener('click', e => {
 });
 addEventListener('scroll', () => { scrolls[step] = scrollY; }, { passive: true });
 /* Each screen in the history carries its number, so we know whether we moved back or on. */
-addEventListener('hashchange', () => { const i = history.state?.i; if (Number.isInteger(i)) { step = i; go(scrolls[i] || 0); } else { step += 1; scrolls.length = step; history.replaceState({ i: step }, ''); go(); } });
+addEventListener('hashchange', () => { if (!ctx.net) return; const i = history.state?.i; if (Number.isInteger(i)) { step = i; go(scrolls[i] || 0); } else { step += 1; scrolls.length = step; history.replaceState({ i: step }, ''); go(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx.net) { wake(); tick(); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 let lit = 0;
@@ -70,7 +70,7 @@ async function start() {
   if (window.Capacitor || / wv\)/.test(navigator.userAgent)) { navigator.serviceWorker?.getRegistrations().then(l => l.forEach(r => r.unregister()), () => {}); return; }
   if ('serviceWorker' in navigator && location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname)) {
     const had = !!navigator.serviceWorker?.controller;
-    navigator.serviceWorker?.register('sw.js').then(r => r.addEventListener('updatefound', () => { const w = r.installing; w.addEventListener('statechange', () => { if (w.state === 'installed' && had) toast('A new version is ready', 'Update', () => { navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true }); w.postMessage('go'); }); }); }), () => {});
+    navigator.serviceWorker?.register('sw.js').then(r => r?.addEventListener('updatefound', () => { const w = r.installing; w.addEventListener('statechange', () => { if (w.state === 'installed' && had) toast('A new version is ready', 'Update', () => { navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true }); w.postMessage('go'); }); }); }), () => {});
   }
 }
 $('#skip').onclick = () => { main.querySelector('button, a, input')?.focus(); };

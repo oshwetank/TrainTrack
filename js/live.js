@@ -10,33 +10,35 @@ import { store, savePlatforms, usualPlatform } from './store.js';
 
 const GAP = 3, FRESH = 8;                                                  // minutes
 const EARLY = -2;                                                          // reported earlier than this: not believed
+const str = v => (typeof v === 'string' && v) || typeof v === 'number' ? String(v).slice(0, 48) : null;   // whatever the feed sends, screens get short text or nothing
 const lateness = v => Number.isFinite(v) && Math.abs(v) < 180 ? { delay: v < EARLY ? null : v, odd: v < EARLY } : { delay: null, odd: false };
 const ALIAS = { EPR: 'PBHD', BCL: 'MMCT', SIN: 'SION', MTG: 'MTN', CRY: 'CRD', WDL: 'VDLR', GTB: 'GTBN', SWDV: 'SWDK' };
-const minute = iso => iso ? Date.parse(iso) / 60000 + 330 : null;          // to India-time absolute minutes
-const hhmm = s => { const m = /(?:^|T)(\d{1,2}):(\d{2})/.exec(s || ''); return m ? m[1] * 60 + +m[2] : null; };
+const rowsOf = json => Array.isArray(json?.data?.trains) ? json.data.trains.slice(0, 400) : [];
+const minute = iso => { const t = Date.parse(str(iso)) / 60000 + 330; return Number.isFinite(t) ? t : null; };          // to India-time absolute minutes
+const hhmm = s => { const m = /(?:^|T)(\d{1,2}):(\d{2})/.exec(str(s) || ''); return m ? m[1] * 60 + +m[2] : null; };
 const apart = (a, b) => { const d = Math.abs(((a % 1440) + 1440) % 1440 - b); return Math.min(d, 1440 - d); };
-const dayNo = d => Math.floor(Date.parse(`${d}T00:00:00Z`) / 86400000);
-const at = (net, code) => net.place(ALIAS[code] || code) || net.place(code);
+const dayNo = d => Math.floor(Date.parse(`${str(d)}T00:00:00Z`) / 86400000);
+const at = (net, code) => typeof code === 'string' ? net.place(ALIAS[code] || code) || net.place(code) : undefined;
 
 export const live = { state: 'off', board: null, info: new Map(), trains: new Map(), next: 0, busy: false, bad: new Set(), wait: new Map(), numbers: new Map(), extra: [], far: [], usual: new Map(), gone: new Map() };
 
 // ── station board ───────────────────────────────────────────────────────
 export function readBoard(json) {
   const out = [];
-  for (const t of json?.data?.trains || []) {
-    const L = t.live, no = String(t.train?.number || ''); if (!L || !/^9\d{4}$/.test(no)) continue;
+  for (const t of rowsOf(json)) {
+    const L = t?.live, no = str(t?.train?.number) || ''; if (!L || !/^9\d{4}$/.test(no)) continue;
     const day = dayNo(L.startDate), sched = hhmm(t.stop?.departure || t.stop?.arrival); if (!Number.isFinite(day) || sched === null) continue;
-    out.push({ no, day, sched, src: t.train.source, dst: t.train.destination, ...lateness(L.delayMinutes), type: L.type || '', platform: t.stop.platform || null });
+    out.push({ no, day, sched, src: t.train.source, dst: t.train.destination, ...lateness(L.delayMinutes), type: str(L.type) || '', platform: str(t.stop?.platform) });
   }
   return out;
 }
 /* The outstation trains on the same board. They share the platforms, so riders need them too. */
 export function readFar(json) {
   const out = [];
-  for (const t of json?.data?.trains || []) {
-    const L = t.live, no = String(t.train?.number || ''); if (!L || !/^\d{5}$/.test(no) || /^9/.test(no)) continue;
+  for (const t of rowsOf(json)) {
+    const L = t?.live, no = str(t?.train?.number) || ''; if (!L || !/^\d{5}$/.test(no) || /^9/.test(no)) continue;
     const day = dayNo(L.startDate), sched = hhmm(t.stop?.departure || t.stop?.arrival); if (!Number.isFinite(day) || sched === null) continue;
-    out.push({ no, day, sched, name: t.train.name || `Train ${no}`, src: t.train.source, dst: t.train.destination, delay: Number.isFinite(L.delayMinutes) ? Math.max(0, L.delayMinutes) : null, type: L.type || '', platform: t.stop.platform || null });
+    out.push({ no, day, sched, name: str(t.train.name) || `Train ${no}`, src: t.train.source, dst: t.train.destination, delay: Number.isFinite(L.delayMinutes) ? Math.max(0, L.delayMinutes) : null, type: str(L.type) || '', platform: str(t.stop?.platform) });
   }
   return out;
 }
@@ -83,16 +85,16 @@ export function unseen(net, l, now) {
 // ── one train ───────────────────────────────────────────────────────────
 export function readTrain(net, tr, day, json, now) {
   const d = json?.data, R = d?.route; if (!Array.isArray(R) || !R.length || dayNo(d.startDate) !== day) return null;
-  const first = at(net, R[0].stationCode), last = at(net, R[R.length - 1].stationCode), S = tr.pat.stops;
+  const first = at(net, R[0]?.stationCode), last = at(net, R[R.length - 1]?.stationCode), S = tr.pat.stops;
   if (!first?.members.includes(S[0]) || !last?.members.includes(S[S.length - 1]) || apart(tr.t[0], hhmm(R[0].scheduledDeparture)) > 3) return null;
   let seen = null; const platforms = new Map();
   for (const r of R) {
-    const p = at(net, r.stationCode); if (!p) continue; if (r.platform && r.isHalt !== false) platforms.set(p.code, r.platform);
+    const p = at(net, r?.stationCode), pf = str(r?.platform); if (!p) continue; if (pf && r.isHalt !== false) platforms.set(p.code, pf);
     if (r.provenance && r.provenance !== 'observed') continue;
-    if (r.actualDeparture) seen = { name: p.name, at: minute(r.actualDeparture), left: true }; else if (r.actualArrival) seen = { name: p.name, at: minute(r.actualArrival), left: false };
+    const out = minute(r.actualDeparture), got = minute(r.actualArrival); if (out !== null) seen = { name: p.name, at: out, left: true }; else if (got !== null) seen = { name: p.name, at: got, left: false };
   }
   const L = lateness(Number.isFinite(d.delayMinutes) ? d.delayMinutes : d.currentLocation?.delayMinutes); if (L.odd) seen = null;
-  return { at: now, ...L, status: d.status || '', live: d.isLive !== false && d.status === 'running', seen, platforms, cancelled: /cancel/i.test(d.status || '') };
+  return { at: now, ...L, status: str(d.status) || '', live: d.isLive !== false && d.status === 'running', seen, platforms, cancelled: /cancel/i.test(d.status || '') };
 }
 export function applyTrain(net, tr, day, got, now) {
   live.trains.set(net.key(tr, day), got); if (got.platforms.size) savePlatforms([...got.platforms].map(([c, p]) => [`${c}|${tr.no}`, p])); compose(net, now);

@@ -11,7 +11,7 @@ Every screen is a window seat. Behind the page a scene goes by: the real station
 - **Outstation** trains travel through India: ghats, coast, desert, rivers, and the known sight of about 100 cities.
 - **Time:** sunrise and sunset are worked out for the place and date. Lamps come on after dark, rain falls from June to September, and lanterns, kites, stars and marigolds appear around their festivals.
 
-## Five styles
+## Eight styles
 
 The owner picked these from reference pictures. Up to 3.1.0 the styles shared one drawing and changed mostly in colour. Since 4.0.0 each one draws its own line, sky, trees, water, houses, people, animals and border (`js/world/styles.js`).
 
@@ -22,6 +22,11 @@ The owner picked these from reference pictures. Up to 3.1.0 the styles shared on
 | Pattachitra | Odisha scroll painting: bold outline, every surface filled with pattern, large eyes, floral border | Yatra One |
 | Horn OK Please | Indian truck art: glossy enamel, sun rays, lotuses, loud signboards | Horn (a cut-down copy of a free font, see `fonts/OFL.txt`) |
 | Monsoon Print | Japanese woodblock: indigo, mist, slanting rain all year | Shippori Mincho |
+| Pop Dhamaka | Cheaply printed action comic: big colour dots, thick outline, speed lines, shouted words. Hero: **Dabba Dash**, a dabbawala who runs over the rooftops with the lunch still hot | Bangers |
+| Midnight Ink | Noir comic: black ink, white paper, dry brush and one red. Hero: **Signal Didi**, who stands above the line with her flag and long scarf | Staatliches |
+| Sky Deco | 1930s airbrushed poster: stepped towers, search beams, streamlined cars. Hero: **Patang**, a pilot under a kite as big as a house | Marquee (a cut-down copy of a free font) |
+
+The last three (5.0.0, `js/world/heroes.js`) answer a request for Spider-Man, Batman, Superman and Marvel styles. Those characters belong to Marvel and DC. Both stores remove apps that use them without a licence, so these heroes are our own, in name, shape, costume and colour.
 
 They follow the manner of an art form. No artwork, character, logo or lettering is copied from any artist, book or series.
 

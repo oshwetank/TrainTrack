@@ -1,0 +1,37 @@
+# Security check, 24 December 2026 (version 5.0.0)
+
+Looked at: every place the app writes to the screen, saved data, addresses, the live answers, the server, the Android and iPhone projects, their packages, and all 88 past commits for leaked keys. This was a review by the app's builder, not by an outside firm.
+
+## Found and fixed
+
+| Risk | What could happen | Now |
+|---|---|---|
+| High | Anyone could use up the month's live requests: any made-up train number or `?hours=` value was a new question to RailRadar | Extra parameters ignored, only 5-digit train numbers, and at most 150 questions a day whoever asks. 5,000 fake trains in a test reached RailRadar 40 times with the limit set to 40 |
+| Medium | Two requests at the same moment after a server restart could ignore "stop asking" | Both wait for the saved state |
+| Medium | A shared link with `?at=` showed trains for another time as if it were now | Works only on a computer running the tests |
+| Medium | Damaged saved data could break the first screen every time the app opened | Every saved value is checked, and bad ones dropped |
+| Low | Damaged live answers stopped the live reader | Read as "no report" |
+| Low | Changing the address before the app had loaded gave an error | Ignored until ready |
+| Low | The server repeated a stranger's address in its refusal | Not any more |
+| Low | Android copied app data to cloud backup, had a file-sharing part it never used, and sent browser statistics | All off. Unencrypted traffic blocked |
+| Low | A known fault in a build tool (`tar`) | Updated. `npm audit`: 0 |
+
+**The server fixes work only after you deploy `proxy/`.** Until then the first two rows still apply to the live server.
+
+## Checked, nothing found
+
+- No key or password in the files or in any past commit.
+- Attack code in station names, train names, platforms, searches, links and saved data shows as plain text and does not run. The page also forbids code from anywhere else.
+- No trackers, adverts or outside code. The app talks only to its own files and the live server.
+- Location is asked for only when the user turns a feature on, and is not sent.
+- Android: only the opening screen can be started by other apps. No inspection of the app's pages.
+
+## Left as it is
+
+- The server checks which website is asking, but a program can lie about that. The daily and per-address limits are the real protection. For a big launch, add Cloudflare's own rate limiting.
+- `mcp/cloud-run/` and `MCP_SETUP.md` are old developer tools with cloud permissions. The app does not use them. Delete them if you do not.
+- The test APK is signed with a test key. Share it for testing only.
+
+## Stress test
+
+`node tests/stress.cjs` runs: random tappers with a failing network, 404 damaged live answers, 60 starts with hostile saved data, 29 strange addresses, every hour, new year and leap day, a server that hangs or sends 29 MB, 480 screens in a row for memory, 80 style changes on a phone six times slower, and 288 screens in all styles from 280 to 1,920 px. Never run it against the real live server.

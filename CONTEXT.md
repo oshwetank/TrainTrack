@@ -12,7 +12,8 @@ Rules that still hold:
 - Station boards include outstation trains and locals that are only on the live board, because they use the same platforms.
 - `js/platforms.js` holds platforms seen on saved live boards. They show as "usually".
 - `data/*.json` comes only from `tools/build_data.py`. Fix the source or the script, not the output.
-- Change `VERSION` (js/config.js) and `CACHE` (sw.js) together.
+- Change `VERSION` (js/config.js), `CACHE` (sw.js) and the versions in `native/` together.
+- Before a release run `tests/stress.cjs`, never against the real live server. The store answers in `store/README.md` and `privacy.html` must stay true: no trackers, no location sent.
 - `js/engine.js` has no screen code, so it can be tested alone.
 - Colours come from the tokens at the top of `css/app.css`. Line colours come from the data. Train liveries are in `css/app.css` and `js/coaches.js`.
 - All text from data goes through `esc()`.
@@ -20,10 +21,10 @@ Rules that still hold:
 
 - Every screen must say something the rider can act on, first. The city map with all trains was removed in 2.1.0 because the owner found it useless. Do not bring it back. A still train picture is also out.
 - The moving window (`js/world/`, 3.0.0) stays because the owner asked for it. It shows the real place, hour and train type of the screen on top of it. It must never slow the app, cover a control or claim to be live. How and why: `docs/DESIGN.md`.
-- The five styles (4.0.0) must be different art forms, not one drawing in new colours: the owner asked for this twice. Each has its own drawing code in `js/world/styles.js`. Never copy an artwork, character or logo.
+- The eight styles must be different art forms, not one drawing in new colours: the owner asked for this twice. Each has its own drawing code in `js/world/styles.js` or `heroes.js`. The heroes are our own. Never copy an artwork, character or logo.
 - Small pictures and words about places live in `js/world/places.js`. Add a line only if you are sure it is true.
 - Going to a new screen adds one history entry, so Back always works: train, list, home. Never call `draw` from `tick` and `tick` from `draw` (that loop crashed 2.0.0).
 - Coach positions are shown only with a source (`docs/RESEARCH.md`).
-- Every APK must be tested as an update over 1.9.2: its service worker kept showing the old screens. `tools/android/` holds the fix (`start/` goes into the APK's web folder). Never register a service worker inside the Android app.
+- Every APK must be tested as an update over 1.9.2: its service worker kept showing the old screens. `native/` holds the fix (`start/` goes into the APK's web folder). Never register a service worker inside the Android app.
 
 Decisions, sources and gaps: `docs/RESEARCH.md`.

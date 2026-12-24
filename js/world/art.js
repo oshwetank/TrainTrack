@@ -2,6 +2,7 @@
    painted by a "pen". The pen asks the chosen style (styles.js) how to fill, line and pattern it. */
 import { WORLDS, rgb, mix, css } from './sky.js';
 import { STYLES, trim, bold, rnd } from './styles.js';
+import './heroes.js';
 export { rnd };
 
 /* x to the right, y up from the ground. */
@@ -128,7 +129,7 @@ export const COACH = 118;
 export function coach(p, kind, front, back) {
   const T = p.world, [a, b, c] = LIV[kind].map(rgb).map(x => T === 'print' ? mix(x, [150, 158, 160], .2) : x), W = COACH - 2, ac = kind === 'silver' || kind === 'metro', H = 39, lit = p.L.lit > .3; p.r(5, 3, W - 10, 5, 'dark', 1, true);
   const d = front ? (ac ? `M0 -8v-${H - 3}q0 -3 3 -3h${W - 24}q12 1 17 16l4 14q0 8 -4 12Z` : `M0 -8v-${H - 3}q0 -3 3 -3h${W - 10}q6 0 6.500 7l.5 ${H - 7}Z`) : `M0 -8v-${H - 3}q0 -3 3 -3h${W - 6}q3 0 3 3v${H - 3}Z`;
-  p.s(d, a, 0, 8, W, H); const g = p.g; g.save(); g.clip(new Path2D(d)); p.r(-2, 8, W + 4, 6, b, 0, true); p.r(-2, 38, W + 4, ac ? 2 : 5, b, 0, true); if (!ac) p.r(-2, 25, W + 4, 1.500, b, 0, true); if (T !== 'comic' && T !== 'print') { trim(p, -2, 21, W + 4, 7); trim(p, -2, 45, W + 4, 6); }
+  p.s(d, a, 0, 8, W, H); const g = p.g; g.save(); g.clip(new Path2D(d)); p.r(-2, 8, W + 4, 6, b, 0, true); p.r(-2, 38, W + 4, ac ? 2 : 5, b, 0, true); if (!ac) p.r(-2, 25, W + 4, 1.500, b, 0, true); if (!p.S.plain) { trim(p, -2, 21, W + 4, 7); trim(p, -2, 45, W + 4, 6); }
   const door = kind === 'blue' ? [6, W - 17] : [16, 52, 88], glass = lit ? 'lit' : 'glass';
   if (ac) p.r(-2, 22, front ? W - 13 : W + 4, 12, 'dark', 0, true); for (let x = 3; x < W - (front ? 20 : 6); x += ac ? 9 : 7) if (!door.some(q => x > q - 7 && x < q + 13)) p.r(x, ac ? 23 : 22, ac ? 7.500 : 4.500, ac ? 10 : 11, glass, 1, true);
   for (const x of door) if (!front || x < W - 24) { if (ac || kind === 'blue') { p.r(x - .5, 10, 13, 26, c, 1, true); p.r(x + 1, 21, 4.600, 11, glass, 1, true).r(x + 6.600, 21, 4.600, 11, glass, 1, true); p.l([[x + 6, 10], [x + 6, 36]], 'dark', .8); } else { p.r(x, 9, 12, 27, lit ? 'lit' : 'dark', 1, true); if (rnd(x * 7 + (front ? 1 : 2)) > .25) { p.r(x + 2, 9, 5, 15, x % 3 ? 'f' : 'b', 2, true).c(x + 4.500, 27, 2.900, 'skin', true); } p.l([[x + 6, 10], [x + 6, 35]], 'metal', 1); } }

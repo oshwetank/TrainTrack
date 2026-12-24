@@ -18,19 +18,23 @@
  *         NEGATIVE_TTL_S — so repeated questions don't reach RailRadar;
  *       · after a 429 nothing calls upstream until Retry-After (or
  *         QUOTA_BACKOFF_S); this state survives the object being evicted;
+ *   - asks RailRadar at most DAILY_LIMIT times a day (or the DAILY_LIMIT
+ *     variable), whoever is asking, so nobody can use up the month at once;
+ *   - ignores every query parameter: the question is fixed per route, so
+ *     changing the address cannot get past the cache;
  *   - rate limits each IP to RATE_LIMIT_REQUESTS per minute.
  * All in-memory maps are bounded (MAX_ENTRIES, oldest evicted first).
  *
  * Security:
- *   - Only allows requests from ALLOWED_ORIGINS
+ *   - Only allows requests from ALLOWED_ORIGINS. That stops other websites, not
+ *     programs, which can send any Origin: the limits above are the real guard
  *   - API key never exposed to client
  */
 
 const ALLOWED_ORIGINS = [
   'https://oshwetank.github.io',
-  'http://localhost:3000',   // local dev
+  'capacitor://localhost', // the iPhone app
   'http://localhost:3737',   // local dev (CONTEXT.md: npx serve . --listen 3737)
-  'http://127.0.0.1:5500',  // Live Server dev
 ];
 
 const RAILRADAR_BASE = 'https://api.railradar.in/v1';
@@ -53,18 +57,19 @@ export const KNOWN_STATIONS = new Set([
 /* Endpoints the app may call, as paths after /proxy. Anything else is 404. */
 export const ROUTES = [
   /* Live station board: /v1/stations/{code}/live?hours=2 */
-  { re: /^\/stations\/([A-Za-z0-9_]{1,10})\/live$/, params: ['hours'],
+  { re: /^\/stations\/([A-Za-z0-9_]{1,10})\/live$/, query: '?hours=2',
     allow: m => KNOWN_STATIONS.has(m[1].toUpperCase()),
     build: m => `/stations/${m[1].toUpperCase()}/live` },
   /* Live running status for one train: /v1/trains/{number}/live */
-  { re: /^\/trains\/([0-9A-Za-z_-]{1,20})\/live$/, params: ['haltsOnly'],
+  { re: /^\/trains\/(\d{5})\/live$/, query: '',
     allow: () => true,
-    build: m => `/trains/${encodeURIComponent(m[1])}/live` },
+    build: m => `/trains/${m[1]}/live` },
 ];
 
 const CACHE_TTL_S     = 120;   /* share one upstream answer for 2 minutes */
 const NEGATIVE_TTL_S  = 600;   /* remember 400/404 answers for 10 minutes */
 const QUOTA_BACKOFF_S = 1800;  /* after a 429 with no Retry-After */
+const DAILY_LIMIT     = 150;   /* questions to RailRadar per day, UTC */
 const MAX_ENTRIES     = 500;   /* bound for every in-memory map */
 
 const RATE_LIMIT_REQUESTS = 60;
@@ -115,21 +120,28 @@ export function matchRoute(path) {
  * runs exactly one instance of it for the whole deployment.
  * get() resolves to { status, body?, retryAfter?, cache, quota }.
  */
-export function createGate({ fetchImpl, apiKey, now = () => Date.now(), storage = null }) {
+export function createGate({ fetchImpl, apiKey, now = () => Date.now(), storage = null, dailyLimit = DAILY_LIMIT }) {
   const answers  = createTtlCache(MAX_ENTRIES);
   const inflight = new Map();
   let blockedUntil = 0;
   let quota = null;
-  let loaded = !storage;
+  let spent = { day: 0, n: 0 };
+  let loading = null;
 
-  async function load() {
-    if (loaded) return;
-    loaded = true;
+  /* Everyone waits for the same load, so nobody slips past a saved backoff. */
+  const load = () => loading ??= storage ? restore() : Promise.resolve();
+  async function restore() {
+    spent = (await storage.get('spent')) ?? spent;
     blockedUntil = (await storage.get('blockedUntil')) ?? 0;
     quota = (await storage.get('quota')) ?? null;
   }
 
   async function upstream(url, key) {
+    const day = Math.floor(now() / 86_400_000);
+    if (spent.day !== day) spent = { day, n: 0 };
+    if (spent.n >= dailyLimit) return { status: 429, retryAfter: Math.ceil(((day + 1) * 86_400_000 - now()) / 1000) };
+    spent.n++;
+    await storage?.put('spent', spent);
     let res;
     try {
       res = await fetchImpl(url, {
@@ -152,7 +164,7 @@ export function createGate({ fetchImpl, apiKey, now = () => Date.now(), storage 
     }
 
     if (res.status === 429) {
-      const retry = Number(res.headers.get('Retry-After')) || QUOTA_BACKOFF_S;
+      const asked = Number(res.headers.get('Retry-After')), retry = asked > 0 ? Math.min(asked, 86_400) : QUOTA_BACKOFF_S;
       blockedUntil = now() + retry * 1000;
       await storage?.put('blockedUntil', blockedUntil);
       return { status: 429, retryAfter: retry };
@@ -185,6 +197,7 @@ export class RailRadarGate {
       fetchImpl: (url, opts) => fetch(url, opts),
       apiKey: env.RAILRADAR_API_KEY,
       storage: ctx.storage,
+      dailyLimit: Number(env.DAILY_LIMIT) || DAILY_LIMIT,
     });
   }
 
@@ -221,6 +234,7 @@ function isRateLimited(ip) {
 }
 
 function corsHeaders(origin) {
+  if (!ALLOWED_ORIGINS.includes(origin)) return { 'Vary': 'Origin' };   /* never echo a stranger's address */
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -238,6 +252,7 @@ function errorResponse(status, message, origin, extra = {}) {
       status,
       headers: {
         'Content-Type': 'application/json',
+        'X-Content-Type-Options': 'nosniff',
         ...corsHeaders(origin),
         ...extra,
       },
@@ -255,6 +270,7 @@ function gateResponse(answer, origin) {
         status: 200,
         headers: {
           'Content-Type': 'application/json',
+          'X-Content-Type-Options': 'nosniff',
           'Cache-Control': `public, max-age=${CACHE_TTL_S}`,
           ...corsHeaders(origin),
           ...extra,
@@ -294,18 +310,15 @@ export default {
       return errorResponse(403, 'Origin not allowed', origin);
     }
 
-    // Only the endpoints the app uses, known stations, known parameters
+    // Only the endpoints the app uses and known stations; parameters are ours
     const path = url.pathname.replace(/^\/proxy/, '');
     const found = matchRoute(path);
     if (!found) {
       return errorResponse(404, 'Unknown endpoint', origin);
     }
     const { route, match } = found;
-    const search = new URLSearchParams();
-    route.params.forEach(p => { if (url.searchParams.has(p)) search.set(p, url.searchParams.get(p)); });
-    const qs = search.toString();
     const upstreamPath = route.build(match);
-    const upstreamUrl = `${RAILRADAR_BASE}${upstreamPath}${qs ? '?' + qs : ''}`;
+    const upstreamUrl = `${RAILRADAR_BASE}${upstreamPath}${route.query}`;
 
     // Rate limiting by IP
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
@@ -315,7 +328,7 @@ export default {
 
     // Everything else — cache, shared requests, quota backoff — is global
     try {
-      return gateResponse(await askGate(env, upstreamUrl, `${upstreamPath}?${qs}`), origin);
+      return gateResponse(await askGate(env, upstreamUrl, upstreamPath), origin);
     } catch {
       return errorResponse(502, 'Live data gate unavailable', origin);
     }

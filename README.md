@@ -11,7 +11,7 @@ Not an official railway app. Positions follow the timetable unless the screen sa
 ```
 python3 -m http.server 3737
 ```
-Then open http://localhost:3737. There is nothing to install or build. Add `?at=2026-12-23T08:20` to the address to see the app at another time.
+Then open http://localhost:3737. There is nothing to install or build. Add `?at=2026-12-23T08:20` to the address to see the app at another time (only on your own computer).
 
 ## What is where
 
@@ -19,14 +19,15 @@ Then open http://localhost:3737. There is nothing to install or build. Add `?at=
 |---|---|
 | `js/engine.js` | The railway: which trains run, where they are, trip planning. No screen code |
 | `js/views/` | The screens |
-| `js/world/` | The moving window: sky, landmarks, trains, the four styles, words about each place, sounds |
+| `js/world/` | The moving window: sky, landmarks, trains, the eight styles, words about each place, sounds |
 | `js/ride.js` | The train you chose: get-off alert, GPS |
 | `js/coaches.js` | Train shapes and the coach guide |
 | `js/live.js`, `js/config.js` | Live delays, and the settings for them |
 | `data/` | The timetables (made by `tools/build_data.py`, do not edit by hand) |
 | `proxy/` | Small Cloudflare server that keeps the RailRadar key secret |
 | `tools/subset_marathi.py` | Trims the Marathi font to the names in use. Run it again when you add a Marathi name |
-| `tools/android/` | The two files that differ from a plain Capacitor 7 Android project (with `@capacitor/app`) |
+| `native/` | The Android and iPhone apps (Capacitor 8) |
+| `store/` | Texts, pictures and steps for Google Play and the App Store |
 | `tests/` | Checks |
 
 ## Live running
@@ -48,15 +49,20 @@ If the live server fails or its free limit runs out, the app goes back to the ti
 node --test tests/*.test.mjs
 node tests/app.e2e.cjs        # needs Playwright and the local server above
 node tests/android-update.cjs  # new Android app over the old one
+node tests/stress.cjs         # tries hard to break it, about 2 minutes
 ```
 
 ## The look
 
-Five styles (Clear Line comic, Mewar Court miniature, Pattachitra, Horn OK Please truck art, Monsoon Print woodblock), all painted by code, so the pictures add no image files. The window behind each screen shows the station, hour and train you are looking at. Why it looks this way, and the sources: [docs/DESIGN.md](docs/DESIGN.md).
+Eight styles: Clear Line comic, Mewar Court miniature, Pattachitra, Horn OK Please truck art, Monsoon Print woodblock, and three superhero-comic styles with our own Mumbai heroes (Pop Dhamaka, Midnight Ink, Sky Deco). All painted by code, so the pictures add no image files. The window behind each screen shows the station, hour and train you are looking at. Why it looks this way, and the sources: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Release a new version
 
-Change the version in `js/config.js` and `CACHE` in `sw.js` together. If you add a file, add it to the list in `sw.js`.
+Change the version in `js/config.js`, `CACHE` in `sw.js`, `native/android/app/build.gradle` and the Xcode project together. If you add a file, add it to the list in `sw.js`.
+
+## Phones
+
+Android: install the APK. iPhone, iPad, Windows, Mac, Linux: open the web address and choose Add to Home Screen or Install. An APK never works on an iPhone. Store releases: [store/README.md](store/README.md). Security check: [docs/SECURITY.md](docs/SECURITY.md). Privacy: [privacy.html](privacy.html).
 
 ## Licence
 

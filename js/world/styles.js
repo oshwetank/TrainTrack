@@ -1,4 +1,4 @@
-/* Five ways of painting. A style is not a set of colours: each one has its own line, its own
+/* Five ways of painting; three more, with heroes, are in heroes.js. A style is not a set of colours: each one has its own line, its own
    way to fill a surface, and its own trees, clouds, water, people, houses and borders.
    Every function gets a pen `p` (see art.js). x runs right, y runs up from the ground. */
 import { mix, css } from './sky.js';
@@ -253,6 +253,7 @@ export function rim(g, W, H, world, tr) {
   const w = 8, side = (x, flip) => { g.save(); g.translate(x, 0); if (flip) g.scale(-1, 1); g.beginPath(); g.rect(0, 0, w, H); g.clip(); g.scale(w / BAND, w / BAND); g.transform(0, 1, 1, 0, 0, 0); g.fillStyle = bandFill(g, world); g.fillRect(0, 0, H * BAND / w, BAND); g.restore(); };
   if (world === 'comic') { g.fillStyle = '#fffdf6'; g.fillRect(0, 0, 5, H); g.fillRect(W - 5, 0, 5, H); g.fillStyle = '#17171c'; g.fillRect(5, 0, 2, H); g.fillRect(W - 7, 0, 2, H); return; }
   if (world === 'print') { g.fillStyle = '#efe8d5'; g.fillRect(0, 0, 6, H); g.fillRect(W - 6, 0, 6, H); g.fillStyle = 'rgba(38,52,74,.8)'; g.fillRect(6, 0, 1, H); g.fillRect(W - 7, 0, 1, H); return; }
-  side(0, false); side(W, true); g.fillStyle = css(INK[world], .7); g.fillRect(w, 0, 1.200, H); g.fillRect(W - w - 1.200, 0, 1.200, H);
+  if (world === 'ink') { g.fillStyle = '#0c0c10'; g.fillRect(0, 0, 6, H); g.fillRect(W - 6, 0, 6, H); return; }
+  side(0, false); side(W, true); g.fillStyle = css(STYLES[world].ink, .7); g.fillRect(w, 0, 1.200, H); g.fillRect(W - w - 1.200, 0, 1.200, H);
 }
-export const STYLES = Object.fromEntries(Object.keys(INK).map(k => [k, { ink: INK[k], line: LINE[k], fill: FILL[k], pat: fillP, tree: TREE[k], palm, water: WATER[k], sky: SKY[k], cloud: CLOUD[k], far: FAR[k], house: HOUSE[k], man: MAN[k], street: STREET[k], mid: { comic: 0, mewar: 0, patta: 0, truck: 0, print: .1 }[k], back: { comic: .5, mewar: .08, patta: 0, truck: .06, print: 0 }[k] }]));
+export const STYLES = Object.fromEntries(Object.keys(INK).map(k => [k, { ink: INK[k], line: LINE[k], fill: FILL[k], pat: fillP, tree: TREE[k], palm, water: WATER[k], sky: SKY[k], cloud: CLOUD[k], far: FAR[k], house: HOUSE[k], man: MAN[k], street: STREET[k], mid: { comic: 0, mewar: 0, patta: 0, truck: 0, print: .1 }[k], plain: k === 'comic' || k === 'print', back: { comic: .5, mewar: .08, patta: 0, truck: .06, print: 0 }[k] }]));

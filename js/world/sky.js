@@ -51,6 +51,21 @@ export const WORLDS = {
     sky: S(['#1c2c48', '#2a4263', '#4c6a82', '#1f3152', .5, '#3f5a76', 1], ['#7a7f95', '#b9a3a3', '#e9c7a6', '#7a7088', .22, '#d8c2b8', .5], ['#4d7088', '#7e9ea8', '#d2d8ca', '#c9d6d4', .1, '#8aa5ae', 0], ['#517589', '#82a2ab', '#d6dbcd', '#d3dcd8', .08, '#8ca8b0', 0], ['#5d6f88', '#b08c86', '#eebf8c', '#b07a66', .18, '#ecd0b2', .2], ['#38486a', '#83708a', '#d08f78', '#46466a', .36, '#a08a9a', .9]),
     role: { a: '#d9b36a', b: '#b8513c', c: '#5f8a8c', d: '#e6dcc2', e: '#cf9c86', f: '#6f86a0', roof: '#56687c', stone: '#bdb8a6', leaf: '#3d5f56', leaf2: '#76906c', trunk: '#6d5a4a', water: '#34618a', metal: '#74828c', sand: '#dcc79a', dark: '#27303e', glass: '#4a5a6a', lit: '#f6d98a', ground: '#8a917f', bed: '#a39c88', white: '#f3eedd', sign: '#ffcf1f', signInk: '#17130a', skin: '#c79674' },
   },
+  pop: {
+    name: 'Pop Dhamaka', hero: 'Dabba Dash', line: 'Action comic: big printed dots, thick lines, and Dabba Dash racing over the rooftops',
+    sky: S(['#33209a', '#4a2cb4', '#8a3cc4', '#2a1a86', .3, '#5a44c0', 1], ['#c03a9a', '#ee6a8a', '#ffc24a', '#a03a90', .1, '#ffc6d6', .5], ['#16b4c4', '#48c8cc', '#fff08a', '#ffffff', 0, '#ffffff', 0], ['#12a6d0', '#40c0dc', '#ffee7a', '#ffffff', 0, '#ffffff', 0], ['#f0447a', '#ff7a5a', '#ffd84a', '#e84a6a', .06, '#ffe2c0', .2], ['#6a22a8', '#b22c9c', '#ff7a5a', '#5a1f9a', .22, '#e27ac0', 1]),
+    role: { a: '#ffd91f', b: '#e8237f', c: '#12a89c', d: '#ffe9b8', e: '#ff8fb8', f: '#6a50d8', roof: '#f26a1f', stone: '#cfc4f0', leaf: '#1fa04a', leaf2: '#96cc2a', trunk: '#8a4a2a', water: '#1c8fdc', metal: '#9aa6c8', sand: '#ffdf8a', dark: '#1c1236', glass: '#3a4c9c', lit: '#fff27a', ground: '#b7a6e6', bed: '#e09ab8', white: '#fffdf6', sign: '#ffcf1f', signInk: '#17130a', skin: '#b9723f' },
+  },
+  ink: {
+    name: 'Midnight Ink', hero: 'Signal Didi', line: 'Noir comic: black ink, white paper, one red, and Signal Didi above the tracks',
+    sky: S(['#1c1d24', '#24252d', '#3a3b45', '#1c1d24', .24, '#3c3d47', 1], ['#8d8a88', '#aaa5a0', '#dcd4ca', '#8d8a88', .08, '#c4beb6', .5], ['#d5d1c8', '#dedad1', '#f1eee6', '#ffffff', 0, '#bab5ab', 0], ['#dad6cd', '#e2ded5', '#f4f1ea', '#ffffff', 0, '#bfbab0', 0], ['#b9aea4', '#ccc0b4', '#ecdccb', '#b9aea4', .04, '#9d938a', .15], ['#4c484c', '#6d6566', '#b39a8e', '#4c484c', .16, '#857a78', 1]),
+    role: { a: '#efeadf', b: '#d8322a', c: '#c9c5bb', d: '#f1eee6', e: '#dcd7cc', f: '#a8a59d', roof: '#77756f', stone: '#d3cfc5', leaf: '#3c3c40', leaf2: '#5a5a5c', trunk: '#4a4848', water: '#16171c', metal: '#8a8982', sand: '#dad4c5', dark: '#101014', glass: '#24242a', lit: '#fff8e2', ground: '#b5b1a7', bed: '#8f8c84', white: '#f8f5ee', sign: '#ffcf1f', signInk: '#17130a', skin: '#dccdb8' },
+  },
+  glide: {
+    name: 'Sky Deco', hero: 'Patang', line: '1930s poster: airbrushed towers, search beams, and Patang riding a giant kite',
+    sky: S(['#0a2a3a', '#10404e', '#2a6a72', '#0c2e40', .4, '#4c8088', 1], ['#5a7f94', '#c99a92', '#f6cda0', '#7a7890', .14, '#f4d8c4', .5], ['#3f9aa6', '#8cc4bc', '#f4e8c8', '#ffffff', 0, '#fff8e8', 0], ['#2f8c9e', '#82c0bc', '#f2e8ca', '#ffffff', 0, '#fff8e8', 0], ['#3a7482', '#d99a72', '#fbd49a', '#d08a62', .12, '#ffe6c2', .2], ['#1c3c56', '#7a5a7c', '#ea9a74', '#2c3c5c', .3, '#c49a9c', 1]),
+    role: { a: '#e8b27a', b: '#c4553f', c: '#2f8a8c', d: '#f2e2c2', e: '#e9b8a0', f: '#4f8794', roof: '#a8543f', stone: '#dccdb0', leaf: '#2c7466', leaf2: '#6fa57e', trunk: '#5c4638', water: '#1d7488', metal: '#8aa0a4', sand: '#eccf98', dark: '#0f2f38', glass: '#255460', lit: '#ffe6a0', ground: '#b9c4a8', bed: '#a8a08c', white: '#fdf6e6', sign: '#ffcf1f', signInk: '#17130a', skin: '#b97c54' },
+  },
 };
 export const ORDER = Object.keys(WORLDS);
 
