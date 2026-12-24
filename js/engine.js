@@ -111,6 +111,8 @@ export class Net {
     const f = tr.pat.stopAt[a], g = tr.pat.stopAt[b], span = g - f + 1, skip = span - (b - a + 1);
     return skip === 0 ? 'Slow' : skip / span > .3 || (g - f > 3 && skip / span > .22) ? 'Fast' : 'Semi-fast';
   }
+  /* Which way a train goes from its stop `k`: line number, then towards the start (u) or end (d) of the line. */
+  side(tr, k) { const L = this.lines[tr.line], at = tr.pat.stopAt[k], a = tr.pat.full[at], b = tr.pat.full[at + 1]; for (const br of L.br) { const i = br.indexOf(a), j = br.indexOf(b); if (i >= 0 && j >= 0) return `${L.i}${j > i ? 'd' : 'u'}`; } return `${L.i}d`; }
   key(tr, day) { return `${tr.id}|${day}`; }
   delay(tr, day) { const k = `${tr.id}|${day}`; return this.manual.get(k) ?? this.delays.get(k) ?? 0; }
 

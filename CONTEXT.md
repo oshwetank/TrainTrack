@@ -7,6 +7,10 @@ Rules that still hold:
 - Light, fast and offline first. Running costs stay at or near zero.
 - The RailRadar key never appears in app code or in git. It is a Cloudflare Worker secret.
 - Never show a guess as live. Every position says where it comes from.
+- The live feed has gaps. On 24 December 2026 it left out the 10:36 Borivali to Churchgate, which was still boarding at 10:50, and its own report said "10 minutes early". So: a report more than 2 minutes early is not used, and a train the board says nothing about stays in the list for as long as others are late (`unseen` in `js/live.js`). Never hide a train because the feed is silent.
+- Cards show where a train starts and ends. Local train numbers are not shown, except when someone searches by number.
+- Station boards include outstation trains and locals that are only on the live board, because they use the same platforms.
+- `js/platforms.js` holds platforms seen on saved live boards. They show as "usually".
 - `data/*.json` comes only from `tools/build_data.py`. Fix the source or the script, not the output.
 - Change `VERSION` (js/config.js) and `CACHE` (sw.js) together.
 - `js/engine.js` has no screen code, so it can be tested alone.

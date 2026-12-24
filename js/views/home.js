@@ -1,5 +1,5 @@
 /* Start here: where from, where to, and your usual routes one tap away. */
-import { esc, icon, $, T, TT, dateLine, mr, toast, choosePlace, locate, locateError, set, describe, pfTile, trainHref, mins } from '../ui.js';
+import { route, esc, icon, $, T, TT, dateLine, mr, toast, choosePlace, locate, locateError, set, describe, pfTile, trainHref, mins } from '../ui.js';
 import { store, save, remember } from '../store.js';
 import { dayOf } from '../engine.js';
 import { platform, progress, isLive } from '../live.js';
@@ -39,7 +39,7 @@ export function homeView(ctx) {
   const find = quiet => locate().then(xy => whereAmI(net, xy)).then(p => { spot = p; if (!el.isConnected) return; outside(); if (!quiet) { save({ here: true }); toast(p.km < 1.5 ? `You are at ${p.name}` : `Nearest to you: ${p.name}`); } }, e => { if (!quiet) toast(locateError(e)); });
   function rideBody(r) {
     const n = now(), late = net.delay(r.tr, r.day), dep = r.dep + late, on = n >= dep, left = (on ? r.arr + late : dep) - n;
-    return `<span><b>${T(r.dep)} ${net.pace(r.tr, r.a, r.b).toLowerCase()} to ${esc(net.stations[r.tr.pat.stops.at(-1)].name)}</b><span class="small" style="display:block">${esc(describe(r.tr, r.day, n, on ? r.b : r.a))}</span><span class="small" style="display:block">${on ? 'Get off at' : 'Reaches'} ${esc(net.stations[on ? r.to : r.from].name)} ${left < 1 ? 'now' : `in ${mins(Math.floor(left))}`}${isLive(net, r.tr, r.day) ? ', live' : ', by timetable'}</span></span>${pfTile(platform(net, r.tr, r.day, on ? r.to : r.from))}`;
+    return `<span><b>${T(r.dep)} ${route(r.tr)}</b><span class="small" style="display:block">${esc(describe(r.tr, r.day, n, on ? r.b : r.a))}</span><span class="small" style="display:block">${on ? 'Get off at' : 'Reaches'} ${esc(net.stations[on ? r.to : r.from].name)} ${left < 1 ? 'now' : `in ${mins(Math.floor(left))}`}${isLive(net, r.tr, r.day) ? ', live' : ', by timetable'}</span></span>${pfTile(platform(net, r.tr, r.day, on ? r.to : r.from))}`;
   }
   const choose = k => choosePlace(k === 'from' ? 'Where from?' : 'Where to?', p => {
     remember(p.code); const other = k === 'from' ? 'to' : 'from'; save({ [k]: p.code, ...(store[other] === p.code ? { [other]: null } : {}) }); draw();

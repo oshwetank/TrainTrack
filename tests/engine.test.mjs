@@ -1,7 +1,8 @@
 /* The engine against the real data files. Run: node --test tests/*.test.mjs */
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 import { Net, Outstation, MODE, clock, dowOf, dayOf } from '../js/engine.js';
-import { readBoard, readTrain, applyBoard, applyTrain, platform, progress, live, off } from '../js/live.js';
+import { readBoard, readFar, readTrain, applyBoard, applyTrain, platform, progress, unseen, isLive, live, off } from '../js/live.js';
+import { useNet, stopsLine, route, trainCard } from '../js/ui.js';
 import { split } from '../js/views/trains.js';
 import { coachPlan, outbound } from '../js/coaches.js';
 const J = f => JSON.parse(fs.readFileSync(new URL(`../${f}`, import.meta.url)));
@@ -54,6 +55,31 @@ test('live: Borivali board of 23 December, matched by number or by start, end an
   const { left, ahead } = split(n, n.departures(P('BVI').members, now - 180, now + 60, P('CCG').members), now); assert.ok(ahead.some(x => x.l.tr === t) && !left.some(x => x.l.tr === t)); assert.ok(left.length); for (let i = 1; i < ahead.length; i++) assert.ok(ahead[i].exp >= ahead[i - 1].exp); assert.ok(k >= 0);
   // reported "upcoming" when checked, so it cannot have left before that
   for (const x of ahead) if (progress(n, x.l, now) === 'due') assert.ok(x.exp <= now);
+});
+/* 24 December 2026, 10:52 at Borivali. The 10:36 fast to Churchgate was still boarding on platform 4.
+   The board left it out, and its own report said "10 minutes early". The app hid it. */
+test('live: a train the board leaves out stays in the list while others are late', () => {
+  const n = fresh(), THU = DAY(2026, 12, 24), now = at(THU, 10, 52), j = J('tests/fixtures/board-BVI-gaps.json'), rows = readBoard(j), t = n.trains.find(x => x.no === '90358'), B = P('BVI').members; off(n); useNet(n);
+  assert.ok(!rows.some(r => r.no === '90358')); applyBoard(n, rows, now, 'BVI', readFar(j));
+  const l = n.departures(n.place('BVI').members, now - 60, now + 60, n.place('CCG').members).find(x => x.tr === t), u = unseen(n, l, now); assert.equal(clock(l.dep), '10:36'); assert.ok(u.usual >= 11 && u.usual <= 17, `others are ${u.usual} late`);
+  const { ahead, left } = split(n, n.departures(n.place('BVI').members, now - 180, now + 60, n.place('CCG').members), now); assert.ok(ahead.some(x => x.l === ahead.find(y => y.l.tr === t)?.l && x.l.tr === t)); assert.ok(!left.some(x => x.l.tr === t));
+  const h = trainCard(l, now, { state: progress(n, l, now) }).html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); assert.match(h, /Borivali → to Churchgate/); assert.match(h, /not seen yet/); assert.match(h, /may still be coming/); assert.ok(!/90358/.test(h)); assert.ok(!isLive(n, t, THU), 'never shown as live');
+  assert.equal(progress(n, l, at(THU, 11, 5)), 'left', 'but not for ever');
+  // reported gone here: gone, even after the board stops listing it
+  const g = [...live.gone.keys()].map(k => k.split('|')).find(([id]) => n.trains[id].no === '90362'); assert.ok(g); applyBoard(n, rows.filter(r => r.no !== '90362'), now, 'BVI'); const x = n.departures(n.place('BVI').members, now - 60, now, n.place('CCG').members).find(y => y.tr.no === '90362'); assert.equal(progress(n, x, now), 'left'); assert.ok(B.length); off(n);
+});
+test('live: a local reported 10 minutes early is not believed', () => {
+  const n = fresh(), THU = DAY(2026, 12, 24), now = at(THU, 10, 52), t = n.trains.find(x => x.no === '90358'), g = readTrain(n, t, THU, J('tests/fixtures/train-90358-early.json'), now); off(n);
+  assert.equal(g.delay, null); assert.equal(g.odd, true); assert.equal(g.seen, null); assert.equal(g.platforms.get('BVI'), '4'); applyTrain(n, t, THU, g, now); assert.equal(n.delay(t, THU), 0); assert.ok(!isLive(n, t, THU)); assert.deepEqual(platform(n, t, THU, P('BVI').i), { n: '4', now: true }); off(n);
+});
+test('live: outstation trains and unknown locals on the board are kept, with platform and delay', () => {
+  const n = fresh(), now = at(DAY(2026, 12, 24), 10, 52), j = J('tests/fixtures/board-BVI-gaps.json'), far = readFar(j); off(n); applyBoard(n, readBoard(j), now, 'BVI', far); assert.equal(far.length, 12);
+  const pf = new Set(live.far.map(r => r.platform)); for (const p of ['7', '8', '9', '10']) assert.ok(pf.has(p), `platform ${p}`);
+  const s = live.far.find(r => r.no === '12479'); assert.equal(clock(s.dep), '10:45'); assert.equal(clock(s.exp), '11:54'); const e = live.extra.find(r => r.no === '90412'); assert.deepEqual([e.from, e.to, clock(e.dep)], ['Borivali', 'Churchgate', '11:47']); assert.deepEqual(readFar({}), []); off(n); assert.equal(live.far.length + live.extra.length, 0);
+});
+test('stops are said the way people say them', () => {
+  useNet(net); const t = train('90358'), say = stopsLine(t); assert.match(say, /^All stops to Andheri, then Bandra, Dadar, then every stop from Mumbai Central\. Skips Ram Mandir$/); assert.match(route(t), /^Borivali .*Churchgate$/);
+  for (const x of net.trains) for (const [a, b] of [[0, x.t.length - 1], [x.t.length >> 1, x.t.length - 1], [0, 1]]) if (b > a) { const w = stopsLine(x, a, b); assert.ok(w && !/undefined|, then $|^, /.test(w), `${x.no}: ${w}`); }
 });
 test('live: one train says where it was last seen, and a different train with its number is refused', () => {
   const n = fresh(), now = at(WED, 21, 3), t = n.trains.find(x => x.no === '90892'), j = J('tests/fixtures/train-90892.json'), g = readTrain(n, t, WED, j, now); off(n);

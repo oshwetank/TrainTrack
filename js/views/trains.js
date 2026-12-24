@@ -1,9 +1,9 @@
 /* Trains between two stations: which platform, fast or slow, AC or not, where each one
    is, and the ones that have already gone (or should have, if they are not running late). */
-import { esc, icon, $, T, TT, mins, plural, dateShort, trainCard, patch, set, legChips, lineAccent, lineVars, trainHref, paceTag, pfTile, sheet, toast, endOf, header } from '../ui.js';
+import { esc, icon, $, T, TT, mins, plural, dateShort, trainCard, patch, set, legChips, lineAccent, lineVars, trainHref, paceTag, pfTile, sheet, toast, route, boardCard, header } from '../ui.js';
 import { store, save, rememberTrip } from '../store.js';
 import { dayOf, dowOf, dateOf } from '../engine.js';
-import { liveText, refreshBoard, progress, platform } from '../live.js';
+import { live, liveText, refreshBoard, progress, platform } from '../live.js';
 import { HOLIDAYS } from '../config.js';
 import { missing } from './pages.js';
 import { look, way, atPlatform, follow, windowHtml, postcard } from '../world/window.js';
@@ -45,7 +45,10 @@ export function tripView(ctx, [a, b]) {
     const reach = x => leaveAt !== null || !store.walk || x.exp >= n + store.walk, arr = x => x.l.arr + net.delay(x.l.tr, x.l.day), best = ahead.filter(reach).reduce((p, x) => !p || arr(x) < arr(p) ? x : p, null);
     let soonest = Infinity; const beat = new Map(); for (let i = ahead.length - 1; i >= 0; i--) { if (soonest < arr(ahead[i])) beat.set(ahead[i], soonest); soonest = Math.min(soonest, arr(ahead[i])); }
     const past = $('[data-left]', el); past.hidden = !left.length; patch($('.past', el), left.slice(0, early).reverse().map(x => trainCard(x.l, n, { state: 'left' }))); $('[data-act=early]', el).hidden = left.length <= early;
-    patch($('.next', el), ahead.slice(0, more).map(x => trainCard(x.l, n, { state: x.state, first: x === best, beaten: beat.get(x), soon: !reach(x) }))); $('[data-act=more]', el).hidden = ahead.length <= more;
+    // live trains to your stop that the timetable does not have
+    const plain = leaveAt === null && !picked.pace && !picked.kind && live.board?.place === f ? live.extra.filter(r => r.goal === t && r.type !== 'departed' && r.exp > n - 3) : [];
+    const cards = [...ahead.map(x => [x.exp, () => trainCard(x.l, n, { state: x.state, first: x === best, beaten: beat.get(x), soon: !reach(x) })]), ...plain.map(r => [r.exp, () => boardCard(r, n)])].sort((x, y) => x[0] - y[0]);
+    patch($('.next', el), cards.slice(0, more).map(x => x[1]())); $('[data-act=more]', el).hidden = ahead.length <= more;
     if (ahead.length) set(el, '[data-none]', ''); else { const next = net.departures(f.members, start(), start() + 1440, t.members).find(filter); set(el, '[data-none]', `<div class="empty"><h3>No ${picked.pace || picked.kind ? 'trains like that' : 'trains'} in the next 4 hours</h3>${next ? `<p>The next one leaves at ${TT(next.dep)}.</p>` : ''}${picked.pace || picked.kind ? '<button class="btn main" data-act="clear">Show all trains</button>' : next ? `<button class="btn main" data-act="jump" data-t="${next.dep}">Show trains from ${TT(next.dep)}</button>` : ''}</div>`); }
   }
   // ── trips with a change ──
@@ -60,7 +63,7 @@ export function tripView(ctx, [a, b]) {
     if (l.type === 'walk') return `<li class="walk">${icon('walk')}<span>${A === B ? `Change trains at ${A}` : `Walk from ${A} to ${B}`}, about ${Math.round(l.arr - l.dep)} min</span></li>`;
     if (l.type === 'metro') return `<li><a href="#/l/${net.lines[l.line].id}" class="leg2" style="${lineAccent(net.lines[l.line])}"><span class="t"><b>${T(l.dep)}</b><small>about</small></span><span><span class="n"><span class="lb" style="${lineVars(net.lines[l.line])}">${esc(net.lines[l.line].name)}</span></span><span class="to">Towards ${esc(net.stations[l.end].name)}</span><span class="d">${A} to ${B}, ${plural(l.b - l.a, 'stop')}. A train about every ${l.every} min</span></span></a></li>`;
     const late = net.delay(l.tr, l.day);
-    return `<li><a href="${trainHref(l)}" class="leg2" style="${lineAccent(net.lines[l.tr.line])}"><span class="t"><b>${T(l.dep + late)}</b>${late ? `<small class="${late > 0 ? 'late' : 'ok'}">${Math.abs(late)} min ${late > 0 ? 'late' : 'early'}</small>` : ''}</span><span><span class="n">${paceTag(net.pace(l.tr, l.a, l.b))}<span class="tag ${net.isAC(l.tr, l.day) ? 'ac">AC' : '">Non-AC'}</span>${net.isLadies(l.tr, l.day) ? '<span class="tag ladies">Ladies only</span>' : ''}</span><span class="to">${esc(endOf(l.tr).name)} train</span><span class="d">${A} to ${B}, reaches ${T(l.arr + late)}</span></span>${pfTile(platform(net, l.tr, l.day, l.from))}</a></li>`;
+    return `<li><a href="${trainHref(l)}" class="leg2" style="${lineAccent(net.lines[l.tr.line])}"><span class="t"><b>${T(l.dep + late)}</b>${late ? `<small class="${late > 0 ? 'late' : 'ok'}">${Math.abs(late)} min ${late > 0 ? 'late' : 'early'}</small>` : ''}</span><span><span class="n">${paceTag(net.pace(l.tr, l.a, l.b))}<span class="tag ${net.isAC(l.tr, l.day) ? 'ac">AC' : '">Non-AC'}</span>${net.isLadies(l.tr, l.day) ? '<span class="tag ladies">Ladies only</span>' : ''}</span><span class="to">${route(l.tr)}</span><span class="d">${A} to ${B}, reaches ${T(l.arr + late)}</span></span>${pfTile(platform(net, l.tr, l.day, l.from))}</a></li>`;
   }
   function when() {
     const iso = new Date(Math.floor(start()) * 60000).toISOString(), d = sheet('When are you leaving?', `<label class="field"><span>Day</span><input class="input" type="date" value="${iso.slice(0, 10)}"></label><label class="field"><span>Time</span><input class="input" type="time" value="${iso.slice(11, 16)}"></label><p class="note warn" role="alert" hidden></p><button class="btn main" data-ok>Show trains</button><button class="btn quiet" data-now>Leave now</button>`, true);

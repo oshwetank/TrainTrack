@@ -1,9 +1,9 @@
 /* The other screens: search, station, line, outstation, settings. */
-import { esc, icon, $, $$, T, TT, until, mins, plural, trainCard, patch, set, metroRow, lineAccent, lineVars, lineTitle, badge, toast, choosePlace, trainName, findPlaces, placeRow, locate, locateError, dayName, dateLine, DAYS, endOf, sheet, header } from '../ui.js';
+import { route, boardCard, esc, icon, $, $$, T, TT, until, mins, plural, trainCard, patch, set, metroRow, lineAccent, lineVars, lineTitle, badge, toast, choosePlace, findPlaces, placeRow, locate, locateError, dayName, dateLine, DAYS, endOf, sheet, header } from '../ui.js';
 import { store, save, wipe } from '../store.js';
 import { dayOf } from '../engine.js';
 import { VERSION, HOLIDAYS } from '../config.js';
-import { liveText, refreshBoard, off } from '../live.js';
+import { live, liveText, platform, refreshBoard, off } from '../live.js';
 import { split, boards } from './trains.js';
 import { look, tour, here, india, lineTour, placeOf, atPlatform, aboardFar, follow, windowHtml, postcard, worldPicker, paintPicker } from '../world/window.js';
 
@@ -16,7 +16,7 @@ export function searchView(ctx, [q0 = '']) {
     const P = findPlaces(q, 6), day = dayOf(now()), L = locals(q), far = ctx.out ? ctx.out.trains.filter(t => t.no.startsWith(q) || (q.length > 2 && t.name.toLowerCase().includes(q.toLowerCase()))).slice(0, 8) : [];
     if (!P.length && !L.length && !far.length) return `<div class="empty"><h2>Nothing matches “${esc(q)}”</h2><p>Try a station name, a station code such as BVI, or a train number.</p></div>`;
     return (P.length ? `<h2>Stations</h2><ul class="rows">${P.map(p => placeRow(p)).join('')}</ul>` : '') +
-      (L.length ? `<h2>Local trains</h2><ul class="rows">${L.map(t => `<li><a class="pick" href="#/t/${t.id}/${day}/0/${t.t.length - 1}"><span><b>${esc(trainName(t))}</b><span class="small muted" style="display:block">${t.no}, ${TT(t.t[0])} from ${esc(net.stations[t.pat.stops[0]].name)}</span></span>${badge(net.lines[t.line])}</a></li>`).join('')}</ul>` : '') +
+      (L.length ? `<h2>Local trains</h2><ul class="rows">${L.map(t => `<li><a class="pick" href="#/t/${t.id}/${day}/0/${t.t.length - 1}"><span><b>${route(t)}</b><span class="small muted" style="display:block">${t.no}, ${TT(t.t[0])} from ${esc(net.stations[t.pat.stops[0]].name)}</span></span>${badge(net.lines[t.line])}</a></li>`).join('')}</ul>` : '') +
       (far.length ? `<h2>Outstation trains</h2><ul class="rows">${far.map(farPick).join('')}</ul>` : '');
   }
   const start = () => `${store.recent.length ? `<h2>Recent</h2><ul class="rows">${store.recent.map(c => net.place(c)).filter(Boolean).map(p => placeRow(p)).join('')}</ul>` : ''}<h2>Lines</h2><ul class="rows">${net.lines.map(l => `<li><a class="pick" href="#/l/${l.id}" style="${lineVars(l)}"><span><b>${esc(lineTitle(l))}</b><span class="small muted" style="display:block">${ends(net, l)}</span></span><span class="dot ${l.freq ? 'metro' : ''}" style="width:16px;height:16px"></span></a></li>`).join('')}</ul><p class="small muted">The monorail has been closed since September 2025, so it is not shown.</p>`;
@@ -33,12 +33,12 @@ export function searchView(ctx, [q0 = '']) {
 const ends = (net, l) => { const a = net.stations[l.br[0][0]].name, z = [...new Set(l.br.map(b => net.stations[b[b.length - 1]].name))], s = [...new Set(l.br.map(b => net.stations[b[0]].name))]; return esc(`${s.length > 1 ? s.join(', ') : a} to ${z.join(', ')}`); };
 
 // ── station ─────────────────────────────────────────────────────────────
-let stTab = 'local', stDir = '';
+let stTab = 'local', stDir = '', stPf = '';
 export function stationView(ctx, [code]) {
   const { net, now } = ctx, p = net.place(code); if (!p) return missing('That station is not in this app');
-  let el, minute = -1, more = 15, feed = []; if (!p.rail) stTab = 'metro'; else if (stTab === 'metro') stTab = 'local';
+  let el, minute = -1, more = 15, feed = [], pfs = ''; stPf = ''; if (!p.rail) stTab = 'metro'; else if (stTab === 'metro') stTab = 'local';
   /* Which way a train goes: towards the start or the end of its line. */
-  const side = l => { const L = net.lines[l.tr.line], at = l.tr.pat.stopAt[l.a], a = l.tr.pat.full[at], b = l.tr.pat.full[at + 1]; for (const br of L.br) { const i = br.indexOf(a), j = br.indexOf(b); if (i >= 0 && j >= 0) return `${L.i}${j > i ? 'd' : 'u'}`; } return `${L.i}d`; };
+  const side = l => net.side(l.tr, l.a);
   function draw() {
     minute = Math.floor(now()); const metro = p.lines.map(l => net.lines[l]).filter(l => l.freq), hubs = p.members.map(m => net.stations[m].code);
     const all = p.rail ? net.departures(p.members, now() - 180, now() + 180) : [], groups = new Map(); all.forEach(l => { const s = side(l); if (!groups.has(s)) groups.set(s, new Map()); const e = endOf(l.tr).name; groups.get(s).set(e, (groups.get(s).get(e) || 0) + 1); });
@@ -46,35 +46,53 @@ export function stationView(ctx, [code]) {
     const label = (k, m) => { const top = [...m].sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]).join(', '); return `<button class="chip" data-act="dir" data-k="${k}" aria-pressed="${stDir === k}" style="${lineVars(net.lines[+k.slice(0, -1)])}"><span class="dot"></span>To ${esc(top)}</button>`; };
     const walks = p.members.flatMap(m => net.walks[m]).filter(([b]) => net.stations[b].place !== p).map(([b, w]) => `<li><a class="pick" href="#/s/${net.stations[b].place.code}"><span><b>${esc(net.stations[b].name)}</b><span class="small muted" style="display:block">About ${w} minutes on foot</span></span><span class="badges">${net.stations[b].lines.map(l => badge(net.lines[l])).join('')}</span></a></li>`);
     const tabs = [p.rail && ['local', 'Locals'], metro.length && ['metro', 'Metro'], HUBS.some(h => hubs.includes(h)) && ['far', 'Outstation']].filter(Boolean);
-    el.innerHTML = `${header(esc(p.name), store.marathi && p.mr ? `<span class="mr" lang="mr">${esc(p.mr)}</span>` : '', '', 'boardy').replace(/^/, '<div class="sky">')}</div><div class="page"><div class="pad stack" style="max-width:760px">${windowHtml()}
+    el.innerHTML = `${header(esc(p.name), store.marathi && p.mr ? `<span class="mr" lang="mr">${esc(p.mr)}</span>` : '', '', 'boardy').replace(/^/, '<div class="sky">')}</div><div class="page"><div class="pad stack" style="max-width:760px;grid-template-columns:minmax(0,1fr)">${windowHtml()}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn main" data-act="fromhere">Trains from here</button><button class="btn" data-act="tohere">Trains to here</button></div>
       ${tabs.length > 1 ? `<div class="chips" role="tablist">${tabs.map(([k, n]) => `<button class="chip" role="tab" data-act="tab" data-k="${k}" aria-selected="${stTab === k}">${n}</button>`).join('')}</div>` : ''}
       ${stTab === 'metro' ? `<ul class="rows">${metro.flatMap(l => { const i = l.br[0].findIndex(s => p.members.includes(s)), n = l.br[0].length - 1; return [[1, 0], [0, n]].filter(([, e]) => e !== i).map(([d, e]) => metroRow(l.i, net.stations[l.br[0][e]].name, net.metroAt(l.i, d, now()))); }).join('')}</ul><p class="small muted">First and last times are from the end of the line. Metro lines do not publish a time for every train.</p>`
       : stTab === 'far' ? `<div data-far>${farBoard()}</div>`
       : `${groups.size > 1 ? `<div class="chips" role="group" aria-label="Direction"><button class="chip" data-act="dir" data-k="" aria-pressed="${!stDir}">All</button>${[...groups].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([k, m]) => label(k, m)).join('')}</div>` : ''}
+        <div class="chips pfs" role="group" aria-label="Platform" data-pfs hidden></div>
         <div data-left hidden><div class="bar"><h2>Already left</h2></div><ul class="cards past"></ul></div><div class="bar"><h2>Coming next</h2><span class="small muted" data-src></span></div><ul class="cards next"></ul><div data-none></div><button class="btn wide" data-act="more" hidden>Show later trains</button>`}
       ${walks.length ? `<div class="section"><h2>Walk to another line</h2><ul class="rows">${walks.join('')}</ul></div>` : ''}</div></div>`; look(p.rail ? atPlatform(p, now) : here(placeOf(p))); follow(el, now); fill();
   }
   function fill() {
-    const ul = $('.next', el); if (!ul) return; const n = now(), { left, ahead } = split(net, feed, n); set(el, '[data-src]', esc(liveText(n))); $('[data-left]', el).hidden = !left.length;
-    patch($('.past', el), left.slice(0, 3).reverse().map(x => trainCard(x.l, n, { state: 'left' }))); patch(ul, ahead.slice(0, more).map(x => trainCard(x.l, n, { state: x.state }))); $('[data-act=more]', el).hidden = ahead.length <= more;
-    if (ahead.length) set(el, '[data-none]', ''); else { const x = net.departures(p.members, n, n + 1440)[0]; set(el, '[data-none]', `<div class="empty"><h3>No locals in the next 3 hours</h3>${x ? `<p>The first one leaves at ${TT(x.dep)}.</p>` : ''}</div>`); }
+    const ul = $('.next', el); if (!ul) return; const n = now(), { left, ahead } = split(net, feed, n); set(el, '[data-src]', esc(liveText(n)));
+    const mine = x => ({ exp: x.exp, pf: platform(net, x.l.tr, x.l.day, x.l.from)?.n, card: () => trainCard(x.l, n, { state: x.state }) }), more1 = others(n), all = [...ahead.map(mine), ...more1.filter(x => !x.gone)].sort((a, b) => a.exp - b.exp), next = all.filter(onPf);
+    const past = [...left.map(mine), ...more1.filter(x => x.gone)].sort((a, b) => b.exp - a.exp).filter(onPf); platforms(all); $('[data-left]', el).hidden = !past.length;
+    patch($('.past', el), past.slice(0, 3).reverse().map(x => x.card())); patch(ul, next.slice(0, more).map(x => x.card())); $('[data-act=more]', el).hidden = next.length <= more;
+    if (next.length) set(el, '[data-none]', ''); else if (stPf) set(el, '[data-none]', `<div class="empty"><h3>Nothing known for platform ${esc(stPf)} in the next 3 hours</h3></div>`); else { const x = net.departures(p.members, n, n + 1440)[0]; set(el, '[data-none]', `<div class="empty"><h3>No locals in the next 3 hours</h3>${x ? `<p>The first one leaves at ${TT(x.dep)}.</p>` : ''}</div>`); }
+  }
+  /* Live rows the timetable list does not have: outstation trains, and locals we do not know. */
+  function others(n) {
+    if (stDir || live.board?.place !== p) return []; if (live.far.length && !ctx.out && !ctx.outAsked) { ctx.outAsked = true; ctx.loadOut().then(() => { if (el.isConnected) fill(); }, () => {}); }
+    const far = live.far.map(r => { const t = ctx.out?.byNo.get(r.no); return [r, { far: true, href: t && `#/o/${r.no}/${r.day}` }, t]; }).map(([r, o, t]) => [t ? { ...r, from: t.from, to: t.to } : r, o]);
+    return [...far, ...live.extra.map(r => [r, {}])].filter(([r]) => r.type === 'departed' ? n - r.exp < 45 : r.exp > n - 3).map(([r, o]) => ({ gone: r.type === 'departed', exp: r.exp, pf: r.platform, card: () => boardCard(r, n, o) }));
+  }
+  const onPf = x => !stPf || (x.pf || '').split(',').includes(stPf);
+  function platforms(L) {
+    const c = [...new Set(L.flatMap(x => (x.pf || '').split(',')).filter(Boolean))].sort((a, b) => parseInt(a) - parseInt(b) || (a < b ? -1 : 1)); if (stPf && !c.includes(stPf)) c.push(stPf); const box = $('[data-pfs]', el), h = c.length < 2 ? '' : `<button class="chip" data-act="pf" data-k="" aria-pressed="${!stPf}">All platforms</button>${c.map(x => `<button class="chip" data-act="pf" data-k="${esc(x)}" aria-pressed="${stPf === x}"><span class="sr">Platform </span>${esc(x)}</button>`).join('')}`;
+    if (pfs !== h) { pfs = h; box.innerHTML = h; box.hidden = !h; }
   }
   function farBoard() {
     if (!ctx.out) { ctx.loadOut().then(() => { if (stTab === 'far') draw(); }, () => { const f = $('[data-far]', el); if (f) f.innerHTML = '<p class="note warn">Outstation trains did not load. Go online once and open this tab again.</p>'; }); return '<p class="muted">Loading outstation trains</p>'; }
-    const day = dayOf(now()), L = [...ctx.out.calling(p.members.map(m => net.stations[m].code), day), ...ctx.out.calling(p.members.map(m => net.stations[m].code), day + 1)].filter(c => !c.ends && c.dep >= now()).slice(0, 15);
-    return L.length ? `<ul class="rows">${L.map(c => farRow(c, now())).join('')}</ul>${farWarn}` : '<div class="empty"><h2>No outstation trains listed here</h2></div>';
+    const day = dayOf(now()), L = [...ctx.out.calling(p.members.map(m => net.stations[m].code), day), ...ctx.out.calling(p.members.map(m => net.stations[m].code), day + 1)].map(c => [c, live.board?.place === p ? live.far.find(r => r.no === c.t.no && r.day === c.day) : null]).filter(([c, r]) => !c.ends && r?.type !== 'departed' && Math.max(c.dep, r?.exp || 0) >= now()).sort((a, b) => (a[1]?.exp ?? a[0].dep) - (b[1]?.exp ?? b[0].dep)).slice(0, 15);
+    return L.length ? `<ul class="rows">${L.map(([c, r]) => farRow(c, now(), '', r)).join('')}</ul>${farWarn}` : '<div class="empty"><h2>No outstation trains listed here</h2></div>';
   }
   return {
     title: p.name, tab: 'search', up: '#/search', mount(e) { el = e; draw(); },
     tick() {
-      if (stTab !== 'local') { if (Math.floor(now()) !== minute) { const y = scrollY; draw(); scrollTo(0, y); } return; }
+      if (stTab !== 'local') {
+        const again = () => { const y = scrollY; draw(); scrollTo(0, y); }; if (Math.floor(now()) !== minute) again();
+        if (stTab === 'far') refreshBoard(net, p.members.map(m => net.stations[m].code), now()).then(c => { if (c && el.isConnected && stTab === 'far') again(); }); return;
+      }
       if (Math.floor(now()) !== minute) { minute = Math.floor(now()); feed = net.departures(p.members, now() - 180, now() + 180).filter(l => !stDir || side(l) === stDir); } fill();
       const near = feed.filter(l => l.dep > now() - 20); if (near.length) refreshBoard(net, boards(net, near, p.members), now()).then(c => { if (c && el.isConnected) fill(); });
     },
     act(a, b) {
       if (a === 'postcard') postcard(now());
       if (a === 'tab') { stTab = b.dataset.k; draw(); $(`[data-act=tab][data-k=${stTab}]`, el).focus(); } if (a === 'dir') { stDir = b.dataset.k; more = 15; draw(); $(`[data-act=dir][data-k="${stDir}"]`, el)?.focus({ preventScroll: true }); } if (a === 'more') { more += 20; fill(); }
+      if (a === 'pf') { stPf = b.dataset.k; more = 15; fill(); $(`[data-act=pf][data-k="${stPf}"]`, el)?.focus({ preventScroll: true }); }
       if (a === 'fromhere') choosePlace('Where to?', q => { location.hash = `#/go/${p.code}/${q.code}`; }, p);
       if (a === 'tohere') choosePlace('Where from?', q => { location.hash = `#/go/${q.code}/${p.code}`; }, p);
     },
@@ -101,7 +119,7 @@ export function lineView(ctx, [id, br = '0']) {
 const farWarn = `<p class="note warn">${icon('info')}<span>Outstation times are from April 2026 and some have changed since. Always confirm on NTES or your ticket before you travel.</span></p>`;
 const dayBits = t => !t.days ? 'Running days not known' : t.days === 127 ? 'Every day' : `Runs ${DAYS.filter((_, i) => t.days >> i & 1).map(d => d.slice(0, 3)).join(', ')}`;
 const farPick = t => `<li><a class="pick" href="#/o/${t.no}"><span><b>${esc(t.name)}</b><span class="small muted" style="display:block">${t.no}, ${esc(t.from)} to ${esc(t.to)}</span></span>${icon('go')}</a></li>`;
-const farRow = (c, now, to) => `<li><a class="row" href="#/o/${c.t.no}/${c.day}"><span class="t">${T(c.dep)}<small>${dayOf(c.dep) === dayOf(now) ? (store.h24 ? 'today' : TT(c.dep).split(' ')[1]) : dayName(dayOf(c.dep)).slice(0, 3)}</small></span><span><span class="n">${esc(c.t.name)}</span><span class="d" style="display:block">${c.t.no} to ${esc(to || c.t.to)}, from ${esc(c.t.stops[c.i].n)}${c.reach ? `. Arrives ${dayOf(c.reach) !== dayOf(c.dep) ? `${dayName(dayOf(c.reach)).slice(0, 3)} ` : ''}${TT(c.reach)}, ${mins(c.reach - c.dep)}` : ''}${c.sure ? '' : '. Check running days'}</span></span><span class="in">${until(c.dep, now)}</span></a></li>`;
+const farRow = (c, now, to, r) => `<li><a class="row" href="#/o/${c.t.no}/${c.day}"><span class="t">${T(c.dep)}<small>${dayOf(c.dep) === dayOf(now) ? (store.h24 ? 'today' : TT(c.dep).split(' ')[1]) : dayName(dayOf(c.dep)).slice(0, 3)}</small></span><span><span class="n">${esc(c.t.name)}</span><span class="d" style="display:block">${c.t.no} to ${esc(to || c.t.to)}, from ${esc(c.t.stops[c.i].n)}${c.reach ? `. Arrives ${dayOf(c.reach) !== dayOf(c.dep) ? `${dayName(dayOf(c.reach)).slice(0, 3)} ` : ''}${TT(c.reach)}, ${mins(c.reach - c.dep)}` : ''}${c.sure ? '' : '. Check running days'}</span>${r ? `<span class="w live" style="display:block"><i class="pulse"></i> ${r.platform ? `Platform ${esc(r.platform.replace(',', ' or '))}. ` : ''}${/cancel/i.test(r.type) ? 'Reported cancelled' : r.delay ? `<span class="late">${r.delay} min late</span>, expected ${T(r.exp)}` : r.delay === 0 ? '<span class="ok">On time</span>' : ''}</span>` : ''}</span><span class="in">${until(c.dep, now)}</span></a></li>`;
 const CITY = [['All of Mumbai', ['CSMT', 'LTT', 'DR', 'DDR', 'MMCT', 'BDTS', 'BVI', 'ADH', 'TNA', 'KYN', 'PNVL', 'BSR']], ['CSMT', ['CSMT']], ['LTT', ['LTT']], ['Dadar', ['DR', 'DDR']], ['Mumbai Central', ['MMCT']], ['Bandra Terminus', ['BDTS']], ['Borivali', ['BVI']], ['Thane', ['TNA']], ['Kalyan', ['KYN']], ['Panvel', ['PNVL']], ['Vasai Road', ['BSR']]];
 let oFrom = 0, oTo = '';
 export function outView(ctx) {
