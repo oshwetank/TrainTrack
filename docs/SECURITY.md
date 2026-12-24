@@ -15,6 +15,8 @@ Looked at: every place the app writes to the screen, saved data, addresses, the 
 | Low | Changing the address before the app had loaded gave an error | Ignored until ready |
 | Low | The server repeated a stranger's address in its refusal | Not any more |
 | Low | Android copied app data to cloud backup, had a file-sharing part it never used, and sent browser statistics | All off. Unencrypted traffic blocked |
+| Low | Found by the code scanner: the offline part took an "update now" message without checking who sent it, and a test-only web server could be asked for files outside its folder | Sender checked, folder enforced |
+| Low | Phones with an older browser engine showed the clock dark on dark | White icons there |
 | Low | A known fault in a build tool (`tar`) | Updated. `npm audit`: 0 |
 
 **The server fixes work only after you deploy `proxy/`.** Until then the first two rows still apply to the live server.
