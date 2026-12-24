@@ -40,7 +40,8 @@ jobs:
           $T/sdkmanager emulator platform-tools "$I" >/dev/null
           mkdir -p $ANDROID_AVD_HOME; echo no | $T/avdmanager create avd -n p -k "$I" -d pixel_7
           echo 'disk.dataPartition.size=4G' >> $ANDROID_AVD_HOME/p.avd/config.ini
-          nohup $ANDROID_HOME/emulator/emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 >/tmp/emu.log 2>&1 &
+          $ANDROID_HOME/emulator/emulator -version | head -1
+          nohup bash -c '$ANDROID_HOME/emulator/emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072; echo "emulator ended with code $?"' >/tmp/emu.log 2>&1 &
           E=$!; for i in $(seq 200); do
             [ "$(timeout 5 $ANDROID_HOME/platform-tools/adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && exit 0
             kill -0 $E 2>/dev/null || { echo '::error::the emulator stopped'; break; }; sleep 3
