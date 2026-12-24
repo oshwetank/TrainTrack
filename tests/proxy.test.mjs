@@ -118,7 +118,7 @@ test('gate: network failure is a 502 answer, not a thrown error', async () => {
 });
 
 /* ── The whole server, attacked the way a stranger would ──────────────── */
-import worker, { RailRadarGate } from '../proxy/worker.js';
+import worker, { RailRadarGate, ROUTES } from '../proxy/worker.js';
 
 function server({ limit } = {}) {
   const asked = [], kept = new Map(), real = globalThis.fetch;
@@ -156,4 +156,17 @@ test('a flood of different trains from many addresses stops at the daily limit, 
 test('one address is slowed down after 60 requests a minute', async () => {
   const s = server();
   try { const r = []; for (let i = 0; i < 70; i++) r.push((await s.call('/stations/DDR/live', { ip: '7.7.7.7' })).status); assert.equal(r.filter(x => x === 200).length, 60); assert.equal(r.filter(x => x === 429).length, 10); assert.equal(s.asked.length, 1); } finally { s.end(); }
+});
+
+test('ticket checks: ten digits only, own daily limit, never stored, never cached by browsers', async () => {
+  assert.equal(ROUTES.length, 3); for (const p of ['/pnr/123456789', '/pnr/12345678901', '/pnr/12345abcde', '/pnr/1234567890/x']) assert.equal(matchRoute(p), null);
+  assert.ok(matchRoute('/pnr/1234567890')); let calls = 0; const saved = [], storage = { get: async () => null, put: async (k, v) => { saved.push(JSON.stringify([k, v])); } };
+  const g = createGate({ apiKey: 'k', storage, now: () => 1e12, fetchImpl: async () => { calls++; return new Response('{"data":{"pnrNumber":"secret"}}', { status: 200 }); } });
+  for (let i = 0; i < 60; i++) await g.get(`https://x/pnr/${1000000000 + i}`, `/pnr/${1000000000 + i}`);
+  assert.equal(calls, 30); assert.equal((await g.get('https://x/trains/12951/live', '/trains/12951/live')).status, 200); assert.ok(!saved.join().includes('secret') && !saved.join().includes('1000000000'));
+});
+test('one address cannot try many ticket numbers', async () => {
+  const old = globalThis.fetch; globalThis.fetch = async () => new Response('{}', { status: 200 });
+  try { const ask = i => worker.fetch(new Request(`https://p/proxy/pnr/${2000000000 + i}`, { headers: { Origin: 'http://localhost:3737', 'CF-Connecting-IP': '9.9.9.9' } }), { RAILRADAR_API_KEY: 'k' }); const r = []; for (let i = 0; i < 8; i++) r.push(await ask(i));
+    assert.equal(r[0].headers.get('Cache-Control'), 'no-store'); assert.deepEqual(r.map(x => x.status), [200, 200, 200, 200, 200, 429, 429, 429]); } finally { globalThis.fetch = old; }
 });

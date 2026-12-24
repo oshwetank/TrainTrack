@@ -294,6 +294,25 @@ export class Net {
     const L = [...out.values()].filter(j => j.arr <= best.arr + 40 && j.changes <= best.changes + 2);
     return L.filter(j => !L.some(o => o !== j && o.arr <= j.arr && o.dep >= j.dep && o.changes < j.changes)).sort((a, b) => a.arr + a.changes * 4 - b.arr - b.changes * 4).slice(0, 4);
   }
+  /* The same trip with one change where direct trains exist: a slow train to Dadar, say, and a fast one from there.
+     Only ways that get you there at least `gain` minutes before every direct train you could still catch. */
+  relay(src, dst, t0, gain = 3) {
+    const D = this.departures(src.members, t0 - 90, t0 + 240, dst.members).filter(l => this.leaves(l) >= t0), by = new Map(), out = [];
+    for (const l of this.departures(src.members, t0 - 90, t0 + 50)) {
+      if (this.leaves(l) < t0) continue; const S = l.tr.pat.stops, late = this.delay(l.tr, l.day);
+      for (let k = l.a + 1; k < S.length && !dst.members.includes(S[k]); k++) { if (src.members.includes(S[k])) break; const x = { ...l, b: k, to: S[k], arr: l.day * DAY + l.tr.t[k] }; if (!by.has(S[k])) by.set(S[k], []); by.get(S[k]).push([x, x.arr + late]); }
+    }
+    for (const [hub, L] of by) {
+      const from = Math.min(...L.map(x => x[1])) + 3;
+      for (const y of this.departures([hub], from - 90, from + 60, dst.members)) {
+        const go = this.leaves(y); let x = null; for (const [l, at] of L) if (at + 3 <= go && l.tr !== y.tr && (!x || this.leaves(l) > this.leaves(x[0]) || (this.leaves(l) === this.leaves(x[0]) && at < x[1]))) x = [l, at]; if (!x) continue;
+        const j = this.#journey([x[0], y]), best = D.filter(l => this.leaves(l) >= j.dep).reduce((m, l) => Math.min(m, this.reaches(l)), Infinity); j.gain = best - j.arr; j.spare = go - x[1]; if (j.gain >= gain) out.push(j);
+      }
+    }
+    // one way for each second train: leave as late as possible, then change with the most time in hand
+    const one = new Map(); for (const j of out) { const k = this.key(j.rides[1].tr, j.rides[1].day), o = one.get(k); if (!o || j.dep > o.dep || (j.dep === o.dep && j.spare > o.spare)) one.set(k, j); }
+    const L = [...one.values()]; return L.filter(j => !L.some(o => o !== j && o.dep >= j.dep && o.arr <= j.arr && (o.dep > j.dep || o.arr < j.arr))).sort((a, b) => a.arr - b.arr);
+  }
   hasDirect(src, dst) { return src.members.some(s => this.stations[s].calls.some(([id, k]) => dst.members.some(d => this.trains[id].pat.ord.get(d) > k))); }
   nearest(lat, lon, n = 3, railOnly = false) {
     return this.places.filter(p => !railOnly || p.rail).map(p => ({ p, km: kmBetween([lat, lon], [p.lat, p.lon]) })).sort((a, b) => a.km - b.km).slice(0, n);
@@ -306,10 +325,10 @@ export class Outstation {
     this.version = raw.v; this.names = raw.names;
     this.trains = raw.tr.map(([no, name, days, start, f]) => {
       const stops = []; let t = start;
-      for (let i = 0; i < f.length; i += 3) { t += f[i + 1]; const arr = t; t += f[i + 2]; stops.push({ n: raw.names[f[i]][0], hub: raw.names[f[i]][1], arr, dep: t }); }
+      for (let i = 0; i < f.length; i += 3) { t += f[i + 1]; const arr = t; t += f[i + 2]; stops.push({ n: raw.names[f[i]][0], hub: raw.names[f[i]][1], c: raw.names[f[i]][2] || raw.names[f[i]][1], arr, dep: t }); }
       return { no, name, days, stops, from: stops[0].n, to: stops[stops.length - 1].n };
     });
-    this.byNo = new Map(this.trains.map(t => [t.no, t]));
+    this.byNo = new Map(this.trains.map(t => [t.no, t])); this.busy = new Map(raw.names.map(n => [n[0], 0])); this.trains.forEach(t => t.stops.forEach(s => this.busy.set(s.n, this.busy.get(s.n) + 1)));
   }
   /* `days` counts from the first station; null when the source didn't say. */
   runsFrom(t, day) { return t.days ? !!(t.days >> dowOf(day) & 1) : null; }
@@ -319,6 +338,18 @@ export class Outstation {
     if (m >= S[n].arr) return { state: 'ended', i: n, f: 0 };
     let i = 0; while (m >= S[i + 1].arr) i++;
     return m < S[i].dep ? { state: 'dwell', i, f: 0 } : { state: 'moving', i, f: (m - S[i].dep) / (S[i + 1].arr - S[i].dep || 1) };
+  }
+  /* Trains from one set of stations to another, by name, leaving in [from, until). An empty set means "anywhere". */
+  between(A, B, from, until) {
+    const a = new Set(A), b = new Set(B), out = [];
+    for (const t of this.trains) {
+      let i = -1, j = -1; const S = t.stops;
+      if (!a.size) { j = S.findIndex((s, k) => k && b.has(s.n)); if (j < 0) continue; i = 0; }
+      else for (let k = 0; k < S.length; k++) { if (a.has(S[k].n)) { i = k; if (!b.size) break; } else if (i >= 0 && b.has(S[k].n)) { j = k; break; } }
+      if (i < 0 || i === S.length - 1 || (b.size && j < 0)) continue; if (j < 0) j = S.length - 1;
+      for (let day = dayOf(from - S[i].dep); day * DAY + S[i].dep < until; day++) { const dep = day * DAY + S[i].dep, runs = this.runsFrom(t, day); if (dep >= from && runs !== false) out.push({ t, i, j, day, dep, arr: day * DAY + S[j].arr, sure: runs === true }); }
+    }
+    return out.sort((x, y) => x.dep - y.dep || x.arr - y.arr);
   }
   /* Trains calling at one of our stations on the given India-time day. */
   calling(codes, day) {

@@ -5,7 +5,9 @@ import { store } from '../store.js';
 import { dayOf } from '../engine.js';
 import { live, liveText, refreshBoard, refreshTrain, report, platform, progress, isLive, unseen, ago } from '../live.js';
 import { startRide, endRide, rideAct, isRide, gpsState } from '../ride.js';
-import { coachHtml, trainMark, livery } from '../coaches.js';
+import { coachHtml, turnCoaches, readyCoaches, exitLines, livery } from '../coaches.js';
+import { pinHtml, movePin } from '../marker.js';
+import { share, localLink } from '../share.js';
 import { boards } from './trains.js';
 import { missing } from './pages.js';
 import { look, aboard, follow, windowHtml, postcard } from '../world/window.js';
@@ -30,25 +32,31 @@ export function trainView(ctx, [id, d, a, b]) {
         <p class="facts">${paceTag(net.pace(tr, A, B))}<span class="tag ${net.isAC(tr, day) ? 'ac">AC' : '">Non-AC'}</span>${tags(tr, day).replace(/<span class="tag ac">AC<\/span>/, '')}<span class="tag">${days}</span></p>
         <p class="calls">${esc(stopsLine(tr, A, n))}.</p>${note ? `<p class="note">${icon('info')}<span>${esc(note)}</span></p>` : ''}${tr.fl & 64 && !net.isAC(tr, day) ? `<p class="note">${icon('info')}<span>An AC train on weekdays. Runs with ordinary coaches today.</span></p>` : ''}${runs ? '' : `<p class="note warn">${icon('info')}<span>This train does not run on ${dateLine(day)}.</span></p>`}</div>
         <div><div class="section"><h2>Where it is</h2><div class="track" data-track></div></div></div>
-        <div class="section wide2"><h2>Where to stand</h2>${coachHtml(net, tr, day)}</div></div></div></div>`; drawn = ''; if (runs) { look(aboard(tr, day, now())); follow(el, now); }
+        <div class="section wide2"><h2>Where to stand</h2><div data-coach>${coachHtml(net, tr, day, l)}</div></div></div></div></div>`; drawn = ''; readyCoaches(el); exits(); if (runs) { look(aboard(tr, day, now())); follow(el, now); }
   }
+  /* Which part of the train stops near a bridge, at your two stations. */
+  function exits() { ctx.loadPlans().then(X => { if (el.isConnected) set(el, '[data-exits]', exitLines(net, tr, day, l, X)); }, () => {}); }
   /* The stretch of line that matters now: from just behind the train to your stop. */
   function track(t, ph) {
-    const W = net.where(tr, day, hold(t)), box = $('[data-track]', el), sa = P.stopAt[A], sb = P.stopAt[B], late = net.delay(tr, day), rep = report(net, tr, day); let i = 0; while (i < P.km.length - 2 && W.km > P.km[i + 1]) i++;
+    const W = net.where(tr, day, hold(t)), box = $('[data-track]', el), sa = P.stopAt[A], sb = P.stopAt[B], late = net.delay(tr, day), rep = report(net, tr, day); let jump = false, i = 0; while (i < P.km.length - 2 && W.km > P.km[i + 1]) i++;
     const on = ph === 'on' || ph === 'over', lo = all || ph === 'none' ? 0 : W.state === 'before' ? 0 : Math.max(0, Math.min(i, on ? sb - 1 : sa - 1)), hi = all ? P.full.length - 1 : on || ph === 'none' || sb - sa < 4 ? sb : sa, key = `${lo}|${hi}|${all}|${late}|${ph}|${rep?.at || 0}`;
     if (key !== drawn) {
       drawn = key; const row = j => {
         const s = net.stations[P.full[j]], k = P.stopAt.indexOf(j); if (k < 0) return `<div class="stop pass" data-j="${j}"><span class="k"></span><span class="nm">${esc(s.name)}</span><span class="tm">no stop</span></div>`;
         const pf = platform(net, tr, day, P.stops[k]), own = j === sa || j === sb, other = own ? [] : [...new Set(s.place.lines.filter(x => x !== tr.line).map(x => net.lines[x].name))];
-        return `<a class="stop${own ? ' me' : ''}" data-j="${j}" href="#/s/${s.place.code}"><span class="k"></span><span class="nm">${esc(s.name)}<small>${[j === sa ? 'You get on here' : j === sb ? 'You get off here' : '', pf ? `Platform ${esc(pf.n.replace(',', ' or '))}` : '', other.length && on ? `Change for ${esc(other.join(', '))}` : ''].filter(Boolean).join(' · ')}</small></span><span class="tm">${T(base + tr.t[k] + late)}${late ? `<small><s>${T(base + tr.t[k])}</s></small>` : ''}</span></a>`;
+        return `<a class="stop${own ? ' me' : ''}" data-j="${j}" href="#/s/${s.place.code}"><span class="k"></span><span class="nm">${esc(s.name)} <em data-w></em><small>${[j === sa ? 'You get on here' : j === sb ? 'You get off here' : '', pf ? `Platform ${esc(pf.n.replace(',', ' or '))}` : '', other.length && on ? `Change for ${esc(other.join(', '))}` : ''].filter(Boolean).join(' · ')}</small></span><span class="tm">${T(base + tr.t[k] + late)}${late ? `<small><s>${T(base + tr.t[k])}</s></small>` : ''}</span></a>`;
       };
       let h = ''; for (let j = lo; j <= hi; j++) h += row(j); const rest = hi < sb ? P.stopAt.filter(j => j > hi && j < sb).length : 0;
-      box.innerHTML = `${lo > 0 ? `<button class="fold" data-act="all">Show ${plural(lo, 'earlier station')}</button>` : ''}<div class="stops" data-stops>${h}${hi < sb ? `<button class="stop fold in" data-act="all"><span class="k"></span><span class="nm">${rest ? `Then ${plural(rest, 'more stop')}` : 'Then'}</span><span class="tm">Show</span></button>${row(sb)}` : ''}<span class="mover ${livery(net, tr, day)}" aria-hidden="true">${trainMark(livery(net, tr, day))}</span></div>${all ? '<button class="fold" data-act="less">Show fewer stations</button>' : ''}`;
-      rows = $$('.stop[data-j]', box).map(e => ({ e, km: P.km[+e.dataset.j] })); const m = $('.mover', box); m.style.transition = 'none'; requestAnimationFrame(() => requestAnimationFrame(() => { m.style.transition = ''; }));
+      box.innerHTML = `${lo > 0 ? `<button class="fold" data-act="all">Show ${plural(lo, 'earlier station')}</button>` : ''}<div class="stops" data-stops>${h}${hi < sb ? `<button class="stop fold in" data-act="all"><span class="k"></span><span class="nm">${rest ? `Then ${plural(rest, 'more stop')}` : 'Then'}</span><span class="tm">Show</span></button>${row(sb)}` : ''}${pinHtml(livery(net, tr, day))}</div>${all ? '<button class="fold" data-act="less">Show fewer stations</button>' : ''}`;
+      rows = $$('.stop[data-j]', box).map(e => ({ e, km: P.km[+e.dataset.j] })); jump = true;
     }
-    const m = $('.mover', box), Y = e => e.offsetTop + e.offsetHeight / 2; m.hidden = ph === 'none'; let q = 0; while (q < rows.length - 2 && W.km > rows[q + 1].km) q++;
-    const u = rows[q], v = rows[q + 1] || u, f = Math.max(0, Math.min(1, (W.km - u.km) / (v.km - u.km || 1))); m.style.transform = `translateY(${(Y(u.e) + (Y(v.e) - Y(u.e)) * f).toFixed(1)}px)`;
-    rows.forEach(r => r.e.classList.toggle('done', W.state !== 'before' && r.km < W.km - .01));
+    let q = 0; while (q < rows.length - 2 && W.km > rows[q + 1].km) q++;
+    const u = rows[q], v = rows[q + 1] || u, f = Math.max(0, Math.min(1, (W.km - u.km) / (v.km - u.km || 1))), going = W.state === 'dwell' || W.state === 'moving', held = hold(t) !== t; movePin(box, rows[0].e, u.e, v.e, f, ph !== 'none', jump);
+    const here = held ? rows.find(r => +r.e.dataset.j === sa) : W.state === 'dwell' ? rows.find(r => Math.abs(r.km - W.km) < .01) : null, soon = here || !going ? null : rows.find(r => !r.e.classList.contains('pass') && r.km > W.km + .01);
+    rows.forEach(r => {
+      r.e.classList.toggle('done', W.state !== 'before' && r !== here && r.km < W.km - .01); r.e.classList.toggle('nxt', r === soon || r === here); const w = $('[data-w]', r.e); if (!w) return;
+      const m = r === soon ? base + tr.t[P.stopAt.indexOf(+r.e.dataset.j)] + late - t : 0, x = r === here ? held ? 'Due now' : 'Train is here' : r === soon ? m < 1 ? 'Arriving now' : `Next stop, in ${Math.floor(m)} min` : ''; if (w.textContent !== x) w.textContent = x;
+    });
   }
   function paint() {
     const t = now(), ph = phase(t), late = net.delay(tr, day), W = net.where(tr, day, hold(t)), miss = ph === 'wait' ? unseen(net, l, t) : null, rep = report(net, tr, day), known = isLive(net, tr, day), g = gpsState(), byYou = mine() && net.manual.has(net.key(tr, day)), gone = progress(net, l, t);
@@ -58,7 +66,7 @@ export function trainView(ctx, [id, d, a, b]) {
     set(el, '[data-how]', rep?.cancelled || /cancel/i.test(rep?.type || '') ? '<b class="late">Reported cancelled</b>' : known || byYou ? late > 0 ? `<b class="late">${late} min late</b>, was ${T(ph === 'on' || ph === 'over' ? l.arr : l.dep)}` : late < 0 ? `<b class="ok">${-late} min early</b>` : `<b class="ok">On time</b>, ${T(ph === 'on' || ph === 'over' ? l.arr : l.dep)}` : ph === 'none' ? '' : `${T(ph === 'on' || ph === 'over' ? l.arr : l.dep)} by timetable`);
     set(el, '[data-pf]', ph === 'none' ? '' : pfLink(platform(net, tr, day, ph === 'wait' ? l.from : l.to), ph === 'wait' ? S(A) : S(B), true));
     set(el, '[data-say]', ph === 'none' ? `Next runs ${(() => { for (let i = 1; i < 9; i++) if (net.runs(tr, day + i)) return dayName(day + i); return 'on another day'; })()}.` : `${ph === 'wait' && gone === 'due' ? `Due at ${esc(me)}` : esc(describe(tr, day, t, ph === 'wait' ? A : mine() ? B : undefined))}.${rep?.seen ? ` Last reported ${rep.seen.left ? 'leaving' : 'at'} ${esc(rep.seen.name)} ${T(rep.seen.at)}.${W.state === 'moving' && t - rep.seen.at > 15 ? ' <b class="late">Nothing since, so this may be wrong.</b>' : ''}` : ''}`);
-    set(el, '[data-src]', g.on && mine() ? `<i class="pulse"></i>${!g.fix ? 'Waiting for GPS' : g.fix.late === null ? 'GPS is away from the track. Using the timetable' : 'From this phone’s GPS'}` : byYou ? 'Timed from what you told the app' : known ? `<i class="pulse"></i>Live, checked ${ago(rep?.at ?? t, t)}` : esc(live.state === 'on' && store.liveData ? `By timetable. ${rep?.odd ? 'The live report for this train looks wrong, so it is not used' : 'No live report for this train'}${miss?.usual >= 3 ? `. Others are about ${miss.usual} min late` : ''}` : liveText(t)));
+    set(el, '[data-src]', g.on && mine() ? `<i class="pulse"></i>${g.lost ? 'No GPS signal for a while. <button class="link" data-act="ride-check">Check location</button>' : !g.fix ? 'Waiting for GPS' : g.fix.late === null ? 'GPS is away from the track. Using the timetable' : 'From this phone’s GPS'}` : byYou ? 'Timed from what you told the app' : known ? `<i class="pulse"></i>Live, checked ${ago(rep?.at ?? t, t)}` : esc(live.state === 'on' && store.liveData ? `By timetable. ${rep?.odd ? 'The live report for this train looks wrong, so it is not used' : 'No live report for this train'}${miss?.usual >= 3 ? `. Others are about ${miss.usual} min late` : ''}` : liveText(t)));
     // the timetable says it is due, and nothing live says otherwise: let the rider correct it
     const due = mine() && !g.on && (store.ride.wait || (t > exp - .5 && t < Math.max(exp + 6, miss?.until || 0) && store.ride.off === null && !rep?.seen));
     set(el, '[data-ask]', due ? `<div class="askrow"><span>${store.ride.wait ? 'Tell me when it comes' : 'Is it here?'}</span><button class="btn" data-act="ride-here">It’s here</button>${store.ride.wait ? '' : '<button class="btn" data-act="ride-notyet">Not yet</button>'}</div>` : '');
@@ -76,9 +84,9 @@ export function trainView(ctx, [id, d, a, b]) {
     act(k, x) {
       if (k === 'postcard') postcard(now());
       if (k === 'take') { startRide(ctx, l); paint(); chime(); toast(phase(now()) === 'on' ? `You’ll be told one stop before ${goal}` : 'This train is on your home screen now'); }
+      if (k === 'turn') turnCoaches(el, x);
       if (k === 'stop') { endRide(net); paint(); } if (k === 'all' || k === 'less') { all = k === 'all'; paint(); } if (k.startsWith('ride-')) { rideAct(ctx, k, x); paint(); }
-      if (k === 'share') share(`${T(l.dep)} from ${me}, ${dayName(day)}: the ${startOf(tr).name} to ${endOf(tr).name} train. Reaches ${goal} at ${TT(l.arr + net.delay(tr, day))}.`);
+      if (k === 'share') { const t = now(), W = net.where(tr, day, hold(t)), late = net.delay(tr, day), x = P.km[P.stopAt[A]], y = P.km[P.stopAt[B]], going = (W.state === 'moving' || W.state === 'dwell') && W.km >= x, known = isLive(net, tr, day) || net.manual.has(net.key(tr, day)); share({ kind: livery(net, tr, day), title: `${net.pace(tr, A, B)}${net.isAC(tr, day) ? ' AC' : ''} local to ${endOf(tr).name}`, sub: '', from: me, to: goal, dep: l.dep, arr: l.arr + late, going, f: Math.max(0, Math.min(1, (W.km - x) / (y - x || 1))), pos: runs ? describe(tr, day, hold(t), A) : `Leaves ${dateLine(day)}`, note: known ? late > 0 ? `${late} min late` : 'On time' : 'By timetable', link: localLink(S(A).place.code, S(B).place.code, l.dep) }, t); }
     },
   };
 }
-async function share(text) { try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Copied. Paste it in any chat.'); } } catch (e) { if (e.name !== 'AbortError') toast('Could not share from here.'); } }

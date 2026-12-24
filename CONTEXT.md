@@ -34,3 +34,12 @@ Since 6.0.0, asked for by the owner:
 - Fares are ranges and say "about". Buses have no times, because none are published. Boats say that times change.
 - Platform plans come from `tools/build_places.py`. A platform number is always a link to `#/p/CODE/n`.
 - Sounds are real recordings, off until asked for, and are not fetched before that.
+
+6.2.0:
+- The train marker (`js/marker.js`) is a small pin whose tip is the exact position. Do not bring back the big moving train over the station list: the owner could not see where the train was.
+- `Net.relay` finds a faster way with one change even when direct trains run. It must beat every direct train by 3 minutes. Shown as "Faster with a change".
+- `js/where.js` is the only place that asks for a location. When it fails, it opens a sheet that says how to switch it on. Never fail with only a message at the bottom.
+- Outstation: `js/views/out.js` (from and to, number or name, live position) and `js/views/tickets.js` (PNR, message, by hand, reminders). A PNR lookup costs one live request, so it happens only on a tap.
+- Shared pictures are drawn on the phone in `js/share.js`. Links use stations and time (`#/w/FROM/TO/minute`), not train ids, because ids change with the timetable.
+- Western trains new since 1 September 2026 come from news reports: only their first and last times were published, so `tools/build_data.py` fills the stops from a like train and the app says so. Replace them when the official timetable is at hand.
+- `native/android/.../PhonePlugin.java`: location switch, settings screens and picture sharing. The iPhone app uses the browser's own ways.

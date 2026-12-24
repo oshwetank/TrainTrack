@@ -9,5 +9,5 @@ module.exports = {
   server: ios ? {} : { hostname: 'oshwetank.github.io', androidScheme: 'https', appStartPath: '/start/index.html' },
   android: { allowMixedContent: false, backgroundColor: '#0b2130', webContentsDebuggingEnabled: false },
   ios: { backgroundColor: '#0b2130', contentInset: 'never', webContentsDebuggingEnabled: false },
-  plugins: { SystemBars: { insetsHandling: 'css', initialViewportFitValueHint: 'cover', style: 'DEFAULT' } },
+  plugins: { LocalNotifications: { smallIcon: 'ic_stat_train', iconColor: '#24518C' }, SystemBars: { insetsHandling: 'css', initialViewportFitValueHint: 'cover', style: 'DEFAULT' } },
 };

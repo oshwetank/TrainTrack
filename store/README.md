@@ -38,6 +38,9 @@ Everything that can be prepared without your accounts is in this repository. Rul
 > • Choose a train, watch it move between stations, and be told when to get off while the app is open
 > • Ladies, Divyang and first class coaches, where the information is known
 > • Live delays and platforms where a live report exists. Without one, the app says that the time is from the timetable
+> • Outstation trains from any station to any other, by number or by name, with the live position
+> • Keep your ticket: seat, status, reminders, and a picture to send your family
+> • A faster way with one change, when it beats the direct train
 > • Fares before you travel
 > • Works without internet
 > • Eleven styles: Rajasthani miniature, truck art, comic heroes of Mumbai's own (Dabba Dash, Signal Didi and Patang), and three clean ones with no pictures
@@ -55,7 +58,8 @@ Everything that can be prepared without your accounts is in this repository. Rul
 
 | Question | Answer |
 |---|---|
-| Data collected or shared (Play Data safety, Apple App Privacy) | None. Location is used on the phone only. A station code or train number goes to our server to fetch live times, and is not linked to a person or kept |
+| Data collected or shared (Play Data safety, Apple App Privacy) | One item: the PNR, only when the user asks for its status. Play: "Other info", optional, for app functionality, processed for a short time, shared with the data supplier at the user's request. Apple: "Other data", app functionality, not linked to the user, not for tracking. Nothing else: location is used on the phone only, and a station code or train number is not linked to a person or kept |
+| Notifications | Only reminders for a ticket, after the user turns them on |
 | Data encrypted in transit | Yes |
 | Can users delete their data | Yes, in Settings |
 | Adverts, purchases, accounts, chat, user content | No |

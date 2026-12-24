@@ -1,5 +1,5 @@
 /* The other screens: search, station, line, outstation, settings. */
-import { route, boardCard, esc, icon, $, $$, T, TT, until, mins, plural, trainCard, patch, set, metroRow, lineAccent, lineVars, lineTitle, badge, toast, choosePlace, findPlaces, placeRow, locate, locateError, dayName, dateLine, DAYS, endOf, sheet, header, soundBtn, wide } from '../ui.js';
+import { route, boardCard, esc, icon, $, $$, T, TT, until, mins, plural, trainCard, patch, set, metroRow, lineAccent, lineVars, lineTitle, badge, toast, choosePlace, findPlaces, placeRow, dayName, dateLine, DAYS, endOf, sheet, header, soundBtn, wide } from '../ui.js';
 import { railMap } from '../netmap.js';
 import { store, save, wipe } from '../store.js';
 import { dayOf } from '../engine.js';
@@ -9,7 +9,9 @@ import { live, liveText, platform, refreshBoard, off } from '../live.js';
 import { split, boards } from './trains.js';
 import { allTrains } from './all.js';
 import { busRow } from './change.js';
+import { findMe } from '../where.js';
 import { planSvg } from '../plan.js';
+import { farPick, farRow, farWarn } from './out.js';
 import { look, tour, here, india, lineTour, placeOf, atPlatform, aboardFar, follow, windowHtml, postcard, worldPicker, sizePicker, turnDial } from '../world/window.js';
 
 /* On a wide screen the railway map stands beside a list. Choosing stations there starts a trip. */
@@ -28,7 +30,7 @@ export function searchView(ctx, [q0 = '']) {
     const B = bus && (/\d/.test(q) || q.length > 3) ? bus.filter(b => b.no.toLowerCase().replace(/^[ac]-/, '').startsWith(q.toLowerCase()) || b.no.toLowerCase() === q.toLowerCase() || (q.length > 3 && `${b.a} ${b.b}`.toLowerCase().includes(q.toLowerCase()))).slice(0, 10) : [];
     if (!P.length && !L.length && !far.length && !B.length) return `<div class="empty"><h2>Nothing matches “${esc(q)}”</h2><p>Try a station name, a station code such as BVI, or a train or bus number.</p></div>`;
     return (P.length ? `<h2>Stations</h2><ul class="rows">${P.map(p => placeRow(p)).join('')}</ul>` : '') +
-      (L.length ? `<h2>Local trains</h2><ul class="rows">${L.map(t => `<li><a class="pick" href="#/t/${t.id}/${day}/0/${t.t.length - 1}"><span><b>${route(t)}</b><span class="small muted" style="display:block">${t.no}, ${TT(t.t[0])} from ${esc(net.stations[t.pat.stops[0]].name)}</span></span>${badge(net.lines[t.line])}</a></li>`).join('')}</ul>` : '') +
+      (L.length ? `<h2>Local trains</h2><ul class="rows">${L.map(t => `<li><a class="pick" href="#/t/${t.id}/${day}/0/${t.t.length - 1}"><span><b>${route(t)}</b><span class="small muted" style="display:block">${/^\d/.test(t.no) ? `${t.no}, ` : ''}${TT(t.t[0])} from ${esc(net.stations[t.pat.stops[0]].name)}</span></span>${badge(net.lines[t.line])}</a></li>`).join('')}</ul>` : '') +
       (far.length ? `<h2>Outstation trains</h2><ul class="rows">${far.map(farPick).join('')}</ul>` : '') + (B.length ? `<h2>Buses</h2><ul class="rows">${B.map(busRow).join('')}</ul>` : '');
   }
   const start = () => `${store.recent.length ? `<h2>Recent</h2><ul class="rows">${store.recent.map(c => net.place(c)).filter(Boolean).map(p => placeRow(p)).join('')}</ul>` : ''}${[['Local lines', 'rail'], ['Metro', 'metro'], ['Ferries', 'ferry']].map(([h, m]) => `<h2>${h}</h2><ul class="rows">${net.lines.filter(l => l.mode === m).map(l => `<li><a class="pick" href="#/l/${l.id}" style="${lineVars(l)}"><span><b>${esc(lineTitle(l))}</b><span class="small muted" style="display:block">${ends(net, l)}</span></span><span class="dot ${l.freq ? 'metro' : ''}" style="width:16px;height:16px"></span></a></li>`).join('')}</ul>`).join('')}<p class="small muted">The monorail has been closed since September 2025, so it is not shown.</p>`;
@@ -40,7 +42,7 @@ export function searchView(ctx, [q0 = '']) {
       const i = $('input', el); i.oninput = () => { $('[data-r]', el).innerHTML = results(i.value); history.replaceState(history.state, '', i.value.trim() ? `#/search/${encodeURIComponent(i.value.trim())}` : '#/search'); const t = ++tok; if (!ctx.out || !bus) more().then(() => { if (t === tok && el.isConnected) $('[data-r]', el).innerHTML = results(i.value); }); };
       if (q0 && !(ctx.out && bus)) more().then(() => { if (el.isConnected) $('[data-r]', el).innerHTML = results(i.value); });
     },
-    unmount() { map?.stop(); }, act(a, b) { if (a === 'near') { b.disabled = true; locate().then(([x, y]) => { $('[data-r]', el).innerHTML = `<h2>Near you</h2><ul class="rows">${net.nearest(x, y, 6).map(({ p, km }) => placeRow(p, `${km < 1 ? `${Math.round(km * 20) * 50} m` : `${km.toFixed(1)} km`} away`)).join('')}</ul>`; }, er => toast(locateError(er))).finally(() => { b.disabled = false; }); } },
+    unmount() { map?.stop(); }, act(a, b) { if (a === 'near') { b.disabled = true; findMe().then(([x, y]) => { $('[data-r]', el).innerHTML = `<h2>Near you</h2><ul class="rows">${net.nearest(x, y, 6).map(({ p, km }) => placeRow(p, `${km < 1 ? `${Math.round(km * 20) * 50} m` : `${km.toFixed(1)} km`} away`)).join('')}</ul>`; }, () => {}).finally(() => { b.disabled = false; }); } },
   };
 }
 const ends = (net, l) => { const a = net.stations[l.br[0][0]].name, z = [...new Set(l.br.map(b => net.stations[b[b.length - 1]].name))], s = [...new Set(l.br.map(b => net.stations[b[0]].name))]; return esc(`${s.length > 1 ? s.join(', ') : a} to ${z.join(', ')}`); };
@@ -133,57 +135,6 @@ export function lineView(ctx, [id, br = '0']) {
         <div class="stops">${ids.map(s => { const st = net.stations[s], o = st.place.lines.filter(l => l !== line.i); return `<a class="stop" href="#/s/${st.place.code}"><span class="k"></span><span class="nm">${esc(st.name)}${o.length ? `<small>Change for ${esc(o.map(x => net.lines[x].name).join(', '))}</small>` : ''}</span><span></span></a>`; }).join('')}</div></div>${line.mode === 'ferry' ? '' : '<aside class="hmap"><div data-map></div></aside>'}</div></div></div>`; look(lineTour(line)); if (line.mode !== 'ferry') map = beside(ctx, e, line);
     }, unmount() { map?.stop(); },
   };
-}
-
-// ── outstation ──────────────────────────────────────────────────────────
-const farWarn = `<p class="note warn">${icon('info')}<span>Outstation times are from April 2026 and some have changed since. Always confirm on NTES or your ticket before you travel.</span></p>`;
-const dayBits = t => !t.days ? 'Running days not known' : t.days === 127 ? 'Every day' : `Runs ${DAYS.filter((_, i) => t.days >> i & 1).map(d => d.slice(0, 3)).join(', ')}`;
-const farPick = t => `<li><a class="pick" href="#/o/${t.no}"><span><b>${esc(t.name)}</b><span class="small muted" style="display:block">${t.no}, ${esc(t.from)} to ${esc(t.to)}</span></span>${icon('go')}</a></li>`;
-const farRow = (c, now, to, r) => `<li><a class="row" href="#/o/${c.t.no}/${c.day}"><span class="t">${T(c.dep)}<small>${dayOf(c.dep) === dayOf(now) ? (store.h24 ? 'today' : TT(c.dep).split(' ')[1]) : dayName(dayOf(c.dep)).slice(0, 3)}</small></span><span><span class="n">${esc(c.t.name)}</span><span class="d" style="display:block">${c.t.no} to ${esc(to || c.t.to)}, from ${esc(c.t.stops[c.i].n)}${c.reach ? `. Arrives ${dayOf(c.reach) !== dayOf(c.dep) ? `${dayName(dayOf(c.reach)).slice(0, 3)} ` : ''}${TT(c.reach)}, ${mins(c.reach - c.dep)}` : ''}${c.sure ? '' : '. Check running days'}</span>${r ? `<span class="w live" style="display:block"><i class="pulse"></i> ${r.platform ? `Platform ${esc(r.platform.replace(',', ' or '))}. ` : ''}${/cancel/i.test(r.type) ? 'Reported cancelled' : r.delay ? `<span class="late">${r.delay} min late</span>, expected ${T(r.exp)}` : r.delay === 0 ? '<span class="ok">On time</span>' : ''}</span>` : ''}</span><span class="in">${until(c.dep, now)}</span></a></li>`;
-const CITY = [['All of Mumbai', ['CSMT', 'LTT', 'DR', 'DDR', 'MMCT', 'BDTS', 'BVI', 'ADH', 'TNA', 'KYN', 'PNVL', 'BSR']], ['CSMT', ['CSMT']], ['LTT', ['LTT']], ['Dadar', ['DR', 'DDR']], ['Mumbai Central', ['MMCT']], ['Bandra Terminus', ['BDTS']], ['Borivali', ['BVI']], ['Thane', ['TNA']], ['Kalyan', ['KYN']], ['Panvel', ['PNVL']], ['Vasai Road', ['BSR']]];
-let oFrom = 0, oTo = '';
-export function outView(ctx) {
-  const { net, now } = ctx; let el, lim = 20;
-  function body() {
-    if (!ctx.out) return '<p class="muted">Loading outstation trains</p>';
-    const q = oTo.trim().toLowerCase(), codes = CITY[oFrom][1], d = dayOf(now()), seen = new Set(), L = [];
-    const D = q && [...new Set(ctx.out.names.filter(n => !n[1] || !HUBS.includes(n[1])).map(n => n[0]).filter(n => n.toLowerCase().includes(q)))];
-    for (let k = 0; k < (q ? 7 : 2); k++) for (const c of ctx.out.calling(codes, d + k)) {
-      if (c.ends || c.dep < now()) continue; const key = c.t.no + c.day; if (seen.has(key)) continue;
-      if (q) { const j = c.t.stops.findIndex((s, i) => i > c.i && D.includes(s.n)); if (j < 0) continue; c.reach = c.day * 1440 + c.t.stops[j].arr; c.goal = c.t.stops[j].n; } else if (c.t.stops.slice(c.i + 1).every(s => s.hub)) continue;
-      seen.add(key); L.push(c);
-    }
-    if (!L.length) return `<div class="empty"><h2>No trains found${q ? ` to “${esc(oTo.trim())}”` : ''}</h2><p>${q ? 'Try a nearby bigger city, or choose “All of Mumbai”.' : 'Choose another station.'}</p></div>`;
-    return `${q ? '' : '<h2>Leaving soon</h2>'}<ul class="rows">${L.slice(0, lim).map(c => farRow(c, now(), c.goal)).join('')}</ul>${L.length > lim ? '<button class="btn" data-act="more">Show more trains</button>' : ''}${farWarn}`;
-  }
-  const show = () => { $('[data-r]', el).innerHTML = body(); };
-  return {
-    title: 'Outstation trains', tab: 'out',
-    mount(e) {
-      el = e; el.innerHTML = `<div class="sky"><header class="sign head"><h1>Outstation trains</h1></header></div><div class="page"><div class="pad finder"><div class="stack fside"><label class="field"><span>Where to?</span><input class="input" type="search" list="cities" value="${esc(oTo)}" placeholder="City, such as Pune or Surat" autocomplete="off"></label><datalist id="cities"></datalist>
-        <div class="chips" role="group" aria-label="Leaving from">${CITY.map((c, i) => `<button class="chip" data-act="from" data-i="${i}" aria-pressed="${i === oFrom}">${c[0]}</button>`).join('')}</div></div><div class="stack" data-r aria-live="polite">${body()}</div></div></div>`; look(india());
-      $('input', el).oninput = x => { oTo = x.target.value; lim = 20; show(); };
-      const fill = () => { const n = {}; ctx.out.trains.forEach(t => t.stops.forEach(s => { if (!s.hub) n[s.n] = (n[s.n] || 0) + 1; })); $('#cities').innerHTML = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 120).map(x => `<option value="${esc(x[0])}">`).join(''); };
-      if (ctx.out) fill(); else ctx.loadOut().then(() => { if (el.isConnected) { fill(); show(); } }, () => { $('[data-r]', el).innerHTML = `<div class="empty"><h2>Outstation trains did not load</h2><p>They need internet the first time. After that they work offline.</p><button class="btn main" data-act="retry">Try again</button></div>`; });
-    },
-    act(a, b) { if (a === 'from') { oFrom = +b.dataset.i; lim = 20; $$('[data-act=from]', el).forEach(c => c.setAttribute('aria-pressed', c === b)); show(); } if (a === 'more') { lim += 30; show(); } if (a === 'retry') this.mount(el); },
-  };
-}
-export function farView(ctx, [no, d]) {
-  let el, t, day; const { now } = ctx;
-  const start = () => {
-    t = ctx.out.byNo.get(no); if (!t) { el.innerHTML = missing('That train is not in this app').html; return; }
-    if (d) day = +d; else { day = dayOf(now()) + 1; for (let k = -3; k < 9; k++) { const q = dayOf(now()) + k; if (ctx.out.runsFrom(t, q) !== false && q * 1440 + t.stops[t.stops.length - 1].arr > now()) { day = q; break; } } }
-    const S = t.stops, n = S.length - 1;
-    el.innerHTML = `<div style="--line:#2f63a8;--on-line:#fff" class="farpage"><div class="sky" style="--gap:196px">${header(esc(t.name), `Train ${t.no}, ${esc(t.from)} to ${esc(t.to)}`)}<section class="now"><div class="head"><div><p class="lead">Starts ${dateLine(day)}</p><p class="count">${T(day * 1440 + S[0].dep)}</p></div><div class="who"><b>${mins(S[n].arr - S[0].dep)}</b><span class="lead">${plural(n + 1, 'stop')}</span></div></div></section></div><div class="page"><div class="pad two"><div class="stack" style="grid-template-columns:minmax(0,1fr)"><div class="saying"><p class="say" data-say></p><p class="src">Position by timetable</p></div>${windowHtml()}<p class="facts"><span class="tag">${dayBits(t)}</span></p>${farWarn}</div>
-      <div class="section side" style="margin-top:20px"><h2>Stops</h2><div class="stops" data-stops>${S.map((s, i) => { const nd = dayOf(day * 1440 + s.arr), pv = i ? dayOf(day * 1440 + S[i - 1].arr) : null, p = s.hub && ctx.net.place(s.hub); return `<${p ? `a href="#/s/${p.code}"` : 'div'} class="stop${s.hub ? ' me' : ''}" data-i="${i}"><span class="k"></span><span class="nm">${esc(s.n)}${i && nd !== pv ? `<small>${dateLine(nd)}</small>` : ''}</span><span class="tm">${T(day * 1440 + (i === n ? s.arr : s.dep))}${s.dep > s.arr ? `<small>stops ${s.dep - s.arr} min</small>` : ''}</span></${p ? 'a' : 'div'}>`; }).join('')}<span class="here" aria-hidden="true" hidden><i>${icon('train')}</i></span></div></div></div></div></div>`; look(aboardFar(ctx.out, t, day)); follow(el, now); ctx.settle?.(); tick();
-  };
-  const tick = () => {
-    if (!t) return; const W = ctx.out.at(t, day, now()), S = t.stops, all = $$('.stop', el), here = $('.here', el), Y = e => e.offsetTop + e.offsetHeight / 2;
-    $('[data-say]', el).textContent = { before: `Has not started yet. Leaves in ${until(day * 1440 + S[0].dep, now())}.`, ended: `Reached ${S[S.length - 1].n}.`, dwell: `At ${S[W.i].n} now.`, moving: `Between ${S[W.i].n} and ${S[Math.min(W.i + 1, S.length - 1)].n}.` }[W.state];
-    all.forEach((s, i) => s.classList.toggle('done', W.state !== 'before' && i < W.i)); here.hidden = W.state === 'before' || W.state === 'ended'; if (!here.hidden) here.style.transform = `translateY(${Y(all[W.i]) + (Y(all[Math.min(all.length - 1, W.i + 1)]) - Y(all[W.i])) * W.f}px)`;
-  };
-  return { title: `Train ${no}`, tab: 'out', up: '#/out', mount(e) { el = e; if (ctx.out) start(); else { el.innerHTML = `<div class="sky">${header('Outstation train', '')}</div><div class="page"><p class="pad muted">Loading</p></div>`; ctx.loadOut().then(() => { if (el.isConnected) start(); }, () => { el.innerHTML = `<div class="sky">${header('Outstation train', '')}</div><div class="page"><div class="empty"><h2>This train did not load</h2><p>Go online once, then it works offline.</p></div></div>`; }); } }, tick, act(a) { if (a === 'postcard') postcard(now()); } };
 }
 
 // ── settings ────────────────────────────────────────────────────────────

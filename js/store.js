@@ -2,7 +2,7 @@
 import { SEEN } from './platforms.js';
 import { STYLE_KEYS } from './world/sky.js';
 const KEY = 'traintrack2';
-const base = { from: null, to: null, saved: [], recent: [], trips: [], walk: 0, h24: false, marathi: true, theme: 'auto', still: false, flip: true, holiday: null, liveData: true, ride: null, world: null, size: 0, here: false, sound: false, touch: true, met: false };
+const base = { from: null, to: null, saved: [], recent: [], trips: [], walk: 0, h24: false, marathi: true, theme: 'auto', still: false, flip: true, holiday: null, liveData: true, ride: null, world: null, size: 0, here: false, sound: false, touch: true, met: false, farFrom: null, farTo: null, tickets: [] };
 let s = { ...base };
 try { const old = JSON.parse(localStorage.getItem(KEY) || '{}'); s = { ...base, ...old }; if (old.large === true) s.size = 1; if (old.world) s.met = true; } catch { /* private mode or damaged data: start fresh */ }
 /* Saved data can be damaged or changed. Keep only what has the right shape, so no screen can break on it. */
@@ -13,6 +13,9 @@ for (const k of ['from', 'to']) if (!text(s[k])) s[k] = null;
 if (!whole(s.walk) || s.walk > 45) s.walk = 0; if (!['auto', 'light', 'dark'].includes(s.theme)) s.theme = 'auto';
 if (!whole(s.holiday?.day) || typeof s.holiday.on !== 'boolean') s.holiday = null;
 { const r = s.ride; if (r && !(whole(r.id) && text(r.no) && whole(r.day) && whole(r.a) && whole(r.b) && r.b > r.a && (r.off === null || Number.isFinite(r.off)))) s.ride = null; }
+const word = (v, n = 60) => typeof v === 'string' && v.length <= n, spot = v => v && word(v.c, 8) && word(v.n);
+for (const k of ['farFrom', 'farTo']) if (!word(s[k])) s[k] = null;
+s.tickets = (Array.isArray(s.tickets) ? s.tickets : []).filter(t => t && typeof t.id === 'string' && /^[\w-]{3,40}$/.test(t.id) && /^\d{5}$/.test(t.no) && /^(\d{10})?$/.test(t.pnr) && word(t.name, 90) && spot(t.from) && spot(t.to) && [t.day, t.dep, t.arr].every(whole) && t.arr > t.dep && Number.isFinite(t.seen) && word(t.cls, 20) && Array.isArray(t.seats) && t.seats.length <= 6 && t.seats.every(x => x && word(x.s) && word(x.c) && word(x.b) && word(x.t) && [-1, 0, 1].includes(x.ok))).slice(0, 20);
 if (!STYLE_KEYS.includes(s.world)) s.world = null;   // a style from an older version: use the first one. The choice is shown only once, ever
 if (![0, 1, 2].includes(s.size)) s.size = 0;
 export const store = s; Object.defineProperty(s, 'pfv', { value: 0, writable: true, enumerable: false });   // goes up when platforms are learnt

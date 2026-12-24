@@ -8,7 +8,7 @@
  *
  * Quota protection — the key's plan has a small monthly quota that every
  * TrainTrack user shares, so the proxy:
- *   - only forwards the two endpoints the app uses (ROUTES below), and only
+ *   - only forwards the three endpoints the app uses (ROUTES below), and only
  *     for station codes the app knows (KNOWN_STATIONS);
  *   - sends every upstream call through ONE gate — a single, global Durable
  *     Object (RailRadarGate, binding GATE) — so that, across all Worker
@@ -20,6 +20,9 @@
  *         QUOTA_BACKOFF_S); this state survives the object being evicted;
  *   - asks the live source at most DAILY_LIMIT times a day (or the DAILY_LIMIT
  *     variable), whoever is asking, so nobody can use up the month at once;
+ *   - gives ticket (PNR) checks their own, much smaller daily and per-person
+ *     limits, so they can never use up the live trains; their answers are kept in
+ *     memory only, for a few minutes, and are never written to storage;
  *   - ignores every query parameter: the question is fixed per route, so
  *     changing the address cannot get past the cache;
  *   - rate limits each IP to RATE_LIMIT_REQUESTS per minute.
@@ -64,12 +67,19 @@ export const ROUTES = [
   { re: /^\/trains\/(\d{5})\/live$/, query: '',
     allow: () => true,
     build: m => `/trains/${m[1]}/live` },
+  /* One ticket, only when its owner asks: /v1/pnr/{10 digits} */
+  { re: /^\/pnr\/(\d{10})$/, query: '', ticket: true,
+    allow: () => true,
+    build: m => `/pnr/${m[1]}` },
 ];
 
 const CACHE_TTL_S     = 120;   /* share one upstream answer for 2 minutes */
 const NEGATIVE_TTL_S  = 600;   /* remember 400/404 answers for 10 minutes */
 const QUOTA_BACKOFF_S = 1800;  /* after a 429 with no Retry-After */
 const DAILY_LIMIT     = 150;   /* questions to the live source per day, UTC */
+const PNR_DAILY_LIMIT = 30;    /* of those, at most this many about tickets */
+const PNR_TTL_S       = 600;   /* a ticket's answer, in memory only */
+const PNR_PER_PERSON  = 5;     /* ticket checks per address per 10 minutes: no guessing of numbers */
 const MAX_ENTRIES     = 500;   /* bound for every in-memory map */
 
 const RATE_LIMIT_REQUESTS = 60;
@@ -125,7 +135,7 @@ export function createGate({ fetchImpl, apiKey, now = () => Date.now(), storage 
   const inflight = new Map();
   let blockedUntil = 0;
   let quota = null;
-  let spent = { day: 0, n: 0 };
+  let spent = { day: 0, n: 0, tickets: 0 };
   let loading = null;
 
   /* Everyone waits for the same load, so nobody slips past a saved backoff. */
@@ -138,9 +148,11 @@ export function createGate({ fetchImpl, apiKey, now = () => Date.now(), storage 
 
   async function upstream(url, key) {
     const day = Math.floor(now() / 86_400_000);
-    if (spent.day !== day) spent = { day, n: 0 };
-    if (spent.n >= dailyLimit) return { status: 429, retryAfter: Math.ceil(((day + 1) * 86_400_000 - now()) / 1000) };
+    const ticket = key.startsWith('/pnr/');
+    if (spent.day !== day) spent = { day, n: 0, tickets: 0 };
+    if (spent.n >= dailyLimit || (ticket && (spent.tickets || 0) >= PNR_DAILY_LIMIT)) return { status: 429, retryAfter: Math.ceil(((day + 1) * 86_400_000 - now()) / 1000) };
     spent.n++;
+    if (ticket) spent.tickets = (spent.tickets || 0) + 1;
     await storage?.put('spent', spent);
     let res;
     try {
@@ -171,7 +183,7 @@ export function createGate({ fetchImpl, apiKey, now = () => Date.now(), storage 
     }
 
     const answer = res.ok ? { status: 200, body: await res.text() } : { status: res.status };
-    if (answer.status === 200) answers.set(key, answer, CACHE_TTL_S * 1000, now());
+    if (answer.status === 200) answers.set(key, answer, (ticket ? PNR_TTL_S : CACHE_TTL_S) * 1000, now());
     else if (answer.status === 400 || answer.status === 404) answers.set(key, answer, NEGATIVE_TTL_S * 1000, now());
     return answer;
   }
@@ -223,6 +235,13 @@ async function askGate(env, url, key) {
 // Per-isolate rate limits (approximate by design; quota protection is global)
 const rateLimits = createTtlCache(MAX_ENTRIES);   /* ip → { count } per window */
 
+const ticketLimits = createTtlCache(MAX_ENTRIES);
+function tooManyTickets(ip) {
+  const entry = ticketLimits.get(ip);
+  if (!entry) { ticketLimits.set(ip, { count: 1 }, 600_000); return false; }
+  return ++entry.count > PNR_PER_PERSON;
+}
+
 function isRateLimited(ip) {
   const entry = rateLimits.get(ip);
   if (!entry) {
@@ -261,7 +280,7 @@ function errorResponse(status, message, origin, extra = {}) {
 }
 
 /* Turn a gate answer into the response the app sees */
-function gateResponse(answer, origin) {
+function gateResponse(answer, origin, ticket) {
   const extra = { 'X-TrainTrack-Cache': answer.cache };
   if (answer.quota != null) extra['X-RateLimit-Remaining-Month'] = String(answer.quota);
   switch (answer.status) {
@@ -271,7 +290,7 @@ function gateResponse(answer, origin) {
         headers: {
           'Content-Type': 'application/json',
           'X-Content-Type-Options': 'nosniff',
-          'Cache-Control': `public, max-age=${CACHE_TTL_S}`,
+          'Cache-Control': ticket ? 'no-store' : `public, max-age=${CACHE_TTL_S}`,
           ...corsHeaders(origin),
           ...extra,
         },
@@ -326,9 +345,13 @@ export default {
       return errorResponse(429, 'Rate limit exceeded. Max 60 requests per minute.', origin, { 'Retry-After': '60' });
     }
 
+    if (route.ticket && tooManyTickets(ip)) {
+      return errorResponse(429, 'Too many ticket checks. Try again in 10 minutes.', origin, { 'Retry-After': '600' });
+    }
+
     // Everything else — cache, shared requests, quota backoff — is global
     try {
-      return gateResponse(await askGate(env, upstreamUrl, upstreamPath), origin);
+      return gateResponse(await askGate(env, upstreamUrl, upstreamPath), origin, route.ticket);
     } catch {
       return errorResponse(502, 'Live data gate unavailable', origin);
     }

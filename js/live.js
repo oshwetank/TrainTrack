@@ -99,6 +99,34 @@ export function applyTrain(net, tr, day, got, now) {
   live.trains.set(net.key(tr, day), got); if (got.platforms.size) savePlatforms([...got.platforms].map(([c, p]) => [`${c}|${tr.no}`, p])); compose(net, now);
 }
 
+/* A long-distance train: where it is between its stops, how late, and the platform at each. The same answer also gives
+   the stops of a train this app does not carry. Times are minutes from midnight of the day it starts. */
+export function readRun(json, now) {
+  const d = json?.data, R = Array.isArray(d?.route) ? d.route.filter(r => r?.isHalt !== false && str(r?.stationName)).slice(0, 200) : [], day = dayNo(d?.startDate); if (R.length < 2 || !Number.isFinite(day)) return null;
+  const m = v => { const t = minute(v); return t === null ? null : t - day * 1440; }, km = r => Number.isFinite(r.distance) ? r.distance : null, stops = []; let last = 0;
+  for (const r of R) { const a = m(r.scheduledArrival) ?? m(r.scheduledDeparture), z = m(r.scheduledDeparture) ?? a; if (a === null || a < last || a > 9000 || z < a) return null; last = z; const ok = !r.provenance || r.provenance === 'observed'; stops.push({ n: str(r.stationName), c: str(r.stationCode), arr: a, dep: z, km: km(r), pf: str(r.platform), got: ok ? m(r.actualArrival) : null, left: ok ? m(r.actualDeparture) : null, off: r.status === 'departed' }); }
+  const c = d.currentLocation, at = Number.isFinite(c?.distanceFromOriginKm) ? c.distanceFromOriginKm : null, late = Number.isFinite(d.delayMinutes) && Math.abs(d.delayMinutes) < 2880 ? d.delayMinutes : null;
+  let i = -1, f = 0; if (at !== null && stops.every(s => s.km !== null)) { i = 0; while (i < stops.length - 1 && at >= stops[i + 1].km - .3) i++; const n = stops[i + 1]; f = n ? Math.max(0, Math.min(1, (at - stops[i].km) / (n.km - stops[i].km || 1))) : 0; if (f < .02) f = 0; }
+  return { at: now, day, name: str(d.trainName) || '', stops, late, i, f, near: str(c?.stationName), running: d.status === 'running' && d.isLive !== false, status: str(d.status) || '', cancelled: /cancel/i.test(d.status || '') };
+}
+/* Ask about a long-distance train. An answer is kept for 5 minutes, and the one we have stays if a new one fails. */
+export const runs = new Map();
+export async function refreshRun(no, now, day) {
+  if (!store.liveData || document.hidden || !/^\d{5}$/.test(no)) return false; const o = runs.get(no) || {}; if (o.busy || now < (o.next || 0) || (live.state === 'limit' && now < live.next)) return false;
+  o.busy = true; runs.set(no, o); if (runs.size > 20) runs.delete(runs.keys().next().value);
+  try { o.run = readRun(await ask(`/trains/${no}/live`), now) || o.run; o.err = o.run ? null : 'none'; o.next = now + (day !== undefined && o.run?.day !== day ? 15 : 5); }
+  catch (e) { o.err = e.status === 429 ? 'limit' : e.status === 404 || e.status === 400 ? 'none' : 'fail'; o.next = now + (o.err === 'fail' ? 1 : 15); }
+  o.busy = false; return true;
+}
+/* A PNR, asked only when the rider presses the button. Never kept by our server, never written to a log here. */
+export async function askPnr(pnr) {
+  let j; try { j = await ask(`/pnr/${pnr}`); } catch (e) { throw new Error(e.status === 404 && /unknown/i.test(e.body || '') ? 'off' : e.status === 429 ? 'limit' : e.status === 400 || e.status === 404 ? 'none' : 'fail'); }
+  const d = j?.data, t = d?.train, P = Array.isArray(d?.passengers) ? d.passengers.slice(0, 6) : []; if (!/^\d{5}$/.test(str(t?.number) || '')) throw new Error('none');
+  const side = p => p && typeof p === 'object' ? { c: str(p.code) || '', n: str(p.name) || str(p.code) || '' } : null;
+  return { no: str(t.number), name: str(t.name) || '', from: side(t.boardingPoint) || side(t.source), to: side(t.reservationUpto) || side(t.destination), date: (/^\d{4}-\d\d-\d\d/.exec(str(d.journey?.date) || '') || [null])[0], cls: str(d.journey?.class) || '', chart: d.charting?.isPrepared === true,
+    seats: P.map(p => ({ s: str(p?.currentStatus) || str(p?.bookingStatus) || '', c: str(p?.coach) || '', b: str(p?.berthNumber) || '', t: str(p?.berthCode) || '', ok: p?.isConfirmed === true ? 1 : p?.isCancelled === true ? -1 : 0 })) };
+}
+
 /* Old answers are worse than none. Newest answer wins. */
 function compose(net, now) {
   const was = JSON.stringify([...net.delays]); net.delays.clear();
@@ -108,7 +136,7 @@ function compose(net, now) {
   if (JSON.stringify([...net.delays]) !== was) live.v += 1;                 // someone's lateness changed: plans must be made again
 }
 async function ask(path) {
-  const r = await fetch(`${LIVE_URL}${path}`, { signal: AbortSignal.timeout?.(9000) }); if (!r.ok) { const e = new Error(r.status); e.status = r.status; throw e; }
+  const r = await fetch(`${LIVE_URL}${path}`, { signal: AbortSignal.timeout?.(9000) }); if (!r.ok) { const e = new Error(r.status); e.status = r.status; e.body = await r.text().then(t => t.slice(0, 200), () => ''); throw e; }
   // a real answer is under 200 KB; stop reading anything absurd instead of choking the phone
   const from = r.body.getReader(), parts = []; let size = 0; for (;;) { const { done, value } = await from.read(); if (done) break; size += value.length; if (size > 3e6) { from.cancel(); throw new Error('too big'); } parts.push(value); }
   return JSON.parse(await new Blob(parts).text());
@@ -128,10 +156,10 @@ export async function refreshBoard(net, codes, now) {
   return true;
 }
 export async function refreshTrain(net, tr, day, now, gap = 2) {
-  if (!store.liveData || document.hidden) return false; const k = net.key(tr, day), w = live.wait.get(k); if (w === 'asking' || now < (w || 0) || (live.state === 'limit' && now < live.next)) return false;
+  const k = net.key(tr, day), no = live.numbers.get(k) || tr.no; if (!store.liveData || document.hidden || !/^\d{5}$/.test(no)) return false; const w = live.wait.get(k); if (w === 'asking' || now < (w || 0) || (live.state === 'limit' && now < live.next)) return false;
   live.wait.set(k, 'asking'); let next = now + gap;
   try {
-    const no = live.numbers.get(k) || tr.no, got = readTrain(net, tr, day, await ask(`/trains/${encodeURIComponent(no)}/live`), now);
+    const got = readTrain(net, tr, day, await ask(`/trains/${encodeURIComponent(no)}/live`), now);
     if (got) { applyTrain(net, tr, day, got, now); if (live.state !== 'on') live.state = 'on'; } else next = now + 6;
   } catch (e) { if (e.status === 400 || e.status === 404) next = now + 10; else if (e.status === 429 || !live.board) { fail(e, now); next = live.next; } }
   live.wait.set(k, next); return true;

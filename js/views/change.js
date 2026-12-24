@@ -8,11 +8,12 @@ import { store } from '../store.js';
 
 const listed = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a.join('');
 const GAP = 3, id = l => `${l.tr.id}.${l.day}.${l.a}`;
-export function changes(ctx, f, t, from) {
+export function changes(ctx, f, t, from, hub, at = 0) {
   const { net, now } = ctx; let ways = [], pick = null, pins = {}, first = null, minute = -1, el, asked = new Map(), J = null, V = -1;
   const place = s => net.stations[s].place, via = j => j.rides.slice(1).map(l => place(l.from).name), key = j => j.rides.map(l => `${place(l.from).code}>${place(l.to).code}`).join(' ');
-  const begin = () => from() ?? now() - .99 + store.walk;
-  function find() { ways = net.ways(f, t, begin()); first = ways.length ? null : net.plan(f, t, begin() + 240, 1)[0]; }
+  const begin = () => from() ?? Math.max(now() - .99 + store.walk, at);
+  function find() { ways = net.ways(f, t, begin()); for (const j of net.relay(f, t, begin())) { const i = ways.findIndex(x => key(x) === key(j)); if (i < 0) { if (ways.length < 5) ways.push(j); } else if (j.arr < ways[i].arr) ways[i] = j; }
+    if (hub && pick === null) { const j = ways.find(x => x.changes === 1 && place(x.rides[0].to) === hub) || ways.find(x => x.changes); if (j) pick = key(j); } first = ways.length ? null : net.plan(f, t, begin() + 240, 1)[0]; }
   /* The next trains for one ride, once you can be on the platform. */
   function next(l, ready, n = 5) { let L = [], span = 120; while (L.length < n && span < 3000) { L = net.departures([l.from], ready - 90, ready + span, [l.to]).filter(x => net.leaves(x) >= ready - .01); span *= 3; } return L.sort((a, b) => net.leaves(a) - net.leaves(b)).slice(0, n); }
   /* The chosen way with your own choices put in. A later ride follows from the ride before it. */

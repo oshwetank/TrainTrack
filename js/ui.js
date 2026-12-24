@@ -19,6 +19,7 @@ const P = {
   back: '<path d="M19 12H5m0 0 6-6m-6 6 6 6"/>', go: '<path d="m9 5 7 7-7 7"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>',
   gear: '<path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/>',
   star: '<path d="m12 4 2.5 5.2 5.7.700-4.2 3.9 1.1 5.6-5.1-2.8-5.1 2.800L8 13.8 3.8 9.900l5.7-.700Z"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15Zm4 4.500h4"/>', cal: '<path d="M5 6h14v14H5ZM5 10.500h14M9 3.500V7m6-3.500V7"/>', send: '<path d="M20 4 3.500 10.500l6.500 3 3 6.500Zm0 0L10 13.500"/>', plus: '<path d="M12 5v14M5 12h14"/>',
   pin: '<path d="M12 21s7-6.3 7-11.500A7 7 0 0 0 5 9.500C5 14.7 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>', walk: '<circle cx="13" cy="4.5" r="1.7"/><path d="m9 21 2-6 3 2v4M7 12l2.5-3.500L13 8l2 3.5 3 1M11 15l1-6"/>',
   
@@ -158,9 +159,6 @@ export function findPlaces(q, max = 8) {
   return hits.sort((a, b) => b[0] - a[0]).slice(0, max).map(h => h[1]);
 }
 export const placeRow = (p, extra = '', attr = '') => `<li><${attr ? 'button' : 'a'} class="pick" ${attr || `href="#/s/${p.code}"`}><span><b>${esc(p.name)}</b>${mr(p)}${extra ? `<span class="small muted" style="display:block">${extra}</span>` : ''}</span><span class="badges">${p.lines.map(l => badge(net.lines[l])).join('')}</span></${attr ? 'button' : 'a'}></li>`;
-/* Ask the phone where it is. Used only on this device. */
-export const locate = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok([p.coords.latitude, p.coords.longitude]), no, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }) : no(new Error('none')));
-export const locateError = e => e?.code === 1 ? 'Location is blocked. Allow it in your browser or app settings.' : 'Could not find your location. Type a station instead.';
 export function choosePlace(title, done, skip) {
   const list = (q, near) => {
     if (q.trim()) { const r = findPlaces(q); return r.length ? `<ul class="rows">${r.map(p => placeRow(p, '', `data-code="${p.code}"`)).join('')}</ul>` : `<div class="empty"><h2>No station matches “${esc(q.trim())}”</h2><p>Check the spelling, or try the first few letters.</p></div>`; }
@@ -176,11 +174,11 @@ export function choosePlace(title, done, skip) {
   d.addEventListener('click', async e => {
     const b = e.target.closest('[data-code]');
     if (b) { const p = net.place(b.dataset.code); d.close(); remember2(p.code); done(p); return; }
-    if (e.target.closest('[data-near]')) { const n = e.target.closest('[data-near]'); n.disabled = true; try { const [a, o] = await locate(); input.value = ''; out.innerHTML = list('', net.nearest(a, o)); } catch (x) { toast2(d, locateError(x)); } n.disabled = false; }
+    if (e.target.closest('[data-near]')) { const n = e.target.closest('[data-near]'); n.disabled = true; try { const [a, o] = await findMe(); input.value = ''; out.innerHTML = list('', net.nearest(a, o)); } catch { /* not now */ } n.disabled = false; }
   });
 }
-const toast2 = (d, m) => { let n = $('.note', d); if (!n) { n = document.createElement('p'); n.className = 'note warn'; n.setAttribute('role', 'alert'); $('[data-list]', d).before(n); } n.textContent = m; };
 import { remember as remember2 } from './store.js';
+import { findMe } from './where.js';
 
 export const header = (title, sub, extra = '', cls = '') => `<header class="sign head ${cls}"><button class="icon" data-act="back" aria-label="Back">${icon('back')}</button><h1>${title}${sub ? `<small>${sub}</small>` : ''}</h1>${extra}</header>`;
 /* The button in the top corner: sounds of the train and the city, on or off. */

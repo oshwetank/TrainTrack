@@ -57,7 +57,7 @@ export async function whereAmI(net, [a, o]) { const n = net.nearest(a, o, 1)[0];
 // ── words and pictures ──
 /* One small painting of a place, in the current style. Used for stamps, postcards and the style picker. */
 export function picture(c, p, abs, w = world(), o = {}) {
-  let W = c.clientWidth || o.w || 300, H = c.clientHeight || o.h || 190, d = Math.min(2, devicePixelRatio || 1); const g = c.getContext('2d'), S = STYLES[w], big = H > 90; c.width = W * d; c.height = H * d; if (!big) { d *= .4; W /= .4; H /= .4; } g.scale(d, d); const L = light(w, abs, p.lat, p.lon), gy = big ? H * .2 : H * .1;
+  let W = c.clientWidth || o.w || 300, H = c.clientHeight || o.h || 190, d = o.d || Math.min(2, devicePixelRatio || 1); const g = c.getContext('2d'), S = STYLES[w], big = H > 90; c.width = W * d; c.height = H * d; if (!big) { d *= .4; W /= .4; H /= .4; } g.scale(d, d); const L = light(w, abs, p.lat, p.lon), gy = big ? H * .2 : H * .1;
   S.sky(g, W, H - gy, L, L, W * .84, H * .27, 0);
   const A = ART[p.art], name = A ? p.art : { deco: 'necklace', fort: 'csmt', creek: 'creekbridge', salt: 'creekbridge', coast: 'viaduct', village: 'temple', field: 'orchard', forest: 'peaks', hills: 'peaks', ghat: 'ghatline', desert: 'dunes', node: 'cbd', mill: 'mill2' }[p.zone] || 'market', [aw, draw] = ART[name], k = Math.min((W - 8) / (aw + (big ? 70 : 26)), H / (big ? 200 : 186)), pen = new Pen(g, w, L), T = big ? .62 : 0;
   g.save(); g.translate(0, H - gy); pen.haze = pen.haze0 = S.back; if (big) pen.at(0, 0, .8, q => { for (let x = -128; x < W / .8 + 128; x += 128) S.far(q, x, x / 128 + 3, ZONES[p.zone]?.far || 'city', .8); }); pen.haze = pen.haze0 = 0;
@@ -68,6 +68,8 @@ export function picture(c, p, abs, w = world(), o = {}) {
 export const windowHtml = (lead = '') => clean() ? '' : `<button class="window" data-act="postcard" data-window data-lead="${lead}"><span class="stamp"><canvas></canvas></span><span data-words></span></button>`;
 const KIND = { deco: 'By the sea', mill: 'Old mill country', creek: 'The creek', salt: 'Salt pans', forest: 'Forest', hills: 'Hills', ghat: 'The ghats', field: 'Farms and fields', coast: 'Coconut palms and coast', desert: 'Desert', village: 'Villages', node: 'New city' };
 let shown = null;
+/* The place for a shared picture: what the window shows now, or the city it goes to. */
+export const shareSpot = s => shown || farPlace(s.to) || india().places?.[0] || { art: 'csmt', zone: 'fort', name: s.to, lat: 19, lon: 72.8 };
 /* Keep the "out of the window" line in step with the scene. */
 export function follow(el, abs, start) { const f = p => { const b = $('[data-window]', el); if (!b || !p || !el.isConnected) return; shown = p; const t = story(p, world()) || KIND[p.zone] || 'Watch the city go by', w = $('[data-words]', b); w.innerHTML = `<span class="swapin" style="display:block;color:inherit;font-size:inherit"><b>${b.dataset.lead ? `${esc(b.dataset.lead)} ` : ''}${esc(p.name)}</b><span>${esc(t)}</span></span>`; picture($('canvas', b), p, bestLight(dayOf(abs()), world()), world(), { w: 38, h: 46 }); }; heard = f; f(start || scene.last || scene.o?.places[0]); }
 export function postcard(abs) {

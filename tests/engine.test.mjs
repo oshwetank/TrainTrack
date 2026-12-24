@@ -115,3 +115,12 @@ test('boats: real sailings, none in the night, links to the railway', () => { co
 test('fares: the published amounts', () => { const n = full(), f = (a, b) => fare(n, [n.departures(n.place(a).members, at(WED, 8), at(WED, 12), n.place(b).members)[0]]).rail; assert.deepEqual(f('BVI', 'CCG').second, [15, 15]); assert.ok(f('PNVL', 'CSMT').second[0] <= 20 && f('PNVL', 'CSMT').second[1] >= 20); assert.ok(f('PNVL', 'VSH').second[1] >= 15); });
 test('plans and buses point only at real stations', () => { const n = full(), codes = new Set(n.stations.map(s => s.code)), pl = J('data/plans.json').st; assert.ok(Object.keys(pl).length > 115); for (const [c, p] of Object.entries(pl)) { assert.ok(codes.has(c), c); assert.ok(p.p.length, c); const svg = planSvg(n, n.place(c), p, ''); assert.doesNotMatch(svg, /NaN|undefined|Infinity/, c); } const B = J('data/buses.json').r; assert.ok(B.length > 400); for (const r of B) for (const c of r[4].split(' ')) assert.ok(codes.has(c), c); });
 test('platform numbers do not cover each other on any plan', () => { const n = full(), bad = []; for (const [c, p] of Object.entries(J('data/plans.json').st)) { const at = [...planSvg(n, n.place(c), p, '').matchAll(/class="hit" x="([\d.-]+)" y="([\d.-]+)"/g)].map(m => [+m[1], +m[2]]); if (at.some((a, i) => at.some((b, j) => j > i && Math.abs(a[0] - b[0]) < 21 && Math.abs(a[1] - b[1]) < 19))) bad.push(c); } assert.deepEqual(bad, []); });
+
+test('a faster way with a change: Prabhadevi to Borivali by a fast train from Dadar', () => {
+  const day = Date.UTC(2026, 11, 23) / 864e5; let some = 0;
+  for (const m of [500, 640, 800, 1000, 1100]) { const at = day * 1440 + m, L = net.relay(net.place('PBHD'), net.place('BVI'), at); some += L.length;
+    for (const j of L) { assert.equal(j.rides.length, 2); const [x, y] = j.rides; assert.equal(x.to, y.from); assert.ok(net.reaches(x) + 3 <= net.leaves(y)); assert.ok(net.leaves(x) >= at); const direct = net.departures(net.place('PBHD').members, j.dep, j.dep + 240, net.place('BVI').members).map(l => net.reaches(l)); assert.ok(direct.every(t => t >= j.arr + 3)); } } assert.ok(some > 10);
+});
+test('trains new since 1 September 2026 have no made-up number', () => {
+  const L = net.trains.filter(t => !/^\d/.test(t.no) && t.no.startsWith('W')); assert.equal(L.length, 5); for (const t of L) assert.ok(net.notes[t.no] !== undefined || t.no === 'W2142');
+});
