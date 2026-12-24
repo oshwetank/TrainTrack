@@ -1,6 +1,6 @@
 {
   "name": "traintrack-native",
-  "version": "6.0.0",
+  "version": "6.1.0",
   "private": true,
   "description": "The Android and iPhone apps around the TrainTrack web app",
   "scripts": { "android": "sh web.sh && cap sync android", "ios": "sh web.sh && cap sync ios" },

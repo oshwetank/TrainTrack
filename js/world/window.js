@@ -80,25 +80,30 @@ export const DIAL = ['comic', 'truck', 'calm', 'pop', 'mewar', 'patta', 'print',
 const info = k => WORLDS[k] || CLEAN[k], kindOf = k => CLEAN[k] ? 'Clean and professional' : WORLDS[k].hero ? `With ${WORLDS[k].hero}, our own hero` : 'Drawn by the app';
 export const worldPicker = () => `<div class="dialbox"><div class="plate" aria-hidden="true"><i></i></div><div class="dial" role="radiogroup" aria-label="Style">${DIAL.map(k => `<label class="hole"><input type="radio" name="world" value="${k}" ${world() === k ? 'checked' : ''}><span><canvas data-w="${k}"></canvas></span><b class="sr">${info(k).name}. ${kindOf(k)}</b></label>`).join('')}</div><button class="icon turn" data-turn="-1" aria-label="Previous style">${icon('back')}</button><button class="icon turn on" data-turn="1" aria-label="Next style">${icon('go')}</button></div><div class="dialname" aria-live="polite"><b></b><span></span></div>`;
 export const sizePicker = () => `<div class="sizes" role="radiogroup" aria-label="Text size">${['Normal', 'Large', 'Largest'].map((n, i) => `<label><input type="radio" name="size" value="${i}" ${store.size === i ? 'checked' : ''}><span><i aria-hidden="true">Aa</i>${n}</span></label>`).join('')}</div>`;
-/* `done(style)` is called when the dial comes to rest on a new style. */
+/* `done(style)` is called when the dial comes to rest on a new style. The dial has no end: the same styles stand
+   again before the first and after the last, and once it rests it moves, unseen, back to the middle set. */
 export function turnDial(el, day, done) {
-  const dial = $('.dial', el), plate = $('.plate i', el), H = [...dial.children], blanks = [-3, -2, -1, 1, 2, 3].map(n => { const b = document.createElement('i'); b.className = 'blank'; b.n = n; dial.append(b); return b; }); let R = 620, at = -1, timer, raf = 0, ready = false;
-  paintPicker(el, day); const step = () => H[1].offsetLeft - H[0].offsetLeft, to = (i, smooth) => dial.scrollTo({ left: H[i].offsetLeft + H[i].offsetWidth / 2 - dial.clientWidth / 2, behavior: smooth && !reduced() ? 'smooth' : 'auto' });
+  const dial = $('.dial', el), plate = $('.plate i', el), real = [...dial.children], N = real.length; paintPicker(el, day);
+  const copy = h => { const c = document.createElement('div'), s = document.createElement('span'), k = document.createElement('canvas'), o = h.querySelector('canvas'); c.className = 'hole copy'; c.setAttribute('aria-hidden', 'true'); k.width = o.width; k.height = o.height; k.getContext('2d').drawImage(o, 0, 0); s.append(k); c.append(s); return c; };
+  dial.prepend(...real.map(copy)); dial.append(...real.map(copy)); const H = [...dial.children], hub = H.map(h => h.querySelector('span')); let R = 620, at = -1, timer, rest, raf = 0, ready = false;
+  const step = () => H[1].offsetLeft - H[0].offsetLeft, where = i => H[i].offsetLeft + H[i].offsetWidth / 2 - dial.clientWidth / 2, to = (i, smooth) => dial.scrollTo({ left: where(i), behavior: smooth && !reduced() ? 'smooth' : 'auto' });
   const name = k => { const n = $('.dialname', el), i = DIAL.indexOf(k); n.firstChild.textContent = info(k).name; n.lastChild.textContent = i < 4 ? `Our pick. ${kindOf(k)}` : kindOf(k); };
+  const home = () => { if (dial.classList.contains('drag') || at < 0) return; const i = N + at % N; if (i !== at) { dial.style.scrollSnapType = 'none'; dial.scrollLeft += where(i) - where(at); at = i; lay(); requestAnimationFrame(() => { dial.style.scrollSnapType = ''; }); } };
   function lay() {
     raf = 0; R = plate.parentNode.offsetWidth / 2; const mid = dial.scrollLeft + dial.clientWidth / 2; let best = 0, near = 1e9;
-    H.forEach((h, i) => { const x = h.offsetLeft + h.offsetWidth / 2 - mid, c = Math.max(-R * .9, Math.min(R * .9, x)), a = Math.asin(c / R), d = Math.abs(x); if (d < near) { near = d; best = i; } h.children[1].style.transform = `translateY(${(R - Math.sqrt(R * R - c * c)).toFixed(1)}px) rotate(${a.toFixed(3)}rad) scale(${(1.16 - Math.min(1, d / step()) * .28).toFixed(3)})`; });
-    blanks.forEach(b => { const home = b.n < 0 ? H[0] : H.at(-1), at0 = home.offsetLeft + home.offsetWidth / 2 + b.n * step(), x = at0 - mid; b.hidden = Math.abs(x) > dial.clientWidth || at0 < 0 || at0 + 40 > dial.scrollWidth + 80; if (b.hidden) return; const c = Math.max(-R * .9, Math.min(R * .9, x)); b.style.left = `${at0}px`; b.style.transform = `translateY(${(R - Math.sqrt(R * R - c * c)).toFixed(1)}px)`; });
+    H.forEach((h, i) => { const x = h.offsetLeft + h.offsetWidth / 2 - mid, c = Math.max(-R * .9, Math.min(R * .9, x)), a = Math.asin(c / R), d = Math.abs(x); if (d < near) { near = d; best = i; } if (d < dial.clientWidth) hub[i].style.transform = `translateY(${(R - Math.sqrt(R * R - c * c)).toFixed(1)}px) rotate(${a.toFixed(3)}rad) scale(${(1.16 - Math.min(1, d / step()) * .28).toFixed(3)})`; });
     plate.style.transform = `rotate(${(-dial.scrollLeft / R).toFixed(4)}rad)`; if (best === at) return;
-    const first = at < 0; at = best; H.forEach((h, i) => h.classList.toggle('on', i === at)); const k = DIAL[at]; name(k); if (first || !ready) return; notch(); H[at].firstChild.checked = true; clearTimeout(timer); timer = setTimeout(() => { if (k !== store.world) change(k, done); }, 110);
+    const first = at < 0, old = DIAL[at % N]; at = best; H.forEach((h, i) => h.classList.toggle('on', i === at)); const k = DIAL[at % N]; name(k); if (first || !ready || k === old) return; notch(); real[at % N].firstChild.checked = true; clearTimeout(timer); timer = setTimeout(() => { if (k !== store.world) change(k, done); }, 110);
   }
-  dial.addEventListener('scroll', () => { raf ||= requestAnimationFrame(lay); }, { passive: true });
-  dial.addEventListener('change', x => { x.stopPropagation(); to(DIAL.indexOf(x.target.value), true); });
-  el.querySelectorAll('[data-turn]').forEach(b => { b.onclick = () => to(Math.max(0, Math.min(H.length - 1, at + +b.dataset.turn)), true); });
-  dial.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); clearTimeout(dial.w); dial.w = setTimeout(() => {}, 90); if (!dial.held) { dial.held = true; setTimeout(() => { dial.held = false; }, 170); to(Math.max(0, Math.min(H.length - 1, at + Math.sign(e.deltaY))), true); } } }, { passive: false });
+  dial.addEventListener('scroll', () => { raf ||= requestAnimationFrame(lay); clearTimeout(rest); rest = setTimeout(home, 260); }, { passive: true });
+  dial.addEventListener('change', x => { x.stopPropagation(); to(N + DIAL.indexOf(x.target.value), true); });
+  dial.addEventListener('click', e => { const c = e.target.closest('.copy'); if (c) to(H.indexOf(c), true); });
+  const turn = d => to(Math.max(0, Math.min(H.length - 1, at + d)), true);
+  el.querySelectorAll('[data-turn]').forEach(b => { b.onclick = () => turn(+b.dataset.turn); });
+  dial.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); if (!dial.held) { dial.held = true; setTimeout(() => { dial.held = false; }, 170); turn(Math.sign(e.deltaY)); } } }, { passive: false });
   // a mouse can take hold of the dial and turn it, as a finger does
-  dial.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button) return; const x0 = e.clientX, s0 = dial.scrollLeft; let moved = false; const move = m => { if (Math.abs(m.clientX - x0) > 4 && !moved) { moved = true; dial.classList.add('drag'); } if (moved) dial.scrollLeft = s0 - (m.clientX - x0); }, up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); if (moved) { dial.classList.remove('drag'); to(at, true); dial.addEventListener('click', c => { c.preventDefault(); c.stopPropagation(); }, { capture: true, once: true }); setTimeout(() => dial.dispatchEvent(new Event('settled')), 0); } }; addEventListener('pointermove', move); addEventListener('pointerup', up); });
-  new ResizeObserver(() => { if (at >= 0) to(at); lay(); }).observe(dial); to(DIAL.indexOf(world())); lay(); ready = true;
+  dial.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button) return; const x0 = e.clientX, s0 = dial.scrollLeft; let moved = false; const move = m => { if (Math.abs(m.clientX - x0) > 4 && !moved) { moved = true; dial.classList.add('drag'); } if (moved) dial.scrollLeft = s0 - (m.clientX - x0); }, up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); if (moved) { dial.classList.remove('drag'); to(at, true); const stop = c => { c.preventDefault(); c.stopPropagation(); }; dial.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => dial.removeEventListener('click', stop, { capture: true }), 60); } }; addEventListener('pointermove', move); addEventListener('pointerup', up); });
+  new ResizeObserver(() => { if (at >= 0) to(at); lay(); }).observe(dial); to(N + DIAL.indexOf(world())); lay(); ready = true;
 }
 /* The old picture stays for a moment and opens like a shutter onto the new one. */
 function change(k, done) {
@@ -107,11 +112,21 @@ function change(k, done) {
 }
 /* Small pictures are always painted in each style's best light, so they can be made out at night too. */
 const bestLight = (day, w) => { const s = sun(day); return day * 1440 + { comic: s.noon, mewar: s.noon, patta: s.noon, truck: s.set - 40, print: s.rise + 100, pop: s.noon, ink: s.set + 120, glide: s.set - 30 }[w]; };
-export function paintPicker(el, day) { el.querySelectorAll('canvas[data-w]').forEach(c => { const k = c.dataset.w; if (CLEAN[k]) sample(c, CLEAN[k].c); else picture(c, LOCAL_ART[k], bestLight(day, k), k); }); }
+export function paintPicker(el, day) { el.querySelectorAll('canvas[data-w]').forEach(c => { const k = c.dataset.w; if (CLEAN[k]) sample(c, CLEAN[k].c, k); else picture(c, LOCAL_ART[k], bestLight(day, k), k); }); }
 const LOCAL_ART = { comic: { art: 'cinema', zone: 'fort' }, mewar: { art: 'csmt', zone: 'town' }, patta: { art: 'gateway', zone: 'town' }, truck: { art: 'sealink', zone: 'creek' }, print: { art: 'howrah', zone: 'creek' }, pop: { art: 'market', zone: 'town' }, ink: { art: 'csmt', zone: 'fort' }, glide: { art: 'necklace', zone: 'deco' } };
-/* A clean style previews itself: a small screen with a header, times and platforms. */
-function sample(c, [head, on, page, card, ink, quiet, act, r]) {
-  const W = c.clientWidth || 96, H = c.clientHeight || 96, d = Math.min(2, devicePixelRatio || 1), g = c.getContext('2d'), wide = W > 240, box = (x, y, w, h, f, q = 0) => { g.fillStyle = f; g.beginPath(); g.roundRect(x, y, w, h, q); g.fill(); }, say = (t, x, y, px, f, w = 700) => { g.fillStyle = f; g.font = `${w} ${px}px Anek, sans-serif`; g.fillText(t, x, y); };
-  c.width = W * d; c.height = H * d; g.scale(d, d); box(0, 0, W, H, page); const top = Math.round(H * .24), rh = (H - top - 8) / 3, m = wide ? 14 : 8; box(0, 0, W, top, head); say('Borivali → Churchgate', m, top * .66, wide ? 17 : 11.5, on);
-  [['10:33', 'Fast', '4'], ['10:36', 'Slow', '1'], ['10:41', 'Fast', '5']].forEach(([t, k, p], i) => { const y = top + 5 + i * rh, x = r ? m : 0, h = rh - (r ? 4 : 0); box(x, y, W - 2 * x, h, card, r); if (!r) box(m, y + rh - 1, W - 2 * m, 1, quiet + '66'); const b = y + h / 2 + (wide ? 6 : 4.500); say(t, m + (r ? 7 : 0), b, wide ? 18 : 13, ink); say(k, m + (wide ? 72 : 48), b - .5, wide ? 14 : 10.500, quiet, 600); const z = Math.min(h - 5, wide ? 26 : 17), px = W - m - z - (r ? 5 : 0); box(px, y + (h - z) / 2, z, z, i ? quiet + '40' : act, r * .5); g.textAlign = 'center'; say(p, px + z / 2, b - .5, wide ? 15 : 11, i ? ink : head === '#0b0f12' ? '#17120a' : '#ffffff'); g.textAlign = 'left'; });
+/* The clean styles have an emblem each, drawn to sit in the middle of a round hole: a train head-on,
+   a page of the timetable, and a signal diagram. */
+function sample(c, [head, on, page, card, ink, quiet, act], k) {
+  const W = c.clientWidth || 96, d = Math.min(2, devicePixelRatio || 1), g = c.getContext('2d'), box = (x, y, w, h, f, q = 0) => { g.fillStyle = f; g.beginPath(); g.roundRect(x, y, w, h, q); g.fill(); }, dot = (x, y, r, f) => { g.fillStyle = f; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+  c.width = c.height = W * d; g.scale(d * W / 100, d * W / 100);
+  if (k === 'calm') {
+    box(0, 0, 100, 100, act); box(30, 22, 40, 48, '#fff', 11); box(35, 31, 30, 17, act, 4); g.fillStyle = '#fff'; g.fillRect(49, 31, 2, 17); box(43, 25.500, 14, 2.500, act, 1.200); dot(38.500, 58.500, 3.200, act); dot(61.500, 58.500, 3.200, act);
+    g.strokeStyle = '#fff'; g.lineWidth = 3.600; g.lineCap = 'round'; g.beginPath(); g.moveTo(39, 74); g.lineTo(33, 82); g.moveTo(61, 74); g.lineTo(67, 82); g.moveTo(37.500, 78); g.lineTo(62.500, 78); g.stroke();
+  } else if (k === 'grid') {
+    box(0, 0, 100, 100, page); box(0, 0, 100, 34, act); g.fillStyle = '#fff'; g.font = '800 19px Anek, sans-serif'; g.textAlign = 'center'; g.fillText('10:36', 50, 28);
+    for (let i = 0; i < 4; i++) { const y = 43 + i * 13; box(20, y, 17, 5.500, ink); box(43, y, [30, 24, 34, 18][i], 5.500, quiet); box(0, y + 8.800, 100, 1, ink); }
+  } else {
+    box(0, 0, 100, 100, '#0f181d'); g.lineWidth = 5; g.lineCap = g.lineJoin = 'round'; const way = (s, P) => { g.strokeStyle = s; g.beginPath(); P.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); };
+    way('#5f7680', [[-4, 36], [104, 36]]); way('#5f7680', [[-4, 64], [104, 64]]); way('#ffb52e', [[-4, 64], [32, 64], [60, 36], [104, 36]]); for (const [x, y, f] of [[22, 36, '#5f7680'], [22, 64, '#ffb52e'], [78, 36, '#ffb52e'], [78, 64, '#5f7680']]) { dot(x, y, 7, f); dot(x, y, 3.400, '#0f181d'); }
+  }
 }

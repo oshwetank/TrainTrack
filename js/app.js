@@ -10,6 +10,7 @@ import { tap, joint, air, kick } from './world/sound.js';
 import { sideTrain } from './coaches.js';
 import { tripView } from './views/trains.js';
 import { trainView } from './views/train.js';
+import { mapView } from './views/map.js';
 import { platformView } from './views/platform.js';
 import { rideWatch, wake } from './ride.js';
 import { searchView, stationView, lineView, outView, farView, settingsView, missing } from './views/pages.js';
@@ -21,14 +22,18 @@ const json = async f => { const r = await fetch(f); if (!r.ok) throw new Error(`
 const ctx = { now, out: null, net: null, theme, settle: () => settle(), replace(h) { history.replaceState(history.state, '', h); go(); },
   loadPlans: () => ctx.plans ||= json('data/plans.json').then(d => d.st, e => { ctx.plans = null; throw e; }), loadBuses: () => ctx.buses ||= json('data/buses.json').then(d => d.r.map(([op, no, a, b, at]) => ({ op, no, a, b, at: new Set(at.split(' ')) })), e => { ctx.buses = null; throw e; }),
   loadOut: () => ctx.pending ||= json('data/outstation.json').then(d => (ctx.out = new Outstation(d)), e => { ctx.pending = null; throw e; }) };
-const ROUTES = [[/^$/, c => store.met ? homeView(c) : welcomeView(c)], [/^go\/([^/]+)\/([^/]+)$/, tripView], [/^t\/(\d+)\/(\d+)(?:\/(\d+)\/(\d+))?$/, trainView], [/^search(?:\/(.*))?$/, searchView], [/^s\/([^/]+)$/, stationView], [/^p\/([^/]+)(?:\/([^/]+))?$/, platformView], [/^l\/([^/]+)(?:\/(\d+))?$/, lineView], [/^out$/, outView], [/^o\/(\d+)(?:\/(\d+))?$/, farView], [/^settings$/, settingsView]];
+const ROUTES = [[/^$/, c => store.met ? homeView(c) : welcomeView(c)], [/^go\/([^/]+)\/([^/]+)$/, tripView], [/^t\/(\d+)\/(\d+)(?:\/(\d+)\/(\d+))?$/, trainView], [/^search(?:\/(.*))?$/, searchView], [/^s\/([^/]+)$/, stationView], [/^p\/([^/]+)(?:\/([^/]+))?$/, platformView], [/^l\/([^/]+)(?:\/(\d+))?$/, lineView], [/^map(?:\/([^/]+))?$/, mapView], [/^out$/, outView], [/^o\/(\d+)(?:\/(\d+))?$/, farView], [/^settings$/, settingsView]];
 let view, bars, step = 0; const main = $('main'), scrolls = [];
 
 /* The clock and battery. With no page behind them that bar is always dark, so they must be white. */
 function icons() { const R = document.documentElement, b = parseFloat(getComputedStyle(R).getPropertyValue('--safe-t')) > 0 ? R.dataset.theme : 'dark'; if (bars !== b) { bars = b; window.Capacitor?.Plugins?.SystemBars?.setStyle?.({ style: b.toUpperCase() }); } }
 /* Dark after sunset, or whenever the phone itself is dark. */
 function theme() { const d = store.theme === 'dark' || (store.theme === 'auto' && (dark(now()) || matchMedia('(prefers-color-scheme: dark)').matches)), R = document.documentElement, t = d ? 'dark' : 'light'; if (R.dataset.theme !== t) R.dataset.theme = t; R.dataset.world = world(); R.toggleAttribute('data-clean', clean()); R.toggleAttribute('data-still', store.still); R.dataset.size = store.size; icons(); paint(); }
-function nav(tab) { const T = ['route', 'search', 'out'].indexOf(tab), N = $('.nav'); if (N.firstChild) { N.querySelectorAll('a').forEach((a, i) => i === T ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); N.style.setProperty('--at', T); return; } N.style.setProperty('--at', T); N.innerHTML = `<span class="loco" aria-hidden="true"><i>${sideTrain('cream', 2)}</i></span>` + [['route', '', 'Trains'], ['search', 'search', 'Stations'], ['far', 'out', 'Outstation']].map(([i, h, n]) => `<a href="#/${h}" ${(tab === i || tab === h) ? 'aria-current="page"' : ''}>${icon(i)}${n}</a>`).join(''); }
+function nav(tab) {
+  const T = ['route', 'search', 'map', 'out'], N = $('.nav'), at = T.indexOf(tab); N.style.setProperty('--at', Math.max(0, at)); N.classList.toggle('off', at < 0);
+  if (!N.firstChild) N.innerHTML = `<span class="loco" aria-hidden="true"><i>${sideTrain('cream', 2)}</i></span><span class="brand" aria-hidden="true"><img src="icons/icon-192.png" alt="" width="40" height="40">TrainTrack</span>${[['route', '', 'Trains', 'route'], ['search', 'search', 'Stations', 'search'], ['map', 'map', 'Map', 'map'], ['far', 'out', 'Outstation', 'out'], ['gear', 'settings', 'Settings', 'set']].map(([i, h, n, t]) => `<a href="#/${h}" data-tab="${t}">${icon(i)}<span>${n}</span></a>`).join('')}`;
+  N.querySelectorAll('a').forEach(a => a.dataset.tab === tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+}
 /* If a screen breaks, say so and offer the way home. Never leave a dead page. */
 function broken(e) { console.error(e); try { view?.unmount?.(); } catch { /* already broken */ } view = { tab: 'route', up: '#/' }; main.innerHTML = '<div class="page"><div class="empty" style="min-height:70dvh;align-content:center"><h2>Something went wrong on this screen</h2><p>Your routes are safe.</p><a class="btn main" href="#/" data-home>Go to the start</a></div></div>'; $('[data-home]').onclick = () => { if (/^#?\/?$/.test(location.hash)) location.reload(); }; nav('route'); }
 const safely = fn => { try { fn(); } catch (e) { broken(e); } };

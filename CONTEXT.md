@@ -25,6 +25,9 @@
 - Every APK must be tested as an update over 1.9.2: its service worker kept showing the old screens. `native/` holds the fix (`start/` goes into the APK's web folder). Never register a service worker inside the Android app.
 
 Since 6.0.0, asked for by the owner:
+- 6.1.0: `js/netmap.js` is the railway map: our own line diagram, no moving trains, no copy of an official map. Corner points per line are in `LAY`. On screens from 900 px it stands beside home, search and line pages.
+- Phone and computer have separate layouts. The computer layout is the `min-width: 900px` block near the middle of `css/app.css`: a side menu, one grid (`--col`, `--gut`) for sign and page.
+- The style dial has no empty places and no end: copies of the styles stand before and after the real ones.
 - The live supplier is not named in the app, and nothing in the app or in the public documents explains how the app is made. Only the credits that a licence demands are shown (Settings, Legal).
 - The first-run screen comes once. After that the app always opens on the trip screen.
 - A trip with a change: `js/views/change.js`. Every ride offers five trains, a list without end, and the minutes to spare. Plans use the real delays.

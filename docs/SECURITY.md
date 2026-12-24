@@ -1,4 +1,4 @@
-# Security check, 24 December 2026 (version 5.0.0, checked again for 6.0.0)
+# Security check, 24 December 2026 (version 5.0.0, checked again for 6.0.0 and 6.1.0)
 
 Looked at: every place the app writes to the screen, saved data, addresses, the live answers, the server, the Android and iPhone projects, their packages, and all 88 past commits for leaked keys. This was a review by the app's builder, not by an outside firm.
 
