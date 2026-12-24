@@ -1,6 +1,6 @@
 /* Joins the screens to the window: what each screen looks out on, and the words about it. */
 import { Scene, preview, platform, ride } from './scene.js';
-import { WORLDS, ORDER, light, css, isDark, sun } from './sky.js';
+import { WORLDS, ORDER, CLEAN, STYLE_KEYS, light, css, isDark, sun } from './sky.js';
 import { Pen, ART, ZONES, coach, COACH } from './art.js';
 import { STYLES, BAND, band, trim, rnd } from './styles.js';
 import { LOCAL, localPlace, alongLocal, alongFar, farPlace, nearestFar, story } from './places.js';
@@ -9,18 +9,20 @@ import { dayOf } from '../engine.js';
 import { store } from '../store.js';
 import { esc, icon, sheet, reduced, $ } from '../ui.js';
 
-let scene, box, ro, heard = null; export const world = () => WORLDS[store.world] ? store.world : ORDER[0];
+let scene, box, ro, heard = null; export const world = () => STYLE_KEYS.includes(store.world) ? store.world : ORDER[0];
+/* A clean style has no window at all. */
+export const clean = () => !WORLDS[world()];
 export function open(now) {
   box = $('#scene'); scene = new Scene($('canvas', box), () => (now() - 330) * 60000); const R = document.documentElement;
   scene.onlight = L => { box.style.background = css(L.top); document.querySelector('meta[name=theme-color]').content = `#${L.top.map(x => Math.round(x).toString(16).padStart(2, '0')).join('')}`; };
   scene.onplace = p => heard?.(p); ro = new ResizeObserver(fit); addEventListener('resize', () => { scene.size(); fit(); }); addEventListener('scroll', seen, { passive: true });
   const g = document.createElement('canvas'), c = g.getContext('2d'); g.width = g.height = 120; const d = c.createImageData(120, 120); for (let i = 0, s = 7; i < d.data.length; i += 4) { s = s * 16807 % 2147483647; d.data[i] = d.data[i + 1] = d.data[i + 2] = s & 1 ? 255 : 30; d.data[i + 3] = s % 15; } c.putImageData(d, 0, 0); R.style.setProperty('--grain', `url(${g.toDataURL()})`);
 }
-const sky = () => $('main .sky'), seen = () => { const s = sky(); if (s) scene.show(scrollY < s.offsetHeight * (store.large ? 1.12 : 1)); };
-function fit() { const s = sky(); if (!s) return; box.style.transform = `translateY(${Math.round(s.getBoundingClientRect().height + 24 - scene.H)}px)`; scene.crop(scene.H - 24 - s.getBoundingClientRect().height); seen(); }
+const sky = () => $('main .sky'), seen = () => { const s = sky(); if (clean()) scene.show(false); else if (s) scene.show(scrollY < s.offsetHeight * (store.large ? 1.12 : 1)); };
+function fit() { const s = sky(); if (!s) return; if (clean()) { seen(); return; } box.style.transform = `translateY(${Math.round(s.getBoundingClientRect().height + 24 - scene.H)}px)`; scene.crop(scene.H - 24 - s.getBoundingClientRect().height); seen(); }
 /* Called after a screen is drawn: line the window up with its sky. */
-export function settle(el) { ro.disconnect(); const s = sky(); if (s) { ro.observe(s); fit(); } if (!scene.o) look(tour()); if (!reduced() && el) { const a = $('.sky', el), b = $('.page', el), o = { duration: 380, easing: 'cubic-bezier(.23,1,.32,1)' }; a?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 }); b?.animate([{ transform: 'translateY(46px)' }, { transform: 'none' }], o); } }
-let banded; export const paint = () => { const w = world(); if (banded !== w) { banded = w; const c = document.createElement('canvas'); c.width = 96; c.height = BAND * 2; const g = c.getContext('2d'); g.scale(2, 2); band[w](g); document.documentElement.style.setProperty('--band', `url(${c.toDataURL()})`); } scene.look(w, reduced()); const f = { pop: 'Dhamaka', truck: 'Horn', comic: 'Righteous' }[w]; if (f && !document.fonts.check(`20px ${f}`)) document.fonts.load(`20px ${f}`).then(() => scene.fresh(), () => {}); };   // the page wears the same border as the picture
+export function settle(el) { ro.disconnect(); const s = sky(); if (s) { ro.observe(s); fit(); } if (!scene.o) look(tour()); if (!reduced() && el && !clean()) { const a = $('.sky', el), b = $('.page', el), o = { duration: 380, easing: 'cubic-bezier(.23,1,.32,1)' }; a?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 }); b?.animate([{ transform: 'translateY(46px)' }, { transform: 'none' }], o); } }
+let banded; export const paint = () => { const w = world(); if (clean()) { banded = w; scene.show(false); document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--board').trim(); return; } if (banded !== w) { if (CLEAN[banded]) { scene.fresh(); fit(); } banded = w; const c = document.createElement('canvas'); c.width = 96; c.height = BAND * 2; const g = c.getContext('2d'); g.scale(2, 2); band[w](g); document.documentElement.style.setProperty('--band', `url(${c.toDataURL()})`); } scene.look(w, reduced()); const f = { pop: 'Dhamaka', truck: 'Horn', comic: 'Righteous' }[w]; if (f && !document.fonts.check(`20px ${f}`)) document.fonts.load(`20px ${f}`).then(() => scene.fresh(), () => {}); };   // the page wears the same border as the picture
 export const look = o => { heard = null; if (o) scene.set(o); };
 export const dark = now => isDark(now);
 
@@ -61,7 +63,7 @@ export function picture(c, p, abs, w = world(), o = {}) {
   if (big) { pen.at(0, -gy + 5, T, q => { const X = W / T * .8 - COACH; for (let i = 0; i < 4; i++) q.at(X - i * COACH, 0, 1, r => coach(r, 'cream', !i, false)); S.man(q, 0); }); for (const [x, n] of [[.87, 3], [.94, 2]]) pen.at(W * x, -gy + 6, .82, q => S.man(q, n)); trim(pen, 0, -gy + 7, W, 7); if (S.hero) pen.at(W * .22, H * { pop: .305, ink: .34, glide: .52 }[w], H / 300, S.hero[3]); }
   g.restore(); if (w === 'print') { g.strokeStyle = 'rgba(28,40,62,.4)'; g.lineWidth = .7; g.beginPath(); for (let i = 0; i < W * H / 420; i++) { const x = rnd(i) * (W + 20), y = rnd(i + 99) * H - 20, l = H * .3; g.moveTo(x, y); g.lineTo(x - l * .13, y + l); } g.stroke(); }
 }
-export const windowHtml = (lead = '') => `<button class="window" data-act="postcard" data-window data-lead="${lead}"><span class="stamp"><canvas></canvas></span><span data-words></span></button>`;
+export const windowHtml = (lead = '') => clean() ? '' : `<button class="window" data-act="postcard" data-window data-lead="${lead}"><span class="stamp"><canvas></canvas></span><span data-words></span></button>`;
 const KIND = { deco: 'By the sea', mill: 'Old mill country', creek: 'The creek', salt: 'Salt pans', forest: 'Forest', hills: 'Hills', ghat: 'The ghats', field: 'Farms and fields', coast: 'Coconut palms and coast', desert: 'Desert', village: 'Villages', node: 'New city' };
 let shown = null;
 /* Keep the "out of the window" line in step with the scene. */
@@ -70,9 +72,15 @@ export function postcard(abs) {
   const p = shown; if (!p) return; const same = p.then === p.now, T = (h, t) => t ? `<div class="tale"><b>${h}</b><span>${esc(t)}</span></div>` : '', a = T(same ? 'Known for' : 'For those who remember', p.then), b = same ? '' : T('These days', p.now);
   const d = sheet(p.name, `<div class="postcard"><canvas></canvas><p>${esc(p.name)}${p.mr ? ` <span class="mr" lang="mr">${esc(p.mr)}</span>` : ''}</p></div>${world() === 'mewar' ? a + b : b + a}${p.code && p.stn !== false && LOCAL[p.code] ? `<a class="btn" href="#/s/${p.code}" data-close>Trains at ${esc(p.name)}</a>` : ''}`, true); picture($('canvas', d), p, abs);
 }
-const pick = (k, wide) => `<label${wide ? ' class="wide"' : ''}><input type="radio" name="world" value="${k}" ${world() === k ? 'checked' : ''}><span><canvas data-w="${k}"></canvas><b>${WORLDS[k].name}</b><small>${WORLDS[k].line}</small></span></label>`;
-export const worldPicker = () => { const [art, hero] = [0, 1].map(h => ORDER.filter(k => !!WORLDS[k].hero === !!h).map((k, i) => pick(k, !i)).join('')); return `<div class="worlds" role="radiogroup" aria-label="Style">${art}<h3>Comic heroes of Mumbai</h3>${hero}</div>`; };
+const pick = (k, wide) => `<label${wide ? ' class="wide"' : ''}><input type="radio" name="world" value="${k}" ${world() === k ? 'checked' : ''}><span><canvas data-w="${k}"></canvas><b>${(WORLDS[k] || CLEAN[k]).name}</b><small>${(WORLDS[k] || CLEAN[k]).line}</small></span></label>`;
+export const worldPicker = () => { const [art, hero] = [0, 1].map(h => ORDER.filter(k => !!WORLDS[k].hero === !!h).map((k, i) => pick(k, !i)).join('')); const plain = `<h3 id="clean">Clean and professional</h3>${Object.keys(CLEAN).map((k, i) => pick(k, !i)).join('')}`, drawn = `${art}<h3>Comic heroes of Mumbai</h3>${hero}`; return `<div class="worlds" role="radiogroup" aria-label="Style">${clean() ? `${plain}<h3>With pictures</h3>${drawn}` : drawn + plain}</div>`; };
 /* Small pictures are always painted in each style's best light, so they can be made out at night too. */
 const bestLight = (day, w) => { const s = sun(day); return day * 1440 + { comic: s.noon, mewar: s.noon, patta: s.noon, truck: s.set - 40, print: s.rise + 100, pop: s.noon, ink: s.set + 120, glide: s.set - 30 }[w]; };
-export function paintPicker(el, day) { el.querySelectorAll('canvas[data-w]').forEach(c => { const k = c.dataset.w; picture(c, LOCAL_ART[k], bestLight(day, k), k); }); }
+export function paintPicker(el, day) { el.querySelectorAll('canvas[data-w]').forEach(c => { const k = c.dataset.w; if (CLEAN[k]) sample(c, CLEAN[k].c); else picture(c, LOCAL_ART[k], bestLight(day, k), k); }); }
 const LOCAL_ART = { comic: { art: 'cinema', zone: 'fort' }, mewar: { art: 'csmt', zone: 'town' }, patta: { art: 'gateway', zone: 'town' }, truck: { art: 'sealink', zone: 'creek' }, print: { art: 'howrah', zone: 'creek' }, pop: { art: 'market', zone: 'town' }, ink: { art: 'csmt', zone: 'fort' }, glide: { art: 'necklace', zone: 'deco' } };
+/* A clean style previews itself: a small screen with a header, times and platforms. */
+function sample(c, [head, on, page, card, ink, quiet, act, r]) {
+  const W = c.clientWidth || 170, H = c.clientHeight || 106, d = Math.min(2, devicePixelRatio || 1), g = c.getContext('2d'), wide = W > 240, box = (x, y, w, h, f, q = 0) => { g.fillStyle = f; g.beginPath(); g.roundRect(x, y, w, h, q); g.fill(); }, say = (t, x, y, px, f, w = 700) => { g.fillStyle = f; g.font = `${w} ${px}px Anek, sans-serif`; g.fillText(t, x, y); };
+  c.width = W * d; c.height = H * d; g.scale(d, d); box(0, 0, W, H, page); const top = Math.round(H * .24), rh = (H - top - 8) / 3, m = wide ? 14 : 8; box(0, 0, W, top, head); say('Borivali → Churchgate', m, top * .66, wide ? 17 : 11.5, on);
+  [['10:33', 'Fast', '4'], ['10:36', 'Slow', '1'], ['10:41', 'Fast', '5']].forEach(([t, k, p], i) => { const y = top + 5 + i * rh, x = r ? m : 0, h = rh - (r ? 4 : 0); box(x, y, W - 2 * x, h, card, r); if (!r) box(m, y + rh - 1, W - 2 * m, 1, quiet + '66'); const b = y + h / 2 + (wide ? 6 : 4.500); say(t, m + (r ? 7 : 0), b, wide ? 18 : 13, ink); say(k, m + (wide ? 72 : 48), b - .5, wide ? 14 : 10.500, quiet, 600); const z = Math.min(h - 5, wide ? 26 : 17), px = W - m - z - (r ? 5 : 0); box(px, y + (h - z) / 2, z, z, i ? quiet + '40' : act, r * .5); g.textAlign = 'center'; say(p, px + z / 2, b - .5, wide ? 15 : 11, i ? ink : head === '#0b0f12' ? '#17120a' : '#ffffff'); g.textAlign = 'left'; });
+}

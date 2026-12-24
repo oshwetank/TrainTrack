@@ -5,7 +5,7 @@ import { $, icon, useNet, toast } from './ui.js';
 import { HOLIDAYS } from './config.js';
 import { homeView } from './views/home.js';
 import { welcomeView } from './views/welcome.js';
-import { open, settle, paint, dark, world, useWorld } from './world/window.js';
+import { open, settle, paint, dark, world, clean, useWorld } from './world/window.js';
 import { tap } from './world/sound.js';
 import { sideTrain } from './coaches.js';
 import { tripView } from './views/trains.js';
@@ -25,7 +25,7 @@ let view, bars, step = 0; const main = $('main'), scrolls = [];
 /* The clock and battery. With no page behind them that bar is always dark, so they must be white. */
 function icons() { const R = document.documentElement, b = parseFloat(getComputedStyle(R).getPropertyValue('--safe-t')) > 0 ? R.dataset.theme : 'dark'; if (bars !== b) { bars = b; window.Capacitor?.Plugins?.SystemBars?.setStyle?.({ style: b.toUpperCase() }); } }
 /* Dark after sunset, or whenever the phone itself is dark. */
-function theme() { const d = store.theme === 'dark' || (store.theme === 'auto' && (dark(now()) || matchMedia('(prefers-color-scheme: dark)').matches)), R = document.documentElement, t = d ? 'dark' : 'light'; if (R.dataset.theme !== t) R.dataset.theme = t; R.dataset.world = world(); R.toggleAttribute('data-still', store.still); R.toggleAttribute('data-large', store.large); icons(); paint(); }
+function theme() { const d = store.theme === 'dark' || (store.theme === 'auto' && (dark(now()) || matchMedia('(prefers-color-scheme: dark)').matches)), R = document.documentElement, t = d ? 'dark' : 'light'; if (R.dataset.theme !== t) R.dataset.theme = t; R.dataset.world = world(); R.toggleAttribute('data-clean', clean()); R.toggleAttribute('data-still', store.still); R.toggleAttribute('data-large', store.large); icons(); paint(); }
 function nav(tab) { const T = ['route', 'search', 'out'].indexOf(tab), N = $('.nav'); if (N.firstChild) { N.querySelectorAll('a').forEach((a, i) => i === T ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); N.style.setProperty('--at', T); return; } N.style.setProperty('--at', T); N.innerHTML = `<span class="loco" aria-hidden="true"><i>${sideTrain('cream', 2)}</i></span>` + [['route', '', 'Trains'], ['search', 'search', 'Stations'], ['far', 'out', 'Outstation']].map(([i, h, n]) => `<a href="#/${h}" ${(tab === i || tab === h) ? 'aria-current="page"' : ''}>${icon(i)}${n}</a>`).join(''); }
 /* If a screen breaks, say so and offer the way home. Never leave a dead page. */
 function broken(e) { console.error(e); try { view?.unmount?.(); } catch { /* already broken */ } view = { tab: 'route', up: '#/' }; main.innerHTML = '<div class="page"><div class="empty" style="min-height:70dvh;align-content:center"><h2>Something went wrong on this screen</h2><p>Your routes are safe.</p><a class="btn main" href="#/" data-home>Go to the start</a></div></div>'; $('[data-home]').onclick = () => { if (/^#?\/?$/.test(location.hash)) location.reload(); }; nav('route'); }

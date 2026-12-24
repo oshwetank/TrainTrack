@@ -4,7 +4,7 @@
 const { chromium } = require('playwright'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const http = 'http://localhost:3737/', SECS = +process.env.SECS || 20, SEED = +process.env.SEED || 1, cors = { 'access-control-allow-origin': '*' };
 const fix = f => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', f))), board = fix('board-BVI.json'), train = fix('train-90892.json');
-const STYLES = ['comic', 'mewar', 'patta', 'truck', 'print', 'pop', 'ink', 'glide'];
+const STYLES = ['comic', 'mewar', 'patta', 'truck', 'print', 'pop', 'ink', 'glide', 'grid', 'calm', 'ops'];
 const lucky = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const EVIL = ['<img src=x onerror="window.hacked=1">', '"><svg onload="window.hacked=1">', "'-(window.hacked=1)-'", '</script><script>window.hacked=1</script>', 'javascript:window.hacked=1', '{{7*7}}', '\u202e\u0000\ud800', 'अ'.repeat(5000)];
 const JUNK = [null, undefined, 0, -1, 1e308, NaN, '', ' ', [], {}, [[]], true, false, '9'.repeat(400), { toString: 1 }, ...EVIL];
@@ -85,7 +85,7 @@ const checks = {
   },
   ...Object.fromEntries([0, 1].map(half => [`every screen in every style, small to wide, large text, half ${half + 1}`, async (p, c) => {
     await live(c, a => a); let n = 0; await open(p, '2026-12-23T18:30');
-    for (const [w, h, large] of [[280, 653, false], [320, 568, true], [360, 780, true], [844, 390, false], [820, 1180, true], [1920, 1080, false]].filter((_, i) => i % 2 === half)) { await p.setViewportSize({ width: w, height: h }); for (const world of STYLES) { await p.evaluate(o => { localStorage.traintrack2 = JSON.stringify(o); }, { world, large, from: 'BVI', to: 'CCG', theme: n % 2 ? 'dark' : 'light' }); await p.reload(); for (const s of ['#/', '#/go/BVI/CCG', '#/t/40/20810', '#/s/CSMT', '#/out', '#/settings']) { await p.evaluate(s => { location.hash = s; }, s); await p.waitForTimeout(40); await sound(p, `${w}px ${world} ${s}`); n++; } } }
+    for (const [w, h, large] of [[280, 653, false], [320, 568, true], [360, 780, true], [844, 390, false], [820, 1180, true], [1920, 1080, false]].filter((_, i) => i % 2 === half)) { await p.setViewportSize({ width: w, height: h }); for (const world of STYLES) { await p.evaluate(o => { localStorage.traintrack2 = JSON.stringify(o); }, { world, large, from: 'BVI', to: 'CCG', theme: n % 2 ? 'dark' : 'light' }); await p.reload(); await p.waitForSelector('[data-ready] .view', { state: 'attached' }); for (const s of ['#/', '#/go/BVI/CCG', '#/t/40/20810', '#/s/CSMT', '#/out', '#/settings']) { await p.evaluate(s => { location.hash = s; }, s); await p.waitForTimeout(40); await sound(p, `${w}px ${world} ${s}`); n++; } } }
     return `${n} screens`;
   }])),
 };

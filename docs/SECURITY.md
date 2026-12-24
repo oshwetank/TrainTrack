@@ -27,6 +27,15 @@ Looked at: every place the app writes to the screen, saved data, addresses, the 
 - Location is asked for only when the user turns a feature on, and is not sent.
 - Android: only the opening screen can be started by other apps. No inspection of the app's pages.
 
+## Kept up by itself
+
+- GitHub's code scanner (CodeQL) reads the code on every pull request and once a month.
+- The build tools GitHub uses are locked to exact versions, so nobody can swap them unnoticed. Dependabot proposes updates once a month.
+- `.github/SECURITY.md` says how to report a problem privately.
+- The page tells no other site which screen you came from (`no-referrer`).
+
+This is good practice for a company product. It is not a certificate: ISO 27001, SOC 2 or a test by an outside firm need an organisation and money, and none has been done.
+
 ## Left as it is
 
 - The server checks which website is asking, but a program can lie about that. The daily and per-address limits are the real protection. For a big launch, add Cloudflare's own rate limiting.
@@ -35,4 +44,4 @@ Looked at: every place the app writes to the screen, saved data, addresses, the 
 
 ## Stress test
 
-`node tests/stress.cjs` runs: random tappers with a failing network, 404 damaged live answers, 60 starts with hostile saved data, 29 strange addresses, every hour, new year and leap day, a server that hangs or sends 300 MB, 480 screens in a row for memory, 80 style changes on a phone six times slower, and 288 screens in all styles from 280 to 1,920 px. Never run it against the real live server.
+`node tests/stress.cjs` runs: random tappers with a failing network, 404 damaged live answers, 60 starts with hostile saved data, 29 strange addresses, every hour, new year and leap day, a server that hangs or sends 300 MB, 480 screens in a row for memory, 80 style changes on a phone six times slower, and all screens in all eleven styles from 280 to 1,920 px. Never run it against the real live server.

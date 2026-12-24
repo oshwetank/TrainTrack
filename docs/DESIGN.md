@@ -11,7 +11,7 @@ Every screen is a window seat. Behind the page a scene goes by: the real station
 - **Outstation** trains travel through India: ghats, coast, desert, rivers, and the known sight of about 100 cities.
 - **Time:** sunrise and sunset are worked out for the place and date. Lamps come on after dark, rain falls from June to September, and lanterns, kites, stars and marigolds appear around their festivals.
 
-## Eight styles
+## Eleven styles
 
 The owner picked these from reference pictures. Up to 3.1.0 the styles shared one drawing and changed mostly in colour. Since 4.0.0 each one draws its own line, sky, trees, water, houses, people, animals and border (`js/world/styles.js`).
 
@@ -29,6 +29,14 @@ The owner picked these from reference pictures. Up to 3.1.0 the styles shared on
 The last three (5.0.0, `js/world/heroes.js`) answer a request for Spider-Man, Batman, Superman and Marvel styles. Those characters belong to Marvel and DC. Both stores remove apps that use them without a licence, so these heroes are our own, in name, shape, costume and colour.
 
 They follow the manner of an art form. No artwork, character, logo or lettering is copied from any artist, book or series.
+
+Three clean styles (5.0.0) are for people who want a plain, professional tool. No scenery, no trains, no swinging signs, and the drawing engine never starts, so they use the least battery. They differ in layout, not only colour:
+
+| Style | Idea |
+|---|---|
+| Timetable | Railway signage: ruled rows from edge to edge, large narrow times, black, white and one red |
+| Executive | Soft cards, navy, generous space |
+| Control Room | Dense rows, times in a fixed-width face, two columns on a wide screen, amber on black at night |
 
 The rain in Monsoon Print is part of the art. It is not a weather report.
 

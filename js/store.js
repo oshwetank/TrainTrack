@@ -1,6 +1,6 @@
 /* Everything the app remembers. It stays on this phone. */
 import { SEEN } from './platforms.js';
-import { ORDER } from './world/sky.js';
+import { STYLE_KEYS } from './world/sky.js';
 const KEY = 'traintrack2';
 const base = { from: null, to: null, saved: [], recent: [], trips: [], walk: 0, h24: false, marathi: true, theme: 'auto', still: false, flip: true, holiday: null, liveData: true, ride: null, world: null, large: false, here: false, sound: false, touch: true };
 let s = { ...base };
@@ -13,7 +13,7 @@ for (const k of ['from', 'to']) if (!text(s[k])) s[k] = null;
 if (!whole(s.walk) || s.walk > 45) s.walk = 0; if (!['auto', 'light', 'dark'].includes(s.theme)) s.theme = 'auto';
 if (!whole(s.holiday?.day) || typeof s.holiday.on !== 'boolean') s.holiday = null;
 { const r = s.ride; if (r && !(whole(r.id) && text(r.no) && whole(r.day) && whole(r.a) && whole(r.b) && r.b > r.a && (r.off === null || Number.isFinite(r.off)))) s.ride = null; }
-if (!ORDER.includes(s.world)) s.world = null;   // a style from an older version: show the choice once more
+if (!STYLE_KEYS.includes(s.world)) s.world = null;   // a style from an older version: show the choice once more
 export const store = s;
 export function save(change) { Object.assign(s, change); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage full or blocked: keep working in memory */ } }
 export function wipe() { try { localStorage.removeItem(KEY); localStorage.removeItem(PF); } catch { /* nothing stored */ } }

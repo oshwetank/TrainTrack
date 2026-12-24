@@ -68,6 +68,15 @@ export const WORLDS = {
   },
 };
 export const ORDER = Object.keys(WORLDS);
+/* Clean styles: no picture, no trains, nothing that moves. The drawing engine stays off.
+   Their look is in css/app.css; the colours here are only for the small preview:
+   header, words on it, page, card, ink, quiet ink, button, corner. */
+export const CLEAN = {
+  grid: { name: 'Timetable', line: 'Railway signage: black, white, one red, ruled lines and big times', c: ['#111112', '#ffffff', '#ffffff', '#ffffff', '#111112', '#8d8e92', '#c4001f', 0] },
+  calm: { name: 'Executive', line: 'Quiet and roomy: soft cards, navy, plenty of space', c: ['#ffffff', '#16202e', '#f2f4f7', '#ffffff', '#16202e', '#9aa5b4', '#1f3a68', 7] },
+  ops: { name: 'Control Room', line: 'Compact: the most trains on one screen, times lined up', c: ['#0b0f12', '#ffb52e', '#0b0f12', '#151c21', '#e4eaed', '#70808a', '#ffb52e', 2] },
+};
+export const STYLE_KEYS = [...ORDER, ...Object.keys(CLEAN)];
 
 /* The sky for a style at a minute of the day: always a smooth step between two paintings. */
 export function light(world, abs, lat, lon) {

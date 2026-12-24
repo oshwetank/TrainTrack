@@ -19,7 +19,7 @@ Then open http://localhost:3737. There is nothing to install or build. Add `?at=
 |---|---|
 | `js/engine.js` | The railway: which trains run, where they are, trip planning. No screen code |
 | `js/views/` | The screens |
-| `js/world/` | The moving window: sky, landmarks, trains, the eight styles, words about each place, sounds |
+| `js/world/` | The moving window: sky, landmarks, trains, the eleven styles, words about each place, sounds |
 | `js/ride.js` | The train you chose: get-off alert, GPS |
 | `js/coaches.js` | Train shapes and the coach guide |
 | `js/live.js`, `js/config.js` | Live delays, and the settings for them |
@@ -54,7 +54,7 @@ node tests/stress.cjs         # tries hard to break it, about 2 minutes
 
 ## The look
 
-Eight styles: Clear Line comic, Mewar Court miniature, Pattachitra, Horn OK Please truck art, Monsoon Print woodblock, and three superhero-comic styles with our own Mumbai heroes (Pop Dhamaka, Midnight Ink, Sky Deco). All painted by code, so the pictures add no image files. The window behind each screen shows the station, hour and train you are looking at. Why it looks this way, and the sources: [docs/DESIGN.md](docs/DESIGN.md).
+Eleven styles: Clear Line comic, Mewar Court miniature, Pattachitra, Horn OK Please truck art, Monsoon Print woodblock, and three superhero-comic styles with our own Mumbai heroes (Pop Dhamaka, Midnight Ink, Sky Deco), and three clean ones with no pictures and nothing moving (Timetable, Executive, Control Room). All painted by code, so the pictures add no image files. The window behind each screen shows the station, hour and train you are looking at. Why it looks this way, and the sources: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Release a new version
 

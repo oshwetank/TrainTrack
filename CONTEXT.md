@@ -21,7 +21,7 @@ Rules that still hold:
 
 - Every screen must say something the rider can act on, first. The city map with all trains was removed in 2.1.0 because the owner found it useless. Do not bring it back. A still train picture is also out.
 - The moving window (`js/world/`, 3.0.0) stays because the owner asked for it. It shows the real place, hour and train type of the screen on top of it. It must never slow the app, cover a control or claim to be live. How and why: `docs/DESIGN.md`.
-- The eight styles must be different art forms, not one drawing in new colours: the owner asked for this twice. Each has its own drawing code in `js/world/styles.js` or `heroes.js`. The heroes are our own. Never copy an artwork, character or logo.
+- The clean styles (`CLEAN` in `js/world/sky.js`, end of `css/app.css`) show no picture and no train, and must never start the drawing engine. The painted eight must be different art forms, not one drawing in new colours: the owner asked for this twice. Each has its own drawing code in `js/world/styles.js` or `heroes.js`. The heroes are our own. Never copy an artwork, character or logo.
 - Small pictures and words about places live in `js/world/places.js`. Add a line only if you are sure it is true.
 - Going to a new screen adds one history entry, so Back always works: train, list, home. Never call `draw` from `tick` and `tick` from `draw` (that loop crashed 2.0.0).
 - Coach positions are shown only with a source (`docs/RESEARCH.md`).

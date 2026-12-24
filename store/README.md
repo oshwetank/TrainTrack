@@ -37,7 +37,7 @@ Everything that can be prepared without your accounts is in this repository. Rul
 > • Ladies, Divyang and first class coaches, where the information is known
 > • Live delays and platforms where a live report exists. Without one, the app says that the time is from the timetable
 > • Works without internet
-> • Eight hand-drawn styles, from Rajasthani miniature and truck art to comic heroes of Mumbai's own: Dabba Dash, Signal Didi and Patang
+> • Eleven styles: Rajasthani miniature, truck art, comic heroes of Mumbai's own (Dabba Dash, Signal Didi and Patang), and three clean ones with no pictures
 > • No account, no adverts, no tracking
 >
 > TrainTrack is independent. It is not made by, or linked to, Indian Railways, Mumbai Metro or any government body. Timetables come from published railway documents (sources in Settings). Live running comes from RailRadar. Check station boards before you travel.
