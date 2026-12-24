@@ -181,4 +181,4 @@ import { remember as remember2 } from './store.js';
 
 export const header = (title, sub, extra = '', cls = '') => `<header class="sign head ${cls}"><button class="icon" data-act="back" aria-label="Back">${icon('back')}</button><h1>${title}${sub ? `<small>${sub}</small>` : ''}</h1>${extra}</header>`;
 /* The button in the top corner: sounds of the train and the city, on or off. */
-export const soundBtn = () => `<button class="icon snd" data-act="sound" aria-pressed="${store.sound}" aria-label="${store.sound ? 'Turn sounds off' : 'Hear the train and the city'}">${icon(store.sound ? 'sound' : 'mute')}</button>`;
+export const soundBtn = () => `<button class="icon snd" data-act="sound" aria-pressed="${store.sound ? 'true' : 'false'}" aria-label="${store.sound ? 'Turn sounds off' : 'Hear the train and the city'}">${icon(store.sound ? 'sound' : 'mute')}</button>`;

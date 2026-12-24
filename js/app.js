@@ -1,7 +1,7 @@
 /* Start here. Loads the data, picks the screen from the address (#/…) and ticks once a second. */
 import { Net, Outstation, absNow } from './engine.js';
 import { store, save } from './store.js';
-import { $, icon, useNet, toast, soundBtn } from './ui.js';
+import { $, icon, useNet, toast } from './ui.js';
 import { HOLIDAYS } from './config.js';
 import { homeView } from './views/home.js';
 import { welcomeView } from './views/welcome.js';
@@ -46,7 +46,7 @@ document.addEventListener('pointerdown', e => { if (e.target.closest('.nav a')) 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.closest('dialog')) return;
   if (b.dataset.act === 'back') { back(); return; }
-  if (b.dataset.act === 'sound') { save({ sound: !store.sound }); document.querySelectorAll('.snd').forEach(x => { x.outerHTML = soundBtn(); }); air(); document.querySelector('.snd')?.focus({ preventScroll: true }); toast(store.sound ? 'Sounds on' : 'Sounds off'); return; }
+  if (b.dataset.act === 'sound') { const on = store.sound !== true; save({ sound: on }); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.setAttribute('aria-label', on ? 'Turn sounds off' : 'Hear the train and the city'); b.innerHTML = on ? icon('sound') : icon('mute'); air(); toast(on ? 'Sounds on' : 'Sounds off'); return; }
   safely(() => view?.act?.(b.dataset.act, b));
 });
 addEventListener('scroll', () => { scrolls[step] = scrollY; }, { passive: true });
