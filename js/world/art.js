@@ -1,48 +1,40 @@
-/* Everything you see through the window, drawn with code. Each picture is written once
-   and painted by a "pen", which knows how each art style lights, outlines and shades. */
+/* Everything you see through the window, drawn with code. Each landmark is written once and
+   painted by a "pen". The pen asks the chosen style (styles.js) how to fill, line and pattern it. */
 import { WORLDS, rgb, mix, css } from './sky.js';
-
-export const rnd = n => { n = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); n ^= n >>> 13; n = Math.imul(n, 0xc2b2ae35); return ((n ^ n >>> 16) >>> 0) / 4294967296; };
-const hatches = {};
-function hatch(ctx, ink, gap) { const k = `${ink}${gap}`; if (!hatches[k]) { const c = document.createElement('canvas'); c.width = c.height = gap * 2; const g = c.getContext('2d'); g.strokeStyle = css(ink, .75); g.lineWidth = .9; g.beginPath(); for (const o of [-gap * 2, 0, gap * 2]) { g.moveTo(o - 1, gap * 2 + 1); g.lineTo(o + gap * 2 + 1, -1); } g.stroke(); hatches[k] = c; } return ctx.createPattern(hatches[k], 'repeat'); }
+import { STYLES, trim, bold, rnd } from './styles.js';
+export { rnd };
 
 /* x to the right, y up from the ground. */
 export class Pen {
-  constructor(g, world, L, haze = 0) { this.g = g; this.world = world; this.L = L; this.haze = haze; this.role = WORLDS[world].role; this.night = world === 'ticket' && L.top[0] < 90; this.ink = world === 'ticket' ? (this.night ? [214, 210, 180] : [52, 48, 36]) : null; }
+  constructor(g, world, L, haze = 0) { this.g = g; this.world = world; this.S = STYLES[world]; this.L = L; this.haze = this.haze0 = haze; this.role = WORLDS[world].role; this.ink = haze ? mix(this.S.ink, L.low, haze * .8) : this.S.ink; }
   at(x, y = 0, s = 1, fn) { const g = this.g; g.save(); g.translate(x, -y); if (s !== 1) g.scale(s, s); fn(this); g.restore(); }
   col(r) {
-    let c = Array.isArray(r) ? r : rgb(this.role[r] || r); const L = this.L;
-    if (r === 'lit') return L.lit > .3 ? c : rgb(this.role.glass);
-    if (this.night) c = mix(c, L.mid, .74); else if (this.world === 'ticket') c = mix(c, L.low, .3); else c = mix(c, mix(c, L.amb, .88), L.k * 1.1);
-    return this.haze ? mix(c, this.world === 'neon' ? mix(L.mid, L.low, .4) : L.low, this.haze) : c;
+    let c = Array.isArray(r) ? r : rgb(this.role[r] || r); const L = this.L; if (r === 'lit') return L.lit > .3 ? c : rgb(this.role.glass);
+    c = mix(c, mix(c, L.amb, .88), L.k * 1.1); return this.haze ? mix(c, L.low, this.haze) : c;
   }
   fill(path, r, x, y, w, h, flat) {
-    const g = this.g, c = this.col(r), W = this.world; g.fillStyle = css(c);
-    if (W === 'neon' && !flat) { const f = g.createLinearGradient(0, -y - h, 0, -y); f.addColorStop(0, css(mix(c, this.L.low, .16))); f.addColorStop(1, css(mix(c, this.L.amb, .3 + this.L.k * .4))); g.fillStyle = f; }
-    g.fill(path); if (flat) return;
-    g.save(); g.clip(path); const sx = x + w * .62;
-    if (W === 'poster') { g.fillStyle = css(mix(c, [20, 30, 60], .26)); g.fillRect(sx, -y - h, w, h); }
-    if (W === 'anime') { g.fillStyle = css(mix(c, [70, 80, 170], .24)); g.beginPath(); g.moveTo(sx + 3, -y - h); g.lineTo(x + w + 1, -y - h); g.lineTo(x + w + 1, -y); g.lineTo(sx - 3, -y); g.fill(); g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(x, -y - h, w, Math.min(1.6, h * .1)); }
-    if (W === 'neon') { g.fillStyle = css(mix(c, this.L.low, .55), .85); g.fillRect(x, -y - h, Math.min(1.8, w * .12), h); }
-    if (W === 'ticket') { g.fillStyle = hatch(g, this.ink, 4); g.fillRect(x + w * .55, -y - h, w, h); if (r === 'leaf' || r === 'roof' || r === 'dark') { g.fillStyle = hatch(g, this.ink, 3); g.fillRect(x, -y - h, w, h); } }
-    g.restore(); this.edge(path);
+    const g = this.g, c = this.col(r); if (!flat && this.world === 'truck' && w > 12 && h > 12) { g.save(); g.translate(2.4, 2); g.fillStyle = css(this.ink); g.fill(path); g.restore(); }
+    g.fillStyle = css(c); g.fill(path); if (flat === true) return; if (!flat && this.haze < .3) { g.save(); g.clip(path); this.S.fill(this, path, { r, x, y, w, h, c }); g.restore(); } this.edge(path);
   }
-  edge(path) { const g = this.g; if (this.world === 'anime') { g.strokeStyle = css(mix([44, 40, 84], this.L.low, this.haze * .8), .8); g.lineWidth = 1; g.stroke(path); } if (this.world === 'ticket') { g.strokeStyle = css(mix(this.ink, this.L.low, this.haze * .8), .95); g.lineWidth = 1; g.stroke(path); } }
+  stroke(path, w = this.S.line) { const g = this.g; g.strokeStyle = css(this.ink); g.lineWidth = w; g.lineJoin = 'round'; g.stroke(path); }
+  edge(path) { this.stroke(path); }
+  /* A hand-drawn shape: y runs down as in SVG, flat colour, a line, and a pattern if asked. */
+  z(d, r, w = 1, pat) { const g = this.g, q = new Path2D(d); g.fillStyle = css(this.col(r)); g.fill(q); if (pat) { g.save(); g.clip(q); this.S.pat(this, q, pat); g.restore(); } if (w > .3) this.stroke(q, w); return this; }
   r(x, y, w, h, r, rad = 0, flat) { const p = new Path2D(); rad ? p.roundRect(x, -y - h, w, h, rad) : p.rect(x, -y - h, w, h); this.fill(p, r, x, y, w, h, flat ?? (w < 5 || h < 4)); return this; }
   p(pts, r, flat) { const p = new Path2D(); let a = 1e9, b = -1e9, c = 1e9, d = -1e9; pts.forEach(([x, y], i) => { i ? p.lineTo(x, -y) : p.moveTo(x, -y); a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, y); d = Math.max(d, y); }); p.closePath(); this.fill(p, r, a, c, b - a, d - c, flat); return this; }
   s(d, r, x, y, w, h, flat) { this.fill(new Path2D(d), r, x, y, w, h, flat); return this; }
   c(x, y, r, role, flat) { const p = new Path2D(); p.arc(x, -y, r, 0, 7); this.fill(p, role, x - r, y - r, r * 2, r * 2, flat ?? r < 3); return this; }
   dome(x, y, w, h, role) { const p = new Path2D(), k = w / 2; p.moveTo(x, -y); p.bezierCurveTo(x - k * .16, -y - h * .62, x + k * .55, -y - h * .92, x + k, -y - h); p.bezierCurveTo(x + w - k * .55, -y - h * .92, x + w + k * .16, -y - h * .62, x + w, -y); p.closePath(); this.fill(p, role, x, y, w, h); return this.l([[x + k, y + h], [x + k, y + h + w * .22]], role, 1.6); }
-  arch(x, y, w, h, role, pointed) { const p = new Path2D(); p.moveTo(x, -y); p.lineTo(x, -y - h + w / 2); pointed ? (p.quadraticCurveTo(x, -y - h + w * .1, x + w / 2, -y - h - w * .1), p.quadraticCurveTo(x + w, -y - h + w * .1, x + w, -y - h + w / 2)) : p.arc(x + w / 2, -y - h + w / 2, w / 2, Math.PI, 0); p.lineTo(x + w, -y); p.closePath(); this.fill(p, role, x, y, w, h, true); return this; }
-  l(pts, role, w = 1.2, a = 1) { const g = this.g; g.strokeStyle = css(this.world === 'ticket' && w < 2.5 ? this.ink : this.col(role), a); g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, -y) : g.moveTo(x, -y)); g.stroke(); return this; }
+  arch(x, y, w, h, role, pointed) { const p = new Path2D(); p.moveTo(x, -y); p.lineTo(x, -y - h + w / 2); pointed ? (p.quadraticCurveTo(x, -y - h + w * .1, x + w / 2, -y - h - w * .1), p.quadraticCurveTo(x + w, -y - h + w * .1, x + w, -y - h + w / 2)) : p.arc(x + w / 2, -y - h + w / 2, w / 2, Math.PI, 0); p.lineTo(x + w, -y); p.closePath(); this.fill(p, role, x, y, w, h, true); this.stroke(p, this.S.line * .62); return this; }
+  l(pts, role, w = 1.2, a = 1) { const g = this.g; g.strokeStyle = css(this.col(role), a); g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, -y) : g.moveTo(x, -y)); g.stroke(); return this; }
   /* A block of windows. At night some are lit, always the same ones. */
-  win(x, y, n, m, w, h, gx, gy, seed = 1, o = {}) { for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const on = this.L.lit > .25 && rnd(seed * 97 + i * 13 + j * 7) < this.L.lit * .62, X = x + i * (w + gx), Y = y + j * (h + gy); o.arch ? this.arch(X, Y, w, h, on ? 'lit' : 'glass', o.arch === 2) : this.r(X, Y, w, h, on ? 'lit' : 'glass', o.rad || 0, true); if (this.world === 'ticket') this.l([[X, Y], [X + w, Y]], 'dark', .7); } return this; }
-  text(t, x, y, size, role, font = 'Anek', weight = 700) { const g = this.g; g.fillStyle = css(this.col(role)); g.font = `${weight} ${size}px ${font}, AnekDeva, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, -y); return this; }
+  win(x, y, n, m, w, h, gx, gy, seed = 1, o = {}) { const g = this.g, q = new Path2D(), W = this.world; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const on = this.L.lit > .25 && rnd(seed * 97 + i * 13 + j * 7) < this.L.lit * .62, X = x + i * (w + gx), Y = y + j * (h + gy); if (o.arch || (W === 'mewar' || W === 'patta') && w > 5) { this.arch(X, Y, w, h, on ? 'lit' : 'glass', o.arch === 2 || !o.arch); continue; } this.r(X, Y, w, h, on ? 'lit' : 'glass', o.rad || 0, true); q.rect(X, -Y - h, w, h); if (W === 'comic' && w > 5 && !on) { g.fillStyle = css(this.col([176, 206, 222])); g.beginPath(); g.moveTo(X + w * .15, -Y - h * .5); g.lineTo(X + w * .6, -Y - h + 1); g.lineTo(X + w * .85, -Y - h + 1); g.lineTo(X + w * .15, -Y - h * .28); g.fill(); } } this.stroke(q, this.S.line * .6); return this; }
+  text(t, x, y, size, role, font = 'Anek', weight = 700) { if (this.world === 'truck' && role !== 'signInk') { bold(this, t, x, y, size, role); return this; } const g = this.g; g.fillStyle = css(this.col(role)); g.font = `${weight} ${size}px ${font}, AnekDeva, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, -y); return this; }
 }
 
-// ── plants ──
-export const palm = (p, x, h, lean = 8, n = 1) => { const X = x + lean, g = p.g; p.l([[x, 0], [x + lean * .2, h * .45], [X, h]], 'trunk', 3.2); const c = css(p.col('leaf')), c2 = css(p.col('leaf2')); for (let i = 0; i < 9; i++) { const a = -Math.PI * (.02 + i * .12) + (rnd(n + i) - .5) * .12, r = h * (.36 + rnd(n * 3 + i) * .1), ex = X + Math.cos(a) * r, ey = -h + Math.sin(a) * r * .62 + r * .3; g.fillStyle = i % 2 ? c : c2; const q = new Path2D(); q.moveTo(X, -h); q.quadraticCurveTo(X + Math.cos(a) * r * .5, -h + Math.sin(a) * r * .78 - 3, ex, ey); q.quadraticCurveTo(X + Math.cos(a) * r * .5, -h + Math.sin(a) * r * .5 + 3, X, -h); g.fill(q); p.edge(q); } };
-export const tree = (p, x, h, n = 1, bloom) => { p.r(x - 2, 0, 4, h * .5, 'trunk', 0, true); const k = bloom ? 'b' : rnd(n) < .5 ? 'leaf' : 'leaf2', R = h * .3, q = new Path2D(), B = [[0, .72, 1], [-.62, .6, .74], [.64, .58, .78], [-.3, .9, .64], [.34, .88, .66]]; B.forEach(([a, b, r]) => { q.moveTo(x + a * R + r * R, -h * b); q.arc(x + a * R, -h * b, r * R, 0, 7); }); if (p.world === 'anime') { p.g.fillStyle = css(mix(p.col(k), [40, 60, 130], .3)); p.g.fill(q); B.slice(0, 4).forEach(([a, b, r]) => p.c(x + a * R - 2, h * b + 3, r * R * .78, k, true)); p.g.globalAlpha = .35; p.c(x - R * .35, h * .84, R * .34, 'white', true); p.g.globalAlpha = 1; } else if (p.world === 'ticket') { p.g.strokeStyle = css(p.ink); p.g.lineWidth = 2; p.g.stroke(q); p.g.fillStyle = css(p.col(k)); p.g.fill(q); p.g.save(); p.g.clip(q); p.g.fillStyle = hatch(p.g, p.ink, 3); p.g.fillRect(x, -h * 1.2, R * 2, h * 1.2); p.g.restore(); } else p.fill(q, k, x - R * 1.4, h * .32, R * 2.8, h * .85); };
+// ── plants: every style grows its own ──
+export const palm = (p, x, h, lean = 8, n = 1) => p.S.palm(p, x, h, lean, Math.abs(n | 0));
+export const tree = (p, x, h, n = 1, bloom) => p.S.tree(p, x, h, Math.abs(n | 0), bloom);
 export const bush = (p, x, w, h, r = 'leaf') => { const q = new Path2D(); q.moveTo(x, 0); const n = Math.max(3, Math.round(w / 14)); for (let i = 0; i < n; i++) { const a = x + w * i / n, b = x + w * (i + 1) / n; q.quadraticCurveTo((a + b) / 2, -h * (1.4 - Math.abs(i / n - .45)), b, i === n - 1 ? 0 : -h * .5); } q.closePath(); p.fill(q, r, x, 0, w, h); };
 
 // ── ordinary buildings, picked by neighbourhood ──
@@ -59,10 +51,10 @@ export const ZONES = {
   forest: { b: [[hut, 40, 50, 30, 30]], gap: .9, far: 'hills', green: 'tree' }, creek: { b: [], gap: 1, far: 'water', green: 'mangrove' }, salt: { b: [[hut, 40, 48, 30, 30]], gap: .93, far: 'water', green: 'salt' }, node: { b: [[flat, 46, 66, 74, 118], [tower, 42, 52, 120, 160]], gap: .3, far: 'hills', green: 'palm' },
   village: { b: [[hut, 40, 56, 30, 30]], gap: .72, far: 'hills', green: 'palm' }, coast: { b: [[hut, 40, 54, 30, 30]], gap: .8, far: 'sea', green: 'palm' }, field: { b: [[hut, 40, 54, 30, 30]], gap: .86, far: 'plain', green: 'field' }, desert: { b: [[hut, 44, 58, 30, 30]], gap: .88, far: 'dune', green: 'scrub' }, ghat: { b: [], gap: 1, far: 'ghat', green: 'tree' }, city: { b: [[flat, 44, 68, 60, 110], [chawl, 56, 80, 54, 80]], gap: .2, far: 'plain', green: 'tree' },
 };
-export function building(p, zone, w0, seed) { const Z = ZONES[zone] || ZONES.town; if (!Z.b.length || rnd(seed) < Z.gap) return 0; const [f, a, b, c, d] = Z.b[Math.floor(rnd(seed + 5) * Z.b.length)], w = a + rnd(seed + 1) * (b - a), h = c + rnd(seed + 2) * (d - c); p.at(w0, 0, 1, q => f(q, w, h, Math.floor(rnd(seed + 3) * 50))); return w; }
+export function building(p, zone, w0, seed) { const Z = ZONES[zone] || ZONES.town; if (!Z.b.length || rnd(seed) < Z.gap) return 0; const [f, a, b, c, d] = Z.b[Math.floor(rnd(seed + 5) * Z.b.length)], w = a + rnd(seed + 1) * (b - a), h = c + rnd(seed + 2) * (d - c); const n = Math.floor(rnd(seed + 3) * 50); p.at(w0, 0, 1, q => q.S.house(q, f.name, w, h, n, f) || f(q, w, h, n)); return w; }
 
 // ── the famous things: [width, drawing] ──
-const wave = (p, x, w, y = 0, h = 16) => { p.r(x, y, w, h, 'water', 0, true); for (let i = 0; i < w / 26; i++) p.l([[x + i * 26 + (i % 2) * 8, y + 4 + i % 3 * 4], [x + i * 26 + 12 + (i % 2) * 8, y + 4 + i % 3 * 4]], 'white', 1.2, .55); };
+const wave = (p, x, w, y = 0, h = 16) => p.S.water(p, x, w, y, h);
 const boat = (p, x, y, s = 1) => p.at(x, y, s, q => { q.p([[-16, 7], [18, 9], [11, 0], [-11, 0]], 'b'); q.l([[0, 7], [0, 32]], 'trunk', 1.6); q.p([[1, 31], [1, 10], [15, 12]], 'white'); });
 const flamingo = (p, x, s = 1, n = 0) => p.at(x, 0, s, q => { q.l([[0, 0], [0, 17]], 'b', 1.3); q.l([[4, 17], [n % 2 ? 0 : 4, n % 2 ? 11 : 0]], 'b', 1.3); q.s('M-7 -21q9 -8 15 0q-5 6 -11 5q-5 -1 -4 -5Z', 'e', -7, 16, 15, 10); q.l([[7, 22], [11, 29], [7, 34], [10, 38], [14, 36]], 'e', 2.4); q.l([[14, 36], [15, 33]], 'dark', 2); });
 const steps = (p, x, y, n, dx, dy) => { for (let i = 0; i < n; i++) p.l([[x + i * dx, y + i * dy], [x + i * dx + dx * .8, y + i * dy + 1]], 'white', 1.8); };
@@ -130,26 +122,17 @@ export const ART = {
   market: [220, p => { for (let i = 0; i < 4; i++) { p.at(i * 55, 0, 1, q => { q.r(0, 0, 53, 74, ['a', 'c', 'e', 'd'][i]); q.win(6, 46, 3, 1, 9, 16, 7, 0, i, { arch: 1 }); q.r(4, 0, 45, 28, 'dark', 0, true); q.p([[-2, 38], [55, 38], [58, 28], [-5, 28]], ['b', 'a', 'f', 'b'][i]); }); } }],
 };
 
-// ── people on the platform ──
-export function person(p, n) {
-  const k = n % 9, c = ['b', 'f', 'c', 'white', 'e', 'a', 'd', 'f', 'b'][k], h = 30 + rnd(n) * 5;
-  p.r(-3.500, 0, 3, 13, 'dark', 1, true).r(.8, 0, 3, 13, 'dark', 1, true);
-  if (k % 3 === 1) p.s(`M-6 0l2 -${h - 9}h8l3 ${h - 9}Z`, c, -6, 0, 13, h - 9); else p.r(-5, 12, 10.500, h - 21, c, 3);
-  p.c(.3, h - 4.500, 4.300, 'skin'); p.s(`M-4.300 -${h - 4}q0 -6 4.800 -6t4.500 5.500q-4 -2.500 -9.300 .500Z`, 'dark', -4, h - 5, 9, 6, true); if (k % 3 === 1) p.l([[-3.600, h - 4], [-4.300, h - 14]], 'dark', 2.600);
-  if (k === 0) { p.r(-8, h, 17, 5, 'trunk', 1); for (let i = 0; i < 4; i++) p.r(-7 + i * 4, h + 5, 3.200, 6, 'metal', 1, true); } if (k === 4) p.r(5, 8, 7, 9, 'trunk', 1); if (k === 7) p.l([[4, h - 14], [8, h - 11]], 'skin', 2).r(7, h - 12, 3, 5, p.L.lit > .4 ? 'lit' : 'dark', .5, true); if (k === 5) p.r(-9, 13, 5, 11, 'b', 2);
-}
-
 // ── the train, side on. One coach is 20 m long in life. ──
 const LIV = { cream: ['#f3ead6', '#6b3f94', '#e9dcc0'], silver: ['#dfe7ee', '#1f6fb8', '#c3d2df'], pink: ['#fbd9e8', '#b0206a', '#f3bcd4'], blue: ['#2f63a8', '#f1e3c2', '#264f88'], metro: ['#eef2f5', '#19a3a3', '#cfdbe2'] };
 export const COACH = 118;
 export function coach(p, kind, front, back) {
-  const [a, b, c] = LIV[kind].map(rgb), W = COACH - 2, ac = kind === 'silver' || kind === 'metro', H = 39, lit = p.L.lit > .3; p.r(5, 3, W - 10, 5, 'dark', 1, true);
+  const T = p.world, [a, b, c] = LIV[kind].map(rgb).map(x => T === 'print' ? mix(x, [150, 158, 160], .2) : x), W = COACH - 2, ac = kind === 'silver' || kind === 'metro', H = 39, lit = p.L.lit > .3; p.r(5, 3, W - 10, 5, 'dark', 1, true);
   const d = front ? (ac ? `M0 -8v-${H - 3}q0 -3 3 -3h${W - 24}q12 1 17 16l4 14q0 8 -4 12Z` : `M0 -8v-${H - 3}q0 -3 3 -3h${W - 10}q6 0 6.500 7l.5 ${H - 7}Z`) : `M0 -8v-${H - 3}q0 -3 3 -3h${W - 6}q3 0 3 3v${H - 3}Z`;
-  p.s(d, a, 0, 8, W, H); const g = p.g; g.save(); g.clip(new Path2D(d)); p.r(-2, 8, W + 4, 6, b, 0, true); p.r(-2, 38, W + 4, ac ? 2 : 5, b, 0, true); if (!ac) p.r(-2, 25, W + 4, 1.500, b, 0, true);
+  p.s(d, a, 0, 8, W, H); const g = p.g; g.save(); g.clip(new Path2D(d)); p.r(-2, 8, W + 4, 6, b, 0, true); p.r(-2, 38, W + 4, ac ? 2 : 5, b, 0, true); if (!ac) p.r(-2, 25, W + 4, 1.500, b, 0, true); if (T !== 'comic' && T !== 'print') { trim(p, -2, 21, W + 4, 7); trim(p, -2, 45, W + 4, 6); }
   const door = kind === 'blue' ? [6, W - 17] : [16, 52, 88], glass = lit ? 'lit' : 'glass';
   if (ac) p.r(-2, 22, front ? W - 13 : W + 4, 12, 'dark', 0, true); for (let x = 3; x < W - (front ? 20 : 6); x += ac ? 9 : 7) if (!door.some(q => x > q - 7 && x < q + 13)) p.r(x, ac ? 23 : 22, ac ? 7.500 : 4.500, ac ? 10 : 11, glass, 1, true);
   for (const x of door) if (!front || x < W - 24) { if (ac || kind === 'blue') { p.r(x - .5, 10, 13, 26, c, 1, true); p.r(x + 1, 21, 4.600, 11, glass, 1, true).r(x + 6.600, 21, 4.600, 11, glass, 1, true); p.l([[x + 6, 10], [x + 6, 36]], 'dark', .8); } else { p.r(x, 9, 12, 27, lit ? 'lit' : 'dark', 1, true); if (rnd(x * 7 + (front ? 1 : 2)) > .25) { p.r(x + 2, 9, 5, 15, x % 3 ? 'f' : 'b', 2, true).c(x + 4.500, 27, 2.900, 'skin', true); } p.l([[x + 6, 10], [x + 6, 35]], 'metal', 1); } }
-  if (front) { p.p(ac ? [[W - 20, 33], [W - 11, 33], [W - 5, 22], [W - 20, 22]] : [[W - 14, 36], [W - 3, 36], [W - 2, 24], [W - 14, 24]], 'dark', true); p.c(W - 4, 14, 2.600, 'lit', true).c(W - 4, 14, 1.600, 'white', true); if (!ac) p.r(W - 14, 40, 10, 4, 'dark', 1, true).r(W - 13, 41, 8, 2, 'lit', 0, true); }
+  if (T === 'comic') for (const x of door) if (!front || x < W - 24) p.stroke(new Path2D(`M${x} -9v-27h12v27`), 1); if (front) { p.p(ac ? [[W - 20, 33], [W - 11, 33], [W - 5, 22], [W - 20, 22]] : [[W - 14, 36], [W - 3, 36], [W - 2, 24], [W - 14, 24]], 'dark', true); p.c(W - 4, 14, 2.600, 'lit', true).c(W - 4, 14, 1.600, 'white', true); if (!ac) p.r(W - 14, 40, 10, 4, 'dark', 1, true).r(W - 13, 41, 8, 2, 'lit', 0, true); }
   if (back) p.c(2.500, 14, 2.200, '#e8332a', true); g.restore(); p.edge(new Path2D(d)); for (const x of [14, 28, W - 32, W - 18]) p.c(x, 4.500, 4.500, 'dark', true).c(x, 4.500, 1.800, 'metal', true);
-  p.r(26, 47, 22, 3, 'metal', 1, true); if (!front && !back) p.r(66, 47, 26, 3, 'metal', 1, true); if (back || front) p.l([[60, 47], [70, 56], [62, 65]], 'dark', 1.500).l([[54, 66], [70, 66]], 'dark', 1.800);
+  if (T === 'truck') for (let x = 6; x < W - 8; x += 9) p.l([[x, 7], [x, 2.500]], x % 2 ? 'b' : 'a', 1.800); p.r(26, 47, 22, 3, 'metal', 1, true); if (!front && !back) p.r(66, 47, 26, 3, 'metal', 1, true); if (back || front) p.l([[60, 47], [70, 56], [62, 65]], 'dark', 1.500).l([[54, 66], [70, 66]], 'dark', 1.800);
 }

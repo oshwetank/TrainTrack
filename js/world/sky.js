@@ -22,31 +22,37 @@ export const season = day => { const m = new Date(day * 864e5).getUTCMonth(); re
 const FEST = [['12-15', '01-01', 'star'], ['01-10', '01-15', 'kite'], ['01-24', '01-26', 'flag'], ['08-13', '08-15', 'flag'], ['2026-09-14', '2026-09-25', 'marigold'], ['2026-11-05', '2026-11-11', 'lantern'], ['2027-09-04', '2027-09-15', 'marigold'], ['2027-10-26', '2027-11-01', 'lantern']];
 export function festival(day) { const s = new Date(day * 864e5).toISOString().slice(0, 10), md = s.slice(5); return FEST.find(([a, b]) => a.length > 5 ? s >= a && s <= b : a <= b ? md >= a && md <= b : md >= a || md <= b)?.[2] || ''; }
 
-/* night, dawn, morning, noon, gold, dusk: [sky top, middle, horizon, light on things, how strongly, cloud, windows lit] */
+/* night, dawn, morning, noon, gold, dusk: [sky top, middle, horizon, light on things, how strongly, cloud, windows lit].
+   How each style draws its lines, patterns, trees and people is in styles.js. */
 const S = (...r) => r.map(([a, b, c, l, k, cl, w]) => ({ top: rgb(a), mid: rgb(b), low: rgb(c), amb: rgb(l), k, cloud: rgb(cl), lit: w }));
 export const WORLDS = {
-  poster: {
-    name: 'Bombay Poster', line: 'Hand-painted, like the hoardings and the station boards', texture: 'grain',
-    sky: S(['#0a2338', '#12405a', '#2f7078', '#0b2c48', .6, '#1f536b', 1], ['#255a72', '#d9836c', '#ffc56f', '#6b4560', .3, '#f0a184', .55], ['#2e8f98', '#8ccabb', '#ffe2a0', '#ffe9b0', .1, '#fff3d6', 0], ['#1c8ea1', '#7cc9c2', '#f3edbd', '#ffffff', 0, '#fff8e4', 0], ['#c9502c', '#f0893a', '#ffcf63', '#c2471f', .24, '#ffd58c', .15], ['#243c66', '#b9415c', '#ff9b4d', '#3f2f5c', .46, '#e0675a', .85]),
-    role: { a: '#f2b233', b: '#d8452b', c: '#2f8f8a', d: '#efe0bd', e: '#e88a9c', f: '#3c5f8a', roof: '#8e2f26', stone: '#c9a878', leaf: '#2f6b45', leaf2: '#5c8f3a', trunk: '#5b3a2a', water: '#2b8a96', metal: '#5a6b75', sand: '#ecc987', dark: '#1a2b3a', glass: '#27485a', lit: '#ffd76a', ground: '#7a5a43', bed: '#a98a68', white: '#fbf1dc', sign: '#ffcf1f', signInk: '#17130a', skin: '#8a5338' },
+  comic: {
+    name: 'Clear Line', line: 'European comic strip: one even black line, flat clean colour',
+    sky: S(['#1f3566', '#27427a', '#3d5c94', '#1c3166', .42, '#33508a', 1], ['#7fa6cc', '#a9bfd4', '#f0c9a8', '#a08aa8', .16, '#f3d3c4', .5], ['#8ec1e2', '#9ccbe6', '#dcebee', '#ffffff', 0, '#f6eee4', 0], ['#7fb8dd', '#8fc3e3', '#d3e8ef', '#ffffff', 0, '#fbf5ea', 0], ['#e9b56c', '#efc27e', '#f8dfa8', '#e08a4a', .13, '#fbe6c2', .15], ['#5b5f96', '#9a7196', '#e59a72', '#4a4478', .3, '#c98a96', .9]),
+    role: { a: '#f0a22e', b: '#d32f27', c: '#4f8fa8', d: '#efe6da', e: '#e2b9a6', f: '#8fa3bd', roof: '#a8452f', stone: '#d8cdb8', leaf: '#4c8a4a', leaf2: '#7aa84e', trunk: '#8a5a38', water: '#5fa3c9', metal: '#8c97a3', sand: '#ecd29a', dark: '#1d1f28', glass: '#33424f', lit: '#ffd95c', ground: '#b9b2a6', bed: '#a89f92', white: '#fdf9f0', sign: '#ffcf1f', signInk: '#17130a', skin: '#c98a62' },
   },
-  anime: {
-    name: 'Anime Sky', line: 'Towering clouds, clean lines, light you can feel', texture: 'none',
-    sky: S(['#0a1444', '#1f347f', '#5a76c4', '#132468', .52, '#33509f', 1], ['#3d63b8', '#f09bab', '#ffe3b5', '#7a6fb8', .26, '#ffd0c8', .5], ['#2b7fe0', '#86c5fb', '#e6f6ff', '#dff1ff', .08, '#ffffff', 0], ['#1569d2', '#5cb0f7', '#d3efff', '#ffffff', 0, '#ffffff', 0], ['#2f63c4', '#f79a86', '#ffe7a8', '#e8835f', .2, '#ffe3c9', .15], ['#26286f', '#a24f9e', '#ffa587', '#4d3a86', .42, '#ea8fa8', .85]),
-    role: { a: '#fff1d8', b: '#ff8f7a', c: '#8fd0c8', d: '#f7f4ee', e: '#ffc2cf', f: '#8db4e8', roof: '#c95f5f', stone: '#d9d2c5', leaf: '#3f9a5a', leaf2: '#7cc45c', trunk: '#7a5a4a', water: '#3f9be0', metal: '#8496ad', sand: '#ffe6b0', dark: '#2a3560', glass: '#7fa8d8', lit: '#fff0a0', ground: '#8f8a80', bed: '#b9b0a2', white: '#ffffff', sign: '#ffd21f', signInk: '#1c1a30', skin: '#c98a66' },
+  mewar: {
+    name: 'Mewar Court', line: 'Rajasthani miniature: flat fields of colour, gold, leaf-by-leaf trees',
+    sky: S(['#18233f', '#1d2b4b', '#26375a', '#1c2a4c', .3, '#33456c', 1], ['#8d4a4f', '#a85c54', '#d08a62', '#8a4a50', .1, '#d9a893', .5], ['#e0a93a', '#e5b244', '#eec468', '#ffffff', 0, '#f6e8c4', 0], ['#e2a932', '#e7b23a', '#efc45c', '#ffffff', 0, '#f4e3b4', 0], ['#b93a26', '#c1432a', '#d2603a', '#c04a2a', .05, '#e8b08a', .15], ['#5c2238', '#6d2a3e', '#9a4446', '#54233c', .2, '#a8626c', .9]),
+    role: { a: '#e8a92c', b: '#b8281e', c: '#3f7f78', d: '#f6ead0', e: '#e59a9a', f: '#6f86ab', roof: '#a8342a', stone: '#eadfcb', leaf: '#2f5a38', leaf2: '#7d9a4a', trunk: '#6a4128', water: '#8fa3a6', metal: '#8f7a56', sand: '#e6c67c', dark: '#3a1a18', glass: '#5a2a24', lit: '#ffdc7a', ground: '#8f9f4c', bed: '#c9a25c', white: '#fcf5e4', sign: '#ffcf1f', signInk: '#17130a', skin: '#b57a4c' },
   },
-  neon: {
-    name: 'Neon Coast', line: 'Marine Drive after dark: palms, Deco curves, hot sunsets', texture: 'scan',
-    sky: S(['#12082c', '#4a1470', '#d42a78', '#1c0a42', .66, '#6b1f7f', 1], ['#40206f', '#e0568c', '#ffb47c', '#5a2a78', .36, '#ff8f9c', .7], ['#0f7f9e', '#5cd0c9', '#ffd9b8', '#ffd3b0', .12, '#ffe9dc', 0], ['#0a86ab', '#4ed0cf', '#ffe0bd', '#ffffff', 0, '#fff0e4', 0], ['#a8246e', '#ff6a5c', '#ffcf6b', '#c22a66', .3, '#ff9a86', .3], ['#32106a', '#d8267c', '#ff9a52', '#4a1670', .55, '#f0568a', 1]),
-    role: { a: '#ffd9c2', b: '#ff7f96', c: '#39c6bd', d: '#fff0e2', e: '#ffab7a', f: '#7f6fd8', roof: '#e0457f', stone: '#e8b8a0', leaf: '#157a6e', leaf2: '#2fae84', trunk: '#5a3050', water: '#1d9fb8', metal: '#6a5a92', sand: '#ffd29a', dark: '#1f0f3c', glass: '#3a4a8a', lit: '#ffe27a', ground: '#5a3a62', bed: '#8a6a86', white: '#fff6ee', sign: '#ffd21f', signInk: '#1a0b2e', skin: '#9a5a48' },
+  patta: {
+    name: 'Pattachitra', line: 'Odisha scroll painting: bold outlines, every surface filled with pattern',
+    sky: S(['#2a1a46', '#341f52', '#452a63', '#24163f', .26, '#5a3d7c', 1], ['#6d3266', '#7f3a68', '#a54f63', '#5c2c60', .1, '#b06f92', .5], ['#a8402c', '#b2472f', '#c25a38', '#ffffff', 0, '#cf7a5c', 0], ['#a63626', '#b03f2a', '#bf5030', '#ffffff', 0, '#cf7358', 0], ['#8c2a2e', '#9c332f', '#b84a34', '#8c2a2e', .06, '#c2685a', .15], ['#4d2258', '#64285f', '#8f3a5c', '#451f52', .18, '#94588c', .9]),
+    role: { a: '#f4bb2e', b: '#c92c2a', c: '#2f8f86', d: '#fbeccb', e: '#ee9fb0', f: '#4f86c4', roof: '#7a3d8f', stone: '#c9a2d0', leaf: '#2f7a3c', leaf2: '#9cb63a', trunk: '#e8b48a', water: '#1e2f63', metal: '#7a6a9a', sand: '#f0c56a', dark: '#1f1020', glass: '#3a1838', lit: '#ffe27a', ground: '#a9b83c', bed: '#d9952e', white: '#fff8e6', sign: '#ffcf1f', signInk: '#17130a', skin: '#f2b83a' },
   },
-  ticket: {
-    name: 'Old Bombay', line: 'Ink and etching, from the days of cardboard tickets', texture: 'paper',
-    sky: S(['#1d2620', '#27332b', '#36443a', '#26332b', 0, '#46564a', 1], ['#c3bf9c', '#d9caa0', '#e9d6a6', '#e0d2a6', 0, '#efe2bd', .4], ['#c8caa8', '#dad8b8', '#ebe6cb', '#e6e0c2', 0, '#f3efd9', 0], ['#cdd0b0', '#dcdcbf', '#ece9d2', '#e9e5cc', 0, '#f5f2e0', 0], ['#cdb98a', '#dfc692', '#efdcaa', '#e8d3a0', 0, '#f3e4bf', .2], ['#55564a', '#8c7f66', '#c7a878', '#a08f70', 0, '#a89878', .9]),
-    role: { a: '#e3d9b4', b: '#a8483a', c: '#7f957c', d: '#ece5c8', e: '#cfa98a', f: '#8296a0', roof: '#97463a', stone: '#d3c79e', leaf: '#6f8560', leaf2: '#8e9d72', trunk: '#6f5f48', water: '#93a79c', metal: '#7d8278', sand: '#e6d8a8', dark: '#2c2f28', glass: '#59635a', lit: '#f0c860', ground: '#a3966f', bed: '#bdb083', white: '#f4efda', sign: '#e8c23a', signInk: '#1f1d14', skin: '#8f6b50' },
+  truck: {
+    name: 'Horn OK Please', line: 'Indian truck art: glossy enamel, sun rays, lotuses and loud lettering',
+    sky: S(['#14205c', '#1c2f7c', '#2c4aa4', '#121c58', .34, '#33499a', 1], ['#c2447e', '#e8705c', '#ffc04a', '#b0447a', .1, '#ffc9b0', .5], ['#0f7fa8', '#1a97b8', '#8fd6c4', '#ffffff', 0, '#e8f6f0', 0], ['#0d74b4', '#1a8cc8', '#8fd4e0', '#ffffff', 0, '#f2f8f4', 0], ['#cf3d1a', '#ea6a1c', '#ffc23a', '#d0481c', .08, '#ffd99a', .2], ['#52196e', '#a3226c', '#f0683a', '#4a1766', .24, '#d25a92', 1]),
+    role: { a: '#ffc21a', b: '#e0261c', c: '#0f8f52', d: '#fff1cc', e: '#ff7fa8', f: '#1f5fc4', roof: '#d8341c', stone: '#ff9a1f', leaf: '#0f7a3c', leaf2: '#5fb52e', trunk: '#8a4418', water: '#1690cf', metal: '#5f7fb0', sand: '#ffd670', dark: '#1a1440', glass: '#1c3f7c', lit: '#fff07a', ground: '#0f8a4a', bed: '#d8531c', white: '#fffdf2', sign: '#ffcf1f', signInk: '#17130a', skin: '#c47a44' },
+  },
+  print: {
+    name: 'Monsoon Print', line: 'Japanese woodblock: soft indigo, mist and slanting rain, all year',
+    sky: S(['#1c2c48', '#2a4263', '#4c6a82', '#1f3152', .5, '#3f5a76', 1], ['#7a7f95', '#b9a3a3', '#e9c7a6', '#7a7088', .22, '#d8c2b8', .5], ['#4d7088', '#7e9ea8', '#d2d8ca', '#c9d6d4', .1, '#8aa5ae', 0], ['#517589', '#82a2ab', '#d6dbcd', '#d3dcd8', .08, '#8ca8b0', 0], ['#5d6f88', '#b08c86', '#eebf8c', '#b07a66', .18, '#ecd0b2', .2], ['#38486a', '#83708a', '#d08f78', '#46466a', .36, '#a08a9a', .9]),
+    role: { a: '#d9b36a', b: '#b8513c', c: '#5f8a8c', d: '#e6dcc2', e: '#cf9c86', f: '#6f86a0', roof: '#56687c', stone: '#bdb8a6', leaf: '#3d5f56', leaf2: '#76906c', trunk: '#6d5a4a', water: '#34618a', metal: '#74828c', sand: '#dcc79a', dark: '#27303e', glass: '#4a5a6a', lit: '#f6d98a', ground: '#8a917f', bed: '#a39c88', white: '#f3eedd', sign: '#ffcf1f', signInk: '#17130a', skin: '#c79674' },
   },
 };
-export const ORDER = ['poster', 'anime', 'neon', 'ticket'];
+export const ORDER = Object.keys(WORLDS);
 
 /* The sky for a style at a minute of the day: always a smooth step between two paintings. */
 export function light(world, abs, lat, lon) {
@@ -56,12 +62,5 @@ export function light(world, abs, lat, lon) {
   const t = (m - K[i][0]) / (K[i + 1][0] - K[i][0]), a = P[K[i][1]], b = P[K[i + 1][1]], o = {};
   for (const k in a) o[k] = Array.isArray(a[k]) ? mix(a[k], b[k], t) : a[k] + (b[k] - a[k]) * t;
   const up = (m - s.rise) / (s.set - s.rise), night = m < s.rise ? (m + 1440 - s.set) / (1440 - s.set + s.rise) : (m - s.set) / (1440 - s.set + s.rise);
-  return { ...o, sun: up >= -.03 && up <= 1.04 ? up : null, moon: up < -.03 || up > 1.04 ? night : null, on: textOn(o), day };
-}
-/* Words sit on the upper sky: pick the ink that stays readable, and how much veil it needs. */
-const INKS = [[[255, 255, 255], [8, 14, 30]], [[16, 22, 38], [255, 255, 255]]];
-export function textOn(o) {
-  const back = [o.top, mix(o.top, o.mid, .5), o.mid, o.cloud];
-  const need = ([ink, veil]) => { let a = 0; while (a < .8 && Math.min(...back.map(b => contrast(ink, mix(b, veil, a)))) < 4.6) a += .02; return { ink, veil, a }; }, [w, d] = INKS.map(need);
-  return w.a <= d.a + .06 ? w : d;
+  return { ...o, sun: up >= -.03 && up <= 1.04 ? up : null, moon: up < -.03 || up > 1.04 ? night : null, day };
 }

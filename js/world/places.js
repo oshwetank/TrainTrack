@@ -60,8 +60,8 @@ export const FAR = {
 const HUBS = { CSMT: 'CSMT', LTT: 'CLA', DR: 'DR', DDR: 'DDR', MMCT: 'MMCT', BDTS: 'BA' };
 const norm = n => n.replace(/\s+(Jn\.?|Junction)$/i, '').replace(/\s+/g, ' ').trim();
 const dist = (a, b, c, d) => Math.hypot((a - c) * 111, (b - d) * 111 * Math.cos(a * Math.PI / 180));
-/* A story for a style: the older line first in Old Bombay, the newer one first elsewhere. */
-export const story = (s, world) => !s ? '' : world === 'ticket' ? s.then || s.now : s.now || s.then;
+/* A story for a style: the older line first in the Mewar style, the newer one first elsewhere. */
+export const story = (s, world) => !s ? '' : world === 'mewar' ? s.then || s.now : s.now || s.then;
 export function localPlace(net, i) { const s = net.stations[i], L = LOCAL[s.code] || s.place?.members.map(m => LOCAL[net.stations[m].code]).find(Boolean); if (L) return { name: s.name, mr: s.mr, code: s.place.code, art: L[0], zone: L[1], then: L[2] || '', now: L[3] || '' }; let best = null; for (const c in LOCAL) { const t = net.byCode?.[c] ?? net.stations.find(x => x.code === c); if (!t) continue; const d = dist(s.lat, s.lon, t.lat, t.lon); if (!best || d < best.d) best = { d, z: LOCAL[c][1] }; } return { name: s.name, mr: s.mr, code: s.place?.code, art: '', zone: best?.z || 'town', then: '', now: '' }; }
 export function farPlace(name, hub, net) { if (hub && net) { const p = net.place(HUBS[hub] || hub); if (p) return { ...localPlace(net, p.members[0]), name }; } const F = FAR[norm(name)] || FAR[norm(name).replace(/ (Terminus|Cantt|Central|City)$/, '')]; return F ? { name, art: F[2], zone: F[3], then: F[4], now: F[4], known: true } : { name, art: '', zone: '', then: '', now: '' }; }
 /* Which famous place in India is this phone nearest to? Used only when it is outside Mumbai. */

@@ -1,6 +1,6 @@
 # Design: the window seat
 
-Version 3.0.0, December 2026. The owner asked for an app that is a pleasure to open, that belongs to Mumbai and to Indian trains, and that suits different ages, while finding a train stays quick.
+Version 4.0.0, December 2026. The owner asked for an app that is a pleasure to open, that belongs to Mumbai and to Indian trains, and that suits different ages, while finding a train stays quick.
 
 ## The idea
 
@@ -11,22 +11,27 @@ Every screen is a window seat. Behind the page a scene goes by: the real station
 - **Outstation** trains travel through India: ghats, coast, desert, rivers, and the known sight of about 100 cities.
 - **Time:** sunrise and sunset are worked out for the place and date. Lamps come on after dark, rain falls from June to September, and lanterns, kites, stars and marigolds appear around their festivals.
 
-## Four styles
+## Five styles
 
-| Style | Mood | Lettering |
+The owner picked these from reference pictures. Up to 3.1.0 the styles shared one drawing and changed mostly in colour. Since 4.0.0 each one draws its own line, sky, trees, water, houses, people, animals and border (`js/world/styles.js`).
+
+| Style | Drawn as | Lettering |
 |---|---|---|
-| Bombay Poster | Hand-painted film hoardings and travel posters | Yatra One, drawn from Mumbai's hand-painted railway signs |
-| Anime Sky | Towering clouds, clean light | Mochiy Pop One |
-| Neon Coast | Marine Drive at sunset, palms and Art Deco | Righteous |
-| Old Bombay | Etching on ticket card. Tells the older story of a place first | Rozha One |
+| Clear Line | European comic strip: one even black line, flat colour, no shading | Righteous |
+| Mewar Court | Rajasthani miniature: flat fields of red and yellow, leaf-by-leaf trees, palaces, faces from the side, a painted border. Tells the older story of a place first | Rozha One |
+| Pattachitra | Odisha scroll painting: bold outline, every surface filled with pattern, large eyes, floral border | Yatra One |
+| Horn OK Please | Indian truck art: glossy enamel, sun rays, lotuses, loud signboards | Horn (a cut-down copy of a free font, see `fonts/OFL.txt`) |
+| Monsoon Print | Japanese woodblock: indigo, mist, slanting rain all year | Shippori Mincho |
 
-Anime Sky and Neon Coast borrow a mood only. They contain no logo, character, font or artwork from any series or game. Rockstar has a public policy about its material, so do not use the name "GTA" in the app or in a store listing.
+They follow the manner of an art form. No artwork, character, logo or lettering is copied from any artist, book or series.
+
+The rain in Monsoon Print is part of the art. It is not a weather report.
 
 ## What we learned, and what we did with it
 
 | Finding | In the app |
 |---|---|
-| Tide Guide won an Apple Design Award in 2026 with a palette that matches the sky | One sky engine colours the scene and the text on it |
+| Tide Guide won an Apple Design Award in 2026 with a palette that matches the sky | One sky engine colours the scene by the hour |
 | Flighty takes airport boards as its model and shows what matters at each stage | The board, and a big countdown that changes from "reaches" to "left" to "get off" |
 | (Not Boring) Weather sells skins that change the whole look | Styles change lettering, shapes, light and drawing, not only the colours |
 | Reviews of m-Indicator praise the data. It is the free rival | We do not hide data behind the picture. Time, platform and delay stay on top |
@@ -36,7 +41,7 @@ Anime Sky and Neon Coast borrow a mood only. They contain no logo, character, fo
 
 - One tap from home to the list of trains. The picture never waits for a tap and never delays one.
 - Motion uses only `transform`, `opacity` and the canvas. The window stops when it is off screen or the phone is locked. "Less movement" and the phone's own setting hold it still.
-- Text on the sky is tested in every style, every 5 minutes of the day (4.5 to 1 or better).
+- Words never sit on the painting. They get a panel, so every pattern stays strong and every word stays readable (4.5 to 1 or better).
 - Sounds are off until chosen. Vibration can be switched off.
 
 ## Why plain canvas and not a game engine
@@ -49,6 +54,6 @@ Many lines in `js/world/places.js` were checked against the sources below. Other
 
 ## Sources
 
-Design: [Apple Design Awards 2026](https://www.apple.com/newsroom/2026/06/apple-reveals-winners-of-the-2026-apple-design-awards/), [Flighty at Apple Developer](https://developer.apple.com/news/?id=970ncww4), [Flighty design study](https://blakecrosley.com/guides/design/flighty), [(Not Boring) Weather](https://apps.apple.com/us/story/id1591100111), [m-Indicator reviews](https://apps.apple.com/in/app/m-indicator/id593278253), [nature on the commute](https://www.sciencedaily.com/releases/2018/10/181018095349.htm), [Yatra One](https://fontsource.org/fonts/yatra-one/about), [Mumbai Art Deco](https://scroll.in/magazine/1073866/how-mumbais-art-deco-buildings-evoke-the-sea), [Rockstar policy](https://support.rockstargames.com/articles/200153756/Policy-on-posting-copyrighted-Rockstar-Games-material).
+Design: [Apple Design Awards 2026](https://www.apple.com/newsroom/2026/06/apple-reveals-winners-of-the-2026-apple-design-awards/), [Flighty at Apple Developer](https://developer.apple.com/news/?id=970ncww4), [Flighty design study](https://blakecrosley.com/guides/design/flighty), [(Not Boring) Weather](https://apps.apple.com/us/story/id1591100111), [m-Indicator reviews](https://apps.apple.com/in/app/m-indicator/id593278253), [nature on the commute](https://www.sciencedaily.com/releases/2018/10/181018095349.htm), [Yatra One](https://fontsource.org/fonts/yatra-one/about), [Mumbai Art Deco](https://scroll.in/magazine/1073866/how-mumbais-art-deco-buildings-evoke-the-sea).
 
 Places: [Churchgate](https://artsandculture.google.com/story/fAVh91RIwddxJw), [Marine Lines](https://en.wikipedia.org/wiki/Marine_Lines), [Dhobi Ghat](https://en.wikipedia.org/wiki/Dhobi_Ghat_(Mumbai)), [vada pav at Dadar](https://www.dnaindia.com/mumbai/lifestyle-the-tale-of-mumbai-s-first-vada-pav-maker-2091193), [Bandra station](https://www.freepressjournal.in/amp/lifestyle/165-years-of-bandra-station-interesting-facts-about-this-mumbai-landmark), [the Parle smell](https://indiantelevision.com/mam/the-smell-that-told-mumbaikars-which-station-was-next/), [Gilbert Hill](https://en.wikipedia.org/wiki/Gilbert_Hill), [Vasai](https://en.wikipedia.org/wiki/Battle_of_Vasai), [Thane](https://en.wikipedia.org/wiki/Thane_railway_station), [Matunga](https://en.wikipedia.org/wiki/Matunga_railway_station), [Talawe flamingos](https://roundglasssustain.com/urban-jungle/flamingos-talawe-wetlands), [Konkan Railway](https://konkanrailway.com/salient_features), [festivals on the locals](https://www.localsamosa.com/people-culture/mumbai-local-trains-celebrate-festivals-7370897).

@@ -2,6 +2,7 @@
 import { $ } from '../ui.js';
 import { store, save } from '../store.js';
 import { dayOf } from '../engine.js';
+import { ORDER } from '../world/sky.js';
 import { look, tour, worldPicker, paintPicker } from '../world/window.js';
 import { sideTrain } from '../coaches.js';
 import { chime } from '../world/sound.js';
@@ -12,7 +13,7 @@ export function welcomeView(ctx) {
       <div class="page"><div class="pad narrow stack"><h2>How should your Mumbai look?</h2>${worldPicker()}<p class="small muted">You can change this any time in settings.</p><div class="last"><button class="btn main go" data-act="enter">Let’s go${sideTrain('cream', 2)}</button></div></div></div>`;
       look(tour()); paintPicker(el, dayOf(ctx.now())); el.addEventListener('change', x => { store.world = x.target.value; ctx.theme(); });
     },
-    unmount() { if (!store.world) store.world = 'poster'; save({ world: store.world }); },
-    act(a) { if (a === 'enter') { save({ world: store.world || 'poster' }); chime(); ctx.replace('#/'); } },
+    unmount() { if (!store.world) store.world = ORDER[0]; save({ world: store.world }); },
+    act(a) { if (a === 'enter') { save({ world: store.world || ORDER[0] }); chime(); ctx.replace('#/'); } },
   };
 }

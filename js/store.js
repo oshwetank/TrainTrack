@@ -1,10 +1,12 @@
 /* Everything the app remembers. It stays on this phone. */
 import { SEEN } from './platforms.js';
+import { ORDER } from './world/sky.js';
 const KEY = 'traintrack2';
 const base = { from: null, to: null, saved: [], recent: [], trips: [], walk: 0, h24: false, marathi: true, theme: 'auto', still: false, flip: true, holiday: null, liveData: true, ride: null, world: null, large: false, here: false, sound: false, touch: true };
 let s = { ...base };
 try { s = { ...base, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* private mode or damaged data: start fresh */ }
 for (const k of ['saved', 'recent', 'trips']) if (!Array.isArray(s[k])) s[k] = [];
+if (!ORDER.includes(s.world)) s.world = null;   // a style from an older version: show the choice once more
 export const store = s;
 export function save(change) { Object.assign(s, change); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage full or blocked: keep working in memory */ } }
 export function wipe() { try { localStorage.removeItem(KEY); localStorage.removeItem(PF); } catch { /* nothing stored */ } }

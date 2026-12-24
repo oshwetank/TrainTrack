@@ -52,7 +52,7 @@ node tests/android-update.cjs  # new Android app over the old one
 
 ## The look
 
-Four styles (Bombay Poster, Anime Sky, Neon Coast, Old Bombay), all painted by code, so the pictures add no image files. The window behind each screen shows the station, hour and train you are looking at. Why it looks this way, and the sources: [docs/DESIGN.md](docs/DESIGN.md).
+Five styles (Clear Line comic, Mewar Court miniature, Pattachitra, Horn OK Please truck art, Monsoon Print woodblock), all painted by code, so the pictures add no image files. The window behind each screen shows the station, hour and train you are looking at. Why it looks this way, and the sources: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Release a new version
 
