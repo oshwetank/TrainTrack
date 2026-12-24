@@ -17,6 +17,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle state) {
         if (!cleaned) { cleaned = true; removeOldScreens(new File(getApplicationInfo().dataDir)); }
+        registerPlugin(PhonePlugin.class);
         super.onCreate(state);
         if (getBridge() == null) return;
         getBridge().addWebViewListener(new WebViewListener() {

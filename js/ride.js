@@ -1,11 +1,12 @@
 /* The train you chose to take: remembered, watched from every screen, and corrected
    by your phone's GPS or by you ("it's not here yet"). */
-import { toast, locateError } from './ui.js';
+import { toast } from './ui.js';
+import { findMe, allowed } from './where.js';
 import { store, save } from './store.js';
 import { refreshTrain } from './live.js';
 
-let watch = null, lock = null, gps = null, bell = null;
-export const gpsState = () => ({ on: watch !== null, fix: gps });
+let watch = null, lock = null, gps = null, bell = null, seen = 0;                 // seen: when the phone last said where it is
+export const gpsState = () => ({ on: watch !== null, fix: gps, lost: watch !== null && Date.now() - seen > 45000 });
 export function startRide(ctx, l) {
   endRide(ctx.net); save({ ride: { id: l.tr.id, no: l.tr.no, day: l.day, a: l.a, b: l.b, off: null, wait: false, alert: true, rang: false } });
   try { bell = new (window.AudioContext || window.webkitAudioContext)(); } catch { bell = null; }
@@ -28,6 +29,7 @@ export function gpsDelay(net, tr, day, abs, lat, lon) { const s = net.snap(tr.pa
 /* Runs every second whichever screen is open. */
 export function rideWatch(ctx) {
   const { net, now } = ctx; if (!store.ride) return; const n = now(), r = rideOf(net, n); if (!r) { endRide(net); return; }
+  if (gpsState().lost && Date.now() - seen > 150000 && r.off !== null) { put({ off: null }); gps = null; r.off = null; }                 // no signal for a while: an old position is worse than the timetable
   const k = net.key(r.tr, r.day);
   if (r.wait) net.manual.set(k, Math.max(net.delays.get(k) ?? 0, Math.ceil(n - r.dep + .5))); else if (r.off !== null) net.manual.set(k, r.off); else net.manual.delete(k);
   const W = net.where(r.tr, r.day, n), left = r.arr + net.delay(r.tr, r.day) - n, stops = r.b - (W.state === 'dwell' ? W.at : W.next - 1), aboard = n >= r.dep + net.delay(r.tr, r.day);
@@ -45,12 +47,18 @@ export function rideAct(ctx, act, box) {
   if (act === 'ride-notyet') { stopGps(); put({ wait: true }); }
   if (act === 'ride-here') put({ wait: false, off: Math.round(ctx.now() - r.dep) });
   if (act === 'ride-gps') {
-    if (!box.checked) { stopGps(); put({ off: null }); return; }
-    if (!navigator.geolocation) { box.checked = false; toast('This device has no location service.'); return; }
-    watch = navigator.geolocation.watchPosition(p => {
-      const q = rideOf(ctx.net, ctx.now()); if (!q) return stopGps(); if (p.coords.accuracy > 400) return;
-      const g = gpsDelay(ctx.net, q.tr, q.day, ctx.now(), p.coords.latitude, p.coords.longitude); gps = g && Math.abs(g.late) < 90 ? g : { late: null }; put({ off: gps.late, wait: false });
-    }, e => { stopGps(); box.checked = false; toast(locateError(e)); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+    if (!box.checked) { stopGps(); put({ off: null, gps: false }); return; }
+    box.disabled = true; findMe().then(() => { if (rideOf(ctx.net, ctx.now())) { put({ gps: true }); startGps(ctx); } }, () => { box.checked = false; }).finally(() => { box.disabled = false; });
   }
+  if (act === 'ride-check') findMe().then(() => { stopGps(); startGps(ctx); }, () => {});
   rideWatch(ctx);
 }
+function startGps(ctx) {
+  if (watch !== null || !navigator.geolocation) return; seen = Date.now();
+  watch = navigator.geolocation.watchPosition(p => {
+    const q = rideOf(ctx.net, ctx.now()); if (!q) return stopGps(); seen = Date.now(); if (p.coords.accuracy > 400) return;
+    const g = gpsDelay(ctx.net, q.tr, q.day, ctx.now(), p.coords.latitude, p.coords.longitude); gps = g && Math.abs(g.late) < 90 ? g : { late: null }; put({ off: gps.late, wait: false });
+  }, e => { if (e.code !== 1) return; stopGps(); put({ off: null, gps: false }); toast('Location is no longer allowed, so GPS following stopped.', 'Fix', () => findMe().then(() => { if (store.ride) { put({ gps: true }); startGps(ctx); } }, () => {})); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });   // a tunnel is no reason to stop
+}
+/* The app was closed on the way: go on following, if the person had it on and still allows it. */
+export async function resumeGps(ctx) { if (store.ride?.gps && rideOf(ctx.net, ctx.now()) && await allowed()) startGps(ctx); }

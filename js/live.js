@@ -1,5 +1,4 @@
-/* Live running, from RailRadar through our own server (proxy/), which keeps the key.
-   Two questions are asked, only while the screen is on:
+/* Live running, asked through our own server. Two questions are asked, only while the screen is on:
      the station board   every train at your station: platform and minutes late
      one train           the train you opened: where it was last seen, platform at every stop
    Answers older than 8 minutes are dropped and the app goes back to the timetable.
@@ -20,7 +19,7 @@ const apart = (a, b) => { const d = Math.abs(((a % 1440) + 1440) % 1440 - b); re
 const dayNo = d => Math.floor(Date.parse(`${str(d)}T00:00:00Z`) / 86400000);
 const at = (net, code) => typeof code === 'string' ? net.place(ALIAS[code] || code) || net.place(code) : undefined;
 
-export const live = { state: 'off', board: null, info: new Map(), trains: new Map(), next: 0, busy: false, bad: new Set(), wait: new Map(), numbers: new Map(), extra: [], far: [], usual: new Map(), gone: new Map() };
+export const live = { state: 'off', board: null, info: new Map(), trains: new Map(), next: 0, busy: false, bad: new Set(), wait: new Map(), numbers: new Map(), v: 0, extra: [], far: [], usual: new Map(), gone: new Map() };
 
 // ── station board ───────────────────────────────────────────────────────
 export function readBoard(json) {
@@ -42,7 +41,7 @@ export function readFar(json) {
   }
   return out;
 }
-/* Which of our trains is each row? RailRadar sometimes uses one number for a different
+/* Which of our trains is each row? The feed sometimes uses one number for a different
    train, or a new number for the same train. So a row counts only if number, time
    and destination agree, or if start, end and time all agree and only one train fits. */
 export function matching(net, rows, code) {
@@ -58,7 +57,7 @@ export function matching(net, rows, code) {
   return out;
 }
 export function applyBoard(net, rows, now, code, far = []) {
-  const M = matching(net, rows, code), place = net.place(code), seen = []; live.info = new Map();
+  const M = matching(net, rows, code), place = net.place(code), seen = []; for (const [k, v] of live.info) if (v.place === place || now - v.at > FRESH) live.info.delete(k);   // boards of your other stations stay until they are old
   for (const [r, tr] of M) { live.info.set(net.key(tr, r.day), { ...r, at: now, place }); live.numbers.set(net.key(tr, r.day), r.no); if (r.platform) seen.push([`${place.code}|${tr.no}`, r.platform]); }
   if (seen.length) savePlatforms(seen); live.board = { at: now, place };
   // rows with a clock time only: put them on the day nearest to now
@@ -100,15 +99,44 @@ export function applyTrain(net, tr, day, got, now) {
   live.trains.set(net.key(tr, day), got); if (got.platforms.size) savePlatforms([...got.platforms].map(([c, p]) => [`${c}|${tr.no}`, p])); compose(net, now);
 }
 
+/* A long-distance train: where it is between its stops, how late, and the platform at each. The same answer also gives
+   the stops of a train this app does not carry. Times are minutes from midnight of the day it starts. */
+export function readRun(json, now) {
+  const d = json?.data, R = Array.isArray(d?.route) ? d.route.filter(r => r?.isHalt !== false && str(r?.stationName)).slice(0, 200) : [], day = dayNo(d?.startDate); if (R.length < 2 || !Number.isFinite(day)) return null;
+  const m = v => { const t = minute(v); return t === null ? null : t - day * 1440; }, km = r => Number.isFinite(r.distance) ? r.distance : null, stops = []; let last = 0;
+  for (const r of R) { const a = m(r.scheduledArrival) ?? m(r.scheduledDeparture), z = m(r.scheduledDeparture) ?? a; if (a === null || a < last || a > 9000 || z < a) return null; last = z; const ok = !r.provenance || r.provenance === 'observed'; stops.push({ n: str(r.stationName), c: str(r.stationCode), arr: a, dep: z, km: km(r), pf: str(r.platform), got: ok ? m(r.actualArrival) : null, left: ok ? m(r.actualDeparture) : null, off: r.status === 'departed' }); }
+  const c = d.currentLocation, at = Number.isFinite(c?.distanceFromOriginKm) ? c.distanceFromOriginKm : null, late = Number.isFinite(d.delayMinutes) && Math.abs(d.delayMinutes) < 2880 ? d.delayMinutes : null;
+  let i = -1, f = 0; if (at !== null && stops.every(s => s.km !== null)) { i = 0; while (i < stops.length - 1 && at >= stops[i + 1].km - .3) i++; const n = stops[i + 1]; f = n ? Math.max(0, Math.min(1, (at - stops[i].km) / (n.km - stops[i].km || 1))) : 0; if (f < .02) f = 0; }
+  return { at: now, day, name: str(d.trainName) || '', stops, late, i, f, near: str(c?.stationName), running: d.status === 'running' && d.isLive !== false, status: str(d.status) || '', cancelled: /cancel/i.test(d.status || '') };
+}
+/* Ask about a long-distance train. An answer is kept for 5 minutes, and the one we have stays if a new one fails. */
+export const runs = new Map();
+export async function refreshRun(no, now, day) {
+  if (!store.liveData || document.hidden || !/^\d{5}$/.test(no)) return false; const o = runs.get(no) || {}; if (o.busy || now < (o.next || 0) || (live.state === 'limit' && now < live.next)) return false;
+  o.busy = true; runs.set(no, o); if (runs.size > 20) runs.delete(runs.keys().next().value);
+  try { o.run = readRun(await ask(`/trains/${no}/live`), now) || o.run; o.err = o.run ? null : 'none'; o.next = now + (day !== undefined && o.run?.day !== day ? 15 : 5); }
+  catch (e) { o.err = e.status === 429 ? 'limit' : e.status === 404 || e.status === 400 ? 'none' : 'fail'; o.next = now + (o.err === 'fail' ? 1 : 15); }
+  o.busy = false; return true;
+}
+/* A PNR, asked only when the rider presses the button. Never kept by our server, never written to a log here. */
+export async function askPnr(pnr) {
+  let j; try { j = await ask(`/pnr/${pnr}`); } catch (e) { throw new Error(e.status === 404 && /unknown/i.test(e.body || '') ? 'off' : e.status === 429 ? 'limit' : e.status === 400 || e.status === 404 ? 'none' : 'fail'); }
+  const d = j?.data, t = d?.train, P = Array.isArray(d?.passengers) ? d.passengers.slice(0, 6) : []; if (!/^\d{5}$/.test(str(t?.number) || '')) throw new Error('none');
+  const side = p => p && typeof p === 'object' ? { c: str(p.code) || '', n: str(p.name) || str(p.code) || '' } : null;
+  return { no: str(t.number), name: str(t.name) || '', from: side(t.boardingPoint) || side(t.source), to: side(t.reservationUpto) || side(t.destination), date: (/^\d{4}-\d\d-\d\d/.exec(str(d.journey?.date) || '') || [null])[0], cls: str(d.journey?.class) || '', chart: d.charting?.isPrepared === true,
+    seats: P.map(p => ({ s: str(p?.currentStatus) || str(p?.bookingStatus) || '', c: str(p?.coach) || '', b: str(p?.berthNumber) || '', t: str(p?.berthCode) || '', ok: p?.isConfirmed === true ? 1 : p?.isCancelled === true ? -1 : 0 })) };
+}
+
 /* Old answers are worse than none. Newest answer wins. */
 function compose(net, now) {
-  net.delays.clear();
-  if (live.board && now - live.board.at > FRESH) { live.board = null; live.info = new Map(); live.extra = []; live.far = []; if (live.state === 'on') live.state = 'stale'; }
-  for (const [k, v] of live.info) if (v.delay !== null) net.delays.set(k, v.delay);
+  const was = JSON.stringify([...net.delays]); net.delays.clear();
+  if (live.board && now - live.board.at > FRESH) { live.board = null; live.extra = []; live.far = []; if (live.state === 'on') live.state = 'stale'; }
+  for (const [k, v] of live.info) if (now - v.at > FRESH) live.info.delete(k); else if (v.delay !== null) net.delays.set(k, v.delay);
   for (const [k, v] of live.trains) { if (now - v.at > FRESH) { live.trains.delete(k); continue; } if (v.delay !== null && !(live.info.get(k)?.at > v.at + 1)) net.delays.set(k, v.delay); }
+  if (JSON.stringify([...net.delays]) !== was) live.v += 1;                 // someone's lateness changed: plans must be made again
 }
 async function ask(path) {
-  const r = await fetch(`${LIVE_URL}${path}`, { signal: AbortSignal.timeout?.(9000) }); if (!r.ok) { const e = new Error(r.status); e.status = r.status; throw e; }
+  const r = await fetch(`${LIVE_URL}${path}`, { signal: AbortSignal.timeout?.(9000) }); if (!r.ok) { const e = new Error(r.status); e.status = r.status; e.body = await r.text().then(t => t.slice(0, 200), () => ''); throw e; }
   // a real answer is under 200 KB; stop reading anything absurd instead of choking the phone
   const from = r.body.getReader(), parts = []; let size = 0; for (;;) { const { done, value } = await from.read(); if (done) break; size += value.length; if (size > 3e6) { from.cancel(); throw new Error('too big'); } parts.push(value); }
   return JSON.parse(await new Blob(parts).text());
@@ -128,10 +156,10 @@ export async function refreshBoard(net, codes, now) {
   return true;
 }
 export async function refreshTrain(net, tr, day, now, gap = 2) {
-  if (!store.liveData || document.hidden) return false; const k = net.key(tr, day), w = live.wait.get(k); if (w === 'asking' || now < (w || 0) || (live.state === 'limit' && now < live.next)) return false;
+  const k = net.key(tr, day), no = live.numbers.get(k) || tr.no; if (!store.liveData || document.hidden || !/^\d{5}$/.test(no)) return false; const w = live.wait.get(k); if (w === 'asking' || now < (w || 0) || (live.state === 'limit' && now < live.next)) return false;
   live.wait.set(k, 'asking'); let next = now + gap;
   try {
-    const no = live.numbers.get(k) || tr.no, got = readTrain(net, tr, day, await ask(`/trains/${encodeURIComponent(no)}/live`), now);
+    const got = readTrain(net, tr, day, await ask(`/trains/${encodeURIComponent(no)}/live`), now);
     if (got) { applyTrain(net, tr, day, got, now); if (live.state !== 'on') live.state = 'on'; } else next = now + 6;
   } catch (e) { if (e.status === 400 || e.status === 404) next = now + 10; else if (e.status === 429 || !live.board) { fail(e, now); next = live.next; } }
   live.wait.set(k, next); return true;
@@ -143,8 +171,19 @@ export const report = (net, tr, day) => live.trains.get(net.key(tr, day)) || liv
 export const isLive = (net, tr, day) => net.delays.has(net.key(tr, day));
 export function platform(net, tr, day, station) {
   const p = net.stations[station].place, k = net.key(tr, day), a = live.trains.get(k)?.platforms.get(p.code), b = live.info.get(k); if (a) return { n: a, now: true };
-  if (b?.platform && b.place === p) return { n: b.platform, now: true }; const u = usualPlatform(`${p.code}|${tr.no}`); return u ? { n: u, now: false } : null;
+  if (b?.platform && b.place === p) return { n: b.platform, now: true }; const u = usualPlatform(`${p.code}|${tr.no}`); if (u) return { n: u, now: false }; const g = likely(net, tr, p); return g ? { n: g, now: false, guess: true } : null;
 }
+/* Not seen yet for this train: but when nearly all trains going the same way at the same pace use one platform, say so. */
+const tally = new Map();
+function likely(net, tr, p) {
+  let t = tally.get(p.code); if (!t || t.v !== store.pfv) {
+    t = { v: store.pfv, m: new Map() }; tally.set(p.code, t);
+    for (const s of p.members) for (const [id, k] of net.stations[s].calls) { const o = net.trains[id], n = usualPlatform(`${p.code}|${o.no}`), w = group(net, o, k); if (!n || !w) continue; if (!t.m.has(w)) t.m.set(w, new Map()); const c = t.m.get(w); c.set(n, (c.get(n) || 0) + 1); }
+  }
+  const k = tr.pat.stops.findIndex(s => p.members.includes(s)), c = k >= 0 && t.m.get(group(net, tr, k)); if (!c) return null; let all = 0, top = null; for (const [n, x] of c) { all += x; if (!top || x > top[1]) top = [n, x]; }
+  return all >= 6 && top[1] / all >= .85 ? top[0] : null;
+}
+const group = (net, tr, k) => k < tr.pat.stops.length - 1 ? `${net.side(tr, k)}|${net.pace(tr, k, tr.pat.stops.length - 1)}|${k === 0}` : null;
 /* ahead: still to come · due: should be here, not reported gone · left */
 export function progress(net, l, now) {
   const exp = l.dep + net.delay(l.tr, l.day), r = live.info.get(net.key(l.tr, l.day)); if (exp - now >= 0) return 'ahead';

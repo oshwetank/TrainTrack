@@ -1,20 +1,20 @@
-/* The first minute: pick how your Mumbai looks. Never in the way: one tap leaves it. */
-import { $ } from '../ui.js';
-import { store, save } from '../store.js';
+/* The first minute, once: choose how the app looks and how big the words are. Everything fits
+   on the first screen, and the choice is kept from the moment the dial stops. */
+import { $, soundBtn } from '../ui.js';
+import { save } from '../store.js';
 import { dayOf } from '../engine.js';
-import { ORDER } from '../world/sky.js';
-import { clean, look, tour, worldPicker, paintPicker } from '../world/window.js';
+import { clean, look, tour, world, worldPicker, sizePicker, turnDial } from '../world/window.js';
 import { sideTrain } from '../coaches.js';
-import { chime } from '../world/sound.js';
+import { horn } from '../world/sound.js';
 export function welcomeView(ctx) {
-  let el; const hello = () => { const [h, p] = clean() ? ['Find your next train', 'Platforms, delays and where each train is. No pictures and nothing moving.'] : ['Every train has a window seat', 'Find your train, then watch the city go by with it.']; $('.hello h1', el).textContent = h; $('.hello p', el).textContent = p; };
+  let el; const hello = () => { const [h, p] = clean() ? ['Find your next train', 'Platforms, delays and changes, in plain view.'] : ['Every train has a window seat', 'Find your train, then watch the city go by with it.']; $('.hello h1', el).textContent = h; $('.hello p', el).textContent = p; };
   return {
-    title: 'Welcome', tab: 'route', bare: true, mount(e) {
-      el = e; el.innerHTML = `<header class="sky" style="--gap:196px"><div class="hello"><h1>Every train has a window seat</h1><p>Find your train, then watch the city go by with it.</p></div></header>
-      <div class="page"><div class="pad narrow stack"><div><h2>How should your Mumbai look?</h2><button class="link" data-act="clean">Prefer it plain? See the clean styles</button></div>${worldPicker()}<p class="small muted">You can change this any time in settings.</p><div class="last"><button class="btn main go" data-act="enter">Let’s go${sideTrain('cream', 2)}</button></div></div></div>`;
-      look(tour()); paintPicker(el, dayOf(ctx.now())); el.addEventListener('change', x => { store.world = x.target.value; ctx.theme(); hello(); });
+    title: 'Welcome', tab: 'route', bare: true, air: 'street', mount(e) {
+      el = e; el.classList.add('intro'); el.innerHTML = `<header class="sky"><div class="corner">${soundBtn()}</div><div class="hello"><h1></h1><p></p></div></header>
+      <div class="page"><div class="pad"><h2>Turn the dial to choose your look</h2>${worldPicker()}<div class="firstrow">${sizePicker()}<button class="btn main go" data-act="enter">Let’s go${sideTrain('cream', 2)}</button></div></div></div>`;
+      save({ world: world(), met: true }); hello(); look(tour()); turnDial(el, dayOf(ctx.now()), () => { ctx.theme(); hello(); ctx.settle(); });
+      el.addEventListener('change', x => { if (x.target.name === 'size') { save({ size: +x.target.value }); ctx.theme(); } });
     },
-    unmount() { if (!store.world) store.world = ORDER[0]; save({ world: store.world }); },
-    act(a) { if (a === 'clean') $('#clean', el).scrollIntoView({ block: 'start' }); if (a === 'enter') { save({ world: store.world || ORDER[0] }); chime(); ctx.replace('#/'); } },
+    act(a) { if (a === 'enter') { horn(); ctx.replace('#/'); } },
   };
 }

@@ -8,7 +8,7 @@
 Usage: python3 tools/build_data.py <mumbai-data-atlas checkout> <kaggle dir>
 <kaggle dir> holds antareepdey/indian-railways (CC0), and - for running days -
 rohan26x/indian-express-train-dataset (MIT) and bhavyarajdev/... (Apache 2.0),
-each unzipped in a folder named after the dataset. See docs/RESEARCH.md.
+each unzipped in a folder named after the dataset.
 """
 import csv, json, re, sys, math, heapq, collections, os
 csv.field_size_limit(10**9)
@@ -196,7 +196,7 @@ for t in trains: byno[t['no']].append(t)
 for s in byno['90280'][0]['stops']:
     if s[0] == 'MIRA': s[1] = 9 * 60 + 18
 s = byno['90534'][0]['stops']; i = [x[0] for x in s].index('PL'); s.insert(i, ['PBHD', 15 * 60 + 7])
-# WR changes of 1 Sep 2026 that were published precisely enough to apply (see docs/RESEARCH.md).
+# WR changes of 1 Sep 2026 that were published precisely enough to apply.
 def pick(o, d, t):
     r = [x for x in trains if x['stops'][0] == [o, mins(t)] and x['stops'][-1][0] == d and x['line'] == 0]
     assert len(r) == 1, (o, d, t, len(r)); return r[0]
@@ -204,6 +204,28 @@ for t in ('18:22', '19:05'):
     x = pick('CCG', 'VR', t); x['stops'] = [q for q in x['stops'] if q[0] != 'BVI']
 pick('CCG', 'BVI', '17:28')['fl'] |= F['AC']
 # "The 6.24 pm Borivali-Churchgate" also became AC, but two trains leave then: noted, not guessed.
+# Timetable 79 (1 Sep 2026), from the published list of changes. Withdrawn: these six.
+GONE = {'94138': ('BVI','CCG'), '90540': ('BVI','CCG'), '94137': ('CCG','BVI'), '90359': ('CCG','MMCT'), '90483': ('CCG','BVI'), '90911': ('CCG','MMCT')}
+for no, ends in GONE.items():
+    r = [x for x in trains if x['no'] == no]; assert len(r) == 1 and (r[0]['stops'][0][0], r[0]['stops'][-1][0]) == ends, no
+    trains.remove(r[0])
+def like(o, d, t, took, no, fl=0):
+    """A new train of which only the start, the end and both times were published. The stops between follow the
+    all-stations train on the same stretch whose running time is closest; the times are stretched to fit."""
+    r = [x for x in trains if x['line'] == 0 and x['stops'][0][0] == o and x['stops'][-1][0] == d]
+    n = max(len(x['stops']) for x in r); r = [x for x in r if len(x['stops']) == n]
+    x = min(r, key=lambda x: (abs((x['stops'][-1][1] - x['stops'][0][1]) % 1440 - took), abs(x['stops'][0][1] - mins(t)))); a, z = x['stops'][0][1], (x['stops'][-1][1] - x['stops'][0][1]) % 1440
+    assert abs(z - took) <= 5, (no, z, took); trains.append(dict(no=no, line=0, fl=fl, stops=[[c, (mins(t) + round((m - a) % 1440 * took / z)) % 1440] for c, m in x['stops']]))
+# Numbers were published for two of the six (they are on the station boards); the others carry their start time.
+like('BYR','VR','07:46',26,'W0746'); like('BA','CCG','11:58',32,'W1158'); like('BVI','BYR','22:14',16,'90929'); like('BVI','VR','22:51',42,'90943'); like('VR','BVI','23:51',35,'W2351'); like('BVI','BYR','00:28',18,'W0028')
+# 90943 was a Churchgate to Borivali train until then; that train runs on under a number we do not know.
+[x for x in trains if x['no'] == '90943' and x['stops'][0][0] == 'CCG'][0]['no'] = 'W2142'
+# The 8:23 Virar to Dadar goes on to Churchgate (9:48). Trains that take 19 minutes from Dadar all make the same stops.
+x = pick('VR', 'DDR', '08:23'); y = next(t for t in trains if t['stops'][-1][0] == 'CCG' and [m for c, m in t['stops'] if c == 'DDR'] and 540 < dict(t['stops'])['DDR'] < 600 and dict(t['stops'])['CCG'] - dict(t['stops'])['DDR'] == 19)
+at = dict(y['stops'])['DDR']; end = x['stops'][-1][1]; x['stops'] += [[c, end + m - at] for c, m in y['stops'] if m > at]; assert x['stops'][-1] == ['CCG', mins('09:48')]
+# The 10:24 Churchgate to Borivali slow AC now ends at Goregaon.
+x = [t for t in trains if t['no'] == '94029'][0]; assert x['stops'][0] == ['CCG', mins('10:24')]
+x['stops'] = x['stops'][:[c for c, _ in x['stops']].index('GMN') + 1]
 
 adj = collections.defaultdict(set)
 for l in LINES[:5]:
@@ -256,9 +278,9 @@ for a in stations:
         if (a[0], b[0]) in KNOWN: WALK.append((a[0], b[0], KNOWN[a[0], b[0]])); continue
         if km < .75: WALK.append((a[0], b[0], max(4, round(km * 1000 * 1.25 / 75 + 3))))
 print('changes', [(stations[SI[a]][1] + ' ' + a, b, w) for a, b, w in WALK])
-dump('local.json', dict(v='2026-12', built='2026-12-23', flags=F, st=stations, lines=LINES, pat=pats, prof=profs, tr=rows,
+dump('local.json', dict(v='2026-12', built='2026-12-25', flags=F, st=stations, lines=LINES, pat=pats, prof=profs, tr=rows,
      walk=[[SI[a], SI[b], w] for a, b, w in WALK], notes={'90758': 'Western Railway made one of the two 6:24 pm Borivali to Churchgate trains AC from 1 September 2026. The notice does not say which one.',
-     '90760': 'Western Railway made one of the two 6:24 pm Borivali to Churchgate trains AC from 1 September 2026. The notice does not say which one.', '91491': 'The timetable lists no stops between Goregaon and Borivali for this train.'}))
+     '90760': 'Western Railway made one of the two 6:24 pm Borivali to Churchgate trains AC from 1 September 2026. The notice does not say which one.', **{no: 'New since 1 September 2026. Only its first and last times were published. The times between are worked out from similar trains.' for no in ('W0746','W1158','90929','90943','W2351','W0028')}, '92046': 'Since 1 September 2026 this train goes on from Dadar to Churchgate. Its stops after Dadar follow other fast trains.', '91491': 'The timetable lists no stops between Goregaon and Borivali for this train.'}))
 
 # ── track shapes ─────────────────────────────────────────────────────────
 g = json.load(open(f'{ATLAS}/mumbai_suburban/data/raw/osm/mmr_rail_and_coastline_geom.json'))['elements']
@@ -379,5 +401,28 @@ for r in A:
     if re.search(r'MEMU|PASS|DEMU', nm): nm = f'{ends[0]} to {ends[1]} ' + ('MEMU' if 'MEMU' in nm else 'passenger')
     elif any(w.isupper() and len(w) > 1 and w not in ('SF', 'LTT', 'CSMT', 'AC') for w in nm.split()) or '-' in nm: nm = f'{ends[0]} to {ends[1]} Express'
     ld.append([no, nm, dy, base, out])
+# Station codes, as printed on tickets: the same train in the other two sources, matched by name or by departure time.
+plain = lambda n: re.sub(r'[^a-z]', '', re.sub(r'\b(jn|junction|terminus|t|road|rd)\b', '', n.lower()))
+other = collections.defaultdict(list)
+for r in rd(f'{KG}/indian-railways-schedule-prices-availability-data/schedules.csv'):
+    for x in re.finditer(r"'stationCode': '(\w+)', 'stationName': ['\"](.*?)['\"], 'arrivalTime': '(.*?)', 'departureTime': '(.*?)'", r['stationList']): other[r['trainNumber']].append((x[1], plain(x[2]), x[4] if ':' in x[4] else x[3]))
+for f in ('SF', 'EXP', 'PASS'):
+    for t in json.load(open(f'{KG}/indian-express-train-dataset/{f}-TRAINS.json')):
+        for x in t['trainRoute']:
+            n, _, c = x['stationName'].rpartition(' - '); other[t['trainNumber']].append((c.strip(), plain(n), x['departs'] if ':' in x['departs'] else x['arrives']))
+votes = collections.defaultdict(collections.Counter)
+for no, _, _, base, f in ld:
+    t = base
+    for i in range(0, len(f), 3):
+        t += f[i+1] + f[i+2]; mine = plain(names[f[i]][0])
+        for c, n, at in other[no]:
+            same = len(mine) > 2 and (n.startswith(mine[:6]) or mine.startswith(n[:6] or '?'))
+            if same: votes[f[i]][c] += 3
+            elif ':' in at and mins(at[:5]) == t % 1440: votes[f[i]][c] += 1
+used = set()
+for i, v in sorted(votes.items(), key=lambda x: -x[1].most_common(1)[0][1]):
+    c, n = v.most_common(1)[0]
+    if n >= 3 and c not in used and not names[i][1]: names[i].append(c); used.add(c)
+print('station codes', len(used), 'of', len(names), [names[i] for i in range(0, 60, 7)])
 print('long-distance', len(ld), 'names', len(names), 'days unknown', unk)
 dump('outstation.json', dict(v='2026-04', names=names, tr=ld))

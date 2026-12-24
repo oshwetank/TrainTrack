@@ -1,4 +1,4 @@
-# Security check, 24 December 2026 (version 5.0.0)
+# Security check, 24 December 2026 (version 5.0.0, checked again for 6.0.0, 6.1.0 and 6.2.0)
 
 Looked at: every place the app writes to the screen, saved data, addresses, the live answers, the server, the Android and iPhone projects, their packages, and all 88 past commits for leaked keys. This was a review by the app's builder, not by an outside firm.
 
@@ -6,7 +6,7 @@ Looked at: every place the app writes to the screen, saved data, addresses, the 
 
 | Risk | What could happen | Now |
 |---|---|---|
-| High | Anyone could use up the month's live requests: any made-up train number or `?hours=` value was a new question to RailRadar | Extra parameters ignored, only 5-digit train numbers, and at most 150 questions a day whoever asks. 5,000 fake trains in a test reached RailRadar 40 times with the limit set to 40 |
+| High | Anyone could use up the month's live requests: any made-up train number or `?hours=` value was a new question to the live supplier | Extra parameters ignored, only 5-digit train numbers, and at most 150 questions a day whoever asks. 5,000 fake trains in a test reached it 40 times with the limit set to 40 |
 | Medium | Two requests at the same moment after a server restart could ignore "stop asking" | Both wait for the saved state |
 | Medium | A shared link with `?at=` showed trains for another time as if it were now | Works only on a computer running the tests |
 | Medium | Damaged saved data could break the first screen every time the app opened | Every saved value is checked, and bad ones dropped |
@@ -28,6 +28,12 @@ Looked at: every place the app writes to the screen, saved data, addresses, the 
 - No trackers, adverts or outside code. The app talks only to its own files and the live server.
 - Location is asked for only when the user turns a feature on, and is not sent.
 - Android: only the opening screen can be started by other apps. No inspection of the app's pages.
+
+## New in 6.2.0
+
+- **PNR status.** A PNR is private, so the server takes only 10 digits, tells browsers not to keep the answer, holds it in memory for 10 minutes and never writes it down. At most 30 lookups a day, and 5 per address in 10 minutes. The answer shown has no names. A PNR is never in a shared picture, a shared message or a calendar file.
+- **Pasted ticket messages** are read on the phone. Attack code in them shows as plain text.
+- **Android** has one small file-sharing part again, for the shared picture only. Other apps can read that one picture when the user sends it to them, and nothing else. The exact alarm permission that the reminder part asks for is taken out.
 
 ## Kept up by itself
 
