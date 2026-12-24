@@ -10,7 +10,7 @@ $A shell cmd connectivity airplane-mode enable; $A shell svc wifi disable; $A sh
 $A shell ping -c1 -W3 1.1.1.1 >/dev/null 2>&1 && fail "the phone is still online"
 $A install -r android/app/build/outputs/apk/debug/app-debug.apk; $A logcat -c; $A shell am start -W -n $ID/.MainActivity
 see "window seat"; $A exec-out screencap -p > /tmp/shots/1-welcome.png; echo "::notice::Android $($A shell getprop ro.build.version.release | tr -d '\r'): the first screen shows"
-$A shell am force-stop $ID; $A shell am start -n $ID/.MainActivity >/dev/null; see "window seat"
+$A shell am force-stop $ID; $A shell am start -n $ID/.MainActivity >/dev/null; see "Where from?"  # the welcome comes once: the second start opens the trip screen
 sleep 6; for i in 1 2 3 4; do $A shell input swipe 500 1900 500 500 200; done; sleep 2; $A exec-out screencap -p > /tmp/shots/2-lower.png
 $A shell settings put system accelerometer_rotation 0; $A shell settings put system user_rotation 1; sleep 4; $A exec-out screencap -p > /tmp/shots/3-turned.png; cmp -s /tmp/shots/2-lower.png /tmp/shots/3-turned.png && fail "the phone did not turn"; $A shell settings put system user_rotation 0
 $A shell monkey -p $ID --throttle 60 --pct-syskeys 0 --pct-anyevent 0 -s 7 6000 | tail -3 || fail "random taps stopped the app"
