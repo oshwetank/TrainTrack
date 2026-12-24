@@ -22,8 +22,10 @@ const ctx = { now, out: null, net: null, theme, settle: () => settle(), replace(
 const ROUTES = [[/^$/, c => store.world ? homeView(c) : welcomeView(c)], [/^go\/([^/]+)\/([^/]+)$/, tripView], [/^t\/(\d+)\/(\d+)(?:\/(\d+)\/(\d+))?$/, trainView], [/^search(?:\/(.*))?$/, searchView], [/^s\/([^/]+)$/, stationView], [/^l\/([^/]+)(?:\/(\d+))?$/, lineView], [/^out$/, outView], [/^o\/(\d+)(?:\/(\d+))?$/, farView], [/^settings$/, settingsView]];
 let view, bars, step = 0; const main = $('main'), scrolls = [];
 
+/* The clock and battery. With no page behind them that bar is always dark, so they must be white. */
+function icons() { const R = document.documentElement, b = parseFloat(getComputedStyle(R).getPropertyValue('--safe-t')) > 0 ? R.dataset.theme : 'dark'; if (bars !== b) { bars = b; window.Capacitor?.Plugins?.SystemBars?.setStyle?.({ style: b.toUpperCase() }); } }
 /* Dark after sunset, or whenever the phone itself is dark. */
-function theme() { const d = store.theme === 'dark' || (store.theme === 'auto' && (dark(now()) || matchMedia('(prefers-color-scheme: dark)').matches)), R = document.documentElement, t = d ? 'dark' : 'light'; if (R.dataset.theme !== t) R.dataset.theme = t; R.dataset.world = world(); R.toggleAttribute('data-still', store.still); R.toggleAttribute('data-large', store.large); if (bars !== t) { bars = t; window.Capacitor?.Plugins?.SystemBars?.setStyle?.({ style: t.toUpperCase() }); } paint(); }
+function theme() { const d = store.theme === 'dark' || (store.theme === 'auto' && (dark(now()) || matchMedia('(prefers-color-scheme: dark)').matches)), R = document.documentElement, t = d ? 'dark' : 'light'; if (R.dataset.theme !== t) R.dataset.theme = t; R.dataset.world = world(); R.toggleAttribute('data-still', store.still); R.toggleAttribute('data-large', store.large); icons(); paint(); }
 function nav(tab) { const T = ['route', 'search', 'out'].indexOf(tab), N = $('.nav'); if (N.firstChild) { N.querySelectorAll('a').forEach((a, i) => i === T ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); N.style.setProperty('--at', T); return; } N.style.setProperty('--at', T); N.innerHTML = `<span class="loco" aria-hidden="true"><i>${sideTrain('cream', 2)}</i></span>` + [['route', '', 'Trains'], ['search', 'search', 'Stations'], ['far', 'out', 'Outstation']].map(([i, h, n]) => `<a href="#/${h}" ${(tab === i || tab === h) ? 'aria-current="page"' : ''}>${icon(i)}${n}</a>`).join(''); }
 /* If a screen breaks, say so and offer the way home. Never leave a dead page. */
 function broken(e) { console.error(e); try { view?.unmount?.(); } catch { /* already broken */ } view = { tab: 'route', up: '#/' }; main.innerHTML = '<div class="page"><div class="empty" style="min-height:70dvh;align-content:center"><h2>Something went wrong on this screen</h2><p>Your routes are safe.</p><a class="btn main" href="#/" data-home>Go to the start</a></div></div>'; $('[data-home]').onclick = () => { if (/^#?\/?$/.test(location.hash)) location.reload(); }; nav('route'); }
@@ -50,7 +52,7 @@ addEventListener('hashchange', () => { if (!ctx.net) return; const i = history.s
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx.net) { wake(); tick(); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 let lit = 0;
-function tick() { safely(() => { rideWatch(ctx); view?.tick?.(); }); if (++lit % 60 === 0) theme(); }
+function tick() { safely(() => { rideWatch(ctx); view?.tick?.(); }); if (++lit % 60 === 0) theme(); else if (lit < 5) icons(); }
 const doors = () => { const d = $('#doors'); if (!d) return; requestAnimationFrame(() => d.classList.add('open')); setTimeout(() => d.remove(), 800); };
 /* Android's own Back button. */
 function androidBack() { const A = window.Capacitor?.Plugins?.App; if (!A?.addListener) return; A.addListener('backButton', () => { const home = /^#?\/?$/.test(location.hash) && !document.querySelector('dialog[open]'); if (home || !back()) (A.minimizeApp || A.exitApp).call(A); }); }
