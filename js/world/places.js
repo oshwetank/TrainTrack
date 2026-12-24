@@ -1,5 +1,5 @@
 /* What each place is known for. [picture, neighbourhood, for those who remember, for those who go now].
-   Only things a source states or that are common knowledge; see docs/DESIGN.md. A station with
+   Only things a source states or that are common knowledge. A station with
    nothing certain to say just gets its neighbourhood. */
 export const LOCAL = {
   CCG: ['churchgate', 'fort', 'Named after a gate of the old walled city, pulled down in the 1860s.', 'Look up: a giant Gandhi, painted by Eduardo Kobra, steps off a train on the station wall.'],

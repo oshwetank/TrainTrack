@@ -4,7 +4,7 @@ Everything that can be prepared without your accounts is in this repository. Rul
 
 ## What only you can do
 
-1. **Decide on RailRadar.** The free plan is 500 requests a month for all users together, for non-commercial use. A store app would use that up on its first day, and the app would then show the timetable only. The next plan is ₹999 a month for 30,000 requests. Their terms allow showing the data in your own app but do not mention caching, so ask contact@railradar.in to confirm it in writing.
+1. **Decide on the live data plan.** The free plan is 500 requests a month for all users together, for non-commercial use. A store app would use that up on its first day, and the app would then show the timetable only. Ask the supplier for a paid plan, and to confirm in writing that keeping answers for a few minutes is allowed.
 2. **Deploy the server** in `proxy/` (`npx wrangler deploy`). It has the security fixes, and without it the iPhone app gets no live trains. If you buy a bigger plan, set `DAILY_LIMIT` (now 150 a day).
 3. **Merge to `main`**, so that the privacy page is public: https://oshwetank.github.io/TrainTrack/privacy.html
 
@@ -32,15 +32,18 @@ Everything that can be prepared without your accounts is in this repository. Rul
 
 > Pick two stations and see every train between them: platform, fast or slow, AC or non-AC, how late it is and where it is now.
 >
-> • Mumbai locals on the Western, Central, Harbour, Trans-Harbour and Uran lines, metro and monorail, and outstation trains
+> • Trips with a change made clear: five next trains for each part, and the minutes you have to spare
+> • Tap a platform to see its next trains, with a plan of the station
+> • Mumbai locals on the Western, Central, Harbour, Trans-Harbour and Uran lines, metro, monorail and ferries, bus numbers near stations, and outstation trains
 > • Choose a train, watch it move between stations, and be told when to get off while the app is open
 > • Ladies, Divyang and first class coaches, where the information is known
 > • Live delays and platforms where a live report exists. Without one, the app says that the time is from the timetable
+> • Fares before you travel
 > • Works without internet
 > • Eleven styles: Rajasthani miniature, truck art, comic heroes of Mumbai's own (Dabba Dash, Signal Didi and Patang), and three clean ones with no pictures
 > • No account, no adverts, no tracking
 >
-> TrainTrack is independent. It is not made by, or linked to, Indian Railways, Mumbai Metro or any government body. Timetables come from published railway documents (sources in Settings). Live running comes from RailRadar. Check station boards before you travel.
+> TrainTrack is independent. It is not made by, or linked to, Indian Railways, Mumbai Metro or any government body. Timetables come from published railway documents. Check station boards before you travel.
 
 **Category:** Maps & Navigation (Play), Navigation (Apple). **Keywords (Apple):** mumbai,local,train,metro,timetable,western,central,harbour,railway,platform,live,offline
 

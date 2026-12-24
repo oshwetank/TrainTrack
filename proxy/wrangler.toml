@@ -8,7 +8,7 @@ workers_dev = true
 #   wrangler secret put RAILRADAR_API_KEY
 # Never put the actual key here.
 
-# One global Durable Object gates every call to RailRadar (shared cache,
+# One global Durable Object gates every call to the live source (shared cache,
 # shared in-flight requests, quota backoff) — see RailRadarGate in worker.js.
 [[durable_objects.bindings]]
 name = "GATE"

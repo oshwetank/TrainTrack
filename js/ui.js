@@ -21,6 +21,8 @@ const P = {
   
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15ZM10 21h4"/>', info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5m0-8.500v.01"/>',
   share: '<path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v6h14v-6"/>', check: '<path d="m5 12.5 4.5 4.500L19 7.5"/>',
+  ticket: '<path d="M4 7h16v3.500a1.500 1.500 0 0 0 0 3V17H4v-3.500a1.500 1.500 0 0 0 0-3ZM14.500 7v10"/>', up: '<path d="m6 14 6-6 6 6"/>', down: '<path d="m6 10 6 6 6-6"/>', change: '<path d="M4 8h13m0 0-4-4m4 4-4 4M20 16H7m0 0 4-4m-4 4 4 4"/>', map: '<path d="m9 5-5 2v12l5-2 6 2 5-2V5l-5 2-6-2Zm0 0v12m6-10v12"/>', bus: '<path d="M6 5h12a2 2 0 0 1 2 2v10H4V7a2 2 0 0 1 2-2Zm-2 7h16M7 17v2.500m10-2.500v2.500M7.500 14.500h.01M16.500 14.500h.01"/>', boat: '<path d="M4 14h16l-2.500 5h-11ZM7 14V9h8l3 5M11 9V5"/>',
+  sound: '<path d="M5 9.500v5h3.500L13 18.500v-13L8.500 9.500ZM16.500 9a4.300 4.300 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/>', mute: '<path d="M5 9.500v5h3.500L13 18.500v-13L8.500 9.500ZM17 10l4 4m0-4-4 4"/>', aa: '<path d="m3 18 4.500-12L12 18M4.500 14.500h6M14 18l2.800-7.500L19.600 18M15 15.800h3.700"/>',
   train: '<path d="M7 4h10a2 2 0 0 1 2 2v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a2 2 0 0 1 2-2Zm-2 7h14"/>',
 };
 export const icon = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
@@ -77,24 +79,29 @@ export function describe(tr, day, abs, k) {
   const near = W.km - P.km[i] < (P.km[i + 1] - P.km[i]) / 2; return `${near ? 'Just past' : 'Near'} ${net.stations[P.full[near ? i : i + 1]].name}${tail}`;
 }
 export const paceTag = p => `<span class="pace ${p === 'Slow' ? 'S' : 'F'}">${p}</span>`;
-export const pfTile = (p, big) => `<span class="pf${p ? '' : ' none'}${big ? ' big' : ''}"><small>Platform</small><b>${p ? esc(p.n.replace(',', ' or ')) : '?'}</b>${p && !p.now ? '<small>usually</small>' : p ? '' : '<small>not known</small>'}</span>`;
+/* Live reports can hold anything, so only something shaped like a platform number goes into a link. */
+export const pfHref = (p, code) => { const n = p?.n.split(',')[0]; return `#/p/${code}${/^\w{1,4}$/.test(n || '') ? `/${n}` : ''}`; };
+/* `go`: the tile opens the platform's own page. */
+export const pfTile = (p, big, go) => `<span class="pf${p ? '' : ' none'}${big ? ' big' : ''}${go ? ' go' : ''}"><small>Platform</small><b>${p ? esc(p.n.replace(',', ' or ')) : '?'}</b><small>${p ? p.now ? go ? 'trains' : '' : p.guess ? 'likely' : 'usually' : go ? 'map' : 'not known'}</small></span>`;
+export const pfLink = (p, st, big) => `<a class="pfa" href="${pfHref(p, st.place.code)}" aria-label="${p ? `Platform ${esc(p.n)} at ${esc(st.name)}: its next trains and map` : `Platforms at ${esc(st.name)}`}">${pfTile(p, big, true)}</a>`;
 /* One train at one station. Everything you need to choose it, on one card. */
 export function trainCard(l, now, { first, soon, beaten, state } = {}) {
+  const pf = platform(net, l.tr, l.day, l.from);
   const { tr, day } = l, late = net.delay(tr, day), known = isLive(net, tr, day), exp = l.dep + late, left = exp - now, rep = report(net, tr, day);
   const when = rep?.cancelled || /cancel/i.test(rep?.type || '') ? 'Cancelled' : state === 'left' ? `${Math.max(1, Math.floor(-left))} min ago` : state === 'due' && !known && left < -1 ? 'not seen yet' : state === 'due' || left < 1 ? 'due now' : left < 60 ? `in ${Math.floor(left)} min` : '';
   const miss = !known && state !== 'left' ? unseen(net, l, now) : null, others = miss?.usual >= 3 ? `. Others are about ${miss.usual} min late` : '';
   const how = known ? late > 0 ? `<span class="late">${late} min late</span>` : late < 0 ? `<span class="ok">${-late} min early</span>` : '<span class="ok">On time</span>' : '';
-  return { id: `${tr.id}|${day}`, href: trainHref(l), cls: `tcard${state === 'left' ? ' left' : ''}${soon ? ' soon' : ''}`, style: `${lineAccent(net.lines[tr.line])};--p:${Math.max(.13, Math.min(1, 1 - left / 30)).toFixed(3)}`, html: `<span class="t"><b>${T(exp)}</b>${late ? `<s>${T(l.dep)}</s>` : ''}<small>${when || (store.h24 ? '' : ampm(exp))}</small></span>
+  return { id: `${tr.id}|${day}`, pf: [pfHref(pf, net.stations[l.from].place.code), pf ? `Platform ${pf.n}: its next trains and map` : 'Platforms and map'], href: trainHref(l), cls: `tcard${state === 'left' ? ' left' : ''}${soon ? ' soon' : ''}`, style: `${lineAccent(net.lines[tr.line])};--p:${Math.max(.13, Math.min(1, 1 - left / 30)).toFixed(3)}`, html: `<span class="t"><b>${T(exp)}</b>${late ? `<s>${T(l.dep)}</s>` : ''}<small>${when || (store.h24 ? '' : ampm(exp))}</small></span>
     <span class="mid"><span class="n">${paceTag(net.pace(tr, l.a, l.b))}${net.isLadies(tr, day) ? '<span class="tag ladies">Ladies only</span>' : ''}<span class="tag ${net.isAC(tr, day) ? 'ac">AC' : '">Non-AC'}</span>${tr.fl & 32 ? '<span class="tag">15 car</span>' : ''}</span>
     <span class="to">${route(tr)}</span><span class="w${known ? ' live' : ''}">${known ? '<i class="pulse"></i>' : ''}${esc(state === 'due' ? known ? 'Due at your platform' : miss ? `No live report, may still be coming${others}` : 'Due at your platform, if on time' : state === 'left' && !known ? `${describe(tr, day, now, l.a)}, if on time` : `${describe(tr, day, now, l.a)}${miss && left < 20 ? `. No live report${others}` : ''}`)}${how ? `. ${how}` : ''}</span>
-    <span class="d">${esc(stopsLine(tr, l.a, l.b))}</span><span class="d">Reaches ${esc(net.stations[l.to].name)} ${T(l.arr + late)}${first ? '. <b class="ok">Gets there first</b>' : beaten ? `. A later train gets there ${T(beaten)}` : ''}${soon ? '. Too soon to walk' : ''}</span></span>${pfTile(platform(net, tr, day, l.from))}<span class="run" aria-hidden="true"><i>${sideTrain(livery(net, tr, day))}</i></span>` };
+    <span class="d">${esc(stopsLine(tr, l.a, l.b))}</span><span class="d">Reaches ${esc(net.stations[l.to].name)} ${T(l.arr + late)}${first ? '. <b class="ok">Gets there first</b>' : beaten ? `. A later train gets there ${T(beaten)}` : ''}${soon ? '. Too soon to walk' : ''}</span></span>${pfTile(pf, false, true)}<span class="run" aria-hidden="true"><i>${sideTrain(livery(net, tr, day))}</i></span>` };
 }
 /* A train that is only on the live board: outstation, or a local that is not in our timetable. */
 export function boardCard(r, now, { far, href } = {}) {
   const left = r.exp - now, gone = r.type === 'departed', out = /cancel/i.test(r.type), late = r.delay || 0;
   return { id: `live|${r.no}|${r.day}`, href: href || null, cls: `tcard${gone ? ' left' : ''}`, style: '--line:#2f63a8;--on-line:#fff;--p:0', html: `<span class="t"><b>${T(r.exp)}</b>${late ? `<s>${T(r.dep)}</s>` : ''}<small>${out ? 'Cancelled' : gone ? `${Math.max(1, Math.floor(-left))} min ago` : left < 1 ? 'due now' : left < 60 ? `in ${Math.floor(left)} min` : store.h24 ? '' : ampm(r.exp)}</small></span>
     <span class="mid"><span class="n"><span class="tag">${far ? 'Outstation' : 'Local'}</span></span><span class="to">${far ? esc(r.name) : fromTo(r.from, r.to)}</span>${far && r.from ? `<span class="d">${fromTo(r.from, r.to)}</span>` : ''}
-    <span class="w live"><i class="pulse"></i>${out ? 'Reported cancelled' : gone ? 'Left' : r.type === 'at-station' ? 'At the station now' : r.type === 'not-started' ? 'Has not started yet' : 'On the way'}${out || r.delay === null ? '' : `. ${late ? `<span class="late">${late} min late</span>` : '<span class="ok">On time</span>'}`}</span>${far ? '' : '<span class="d">Only on the live board. Its stops are not known</span>'}</span>${pfTile(r.platform ? { n: r.platform, now: true } : null)}` };
+    <span class="w live"><i class="pulse"></i>${out ? 'Reported cancelled' : gone ? 'Left' : r.type === 'at-station' ? 'At the station now' : r.type === 'not-started' ? 'Has not started yet' : 'On the way'}${out || r.delay === null ? '' : `. ${late ? `<span class="late">${late} min late</span>` : '<span class="ok">On time</span>'}`}</span>${far ? '' : '<span class="d">Only on the live board. Its stops are not known</span>'}</span>${pfTile(r.platform ? { n: r.platform, now: true } : null, false, !!r.platform)}`, pf: r.platform && r.place ? [pfHref({ n: r.platform }, r.place.code), `Platform ${r.platform}: its next trains and map`] : null };
 }
 /* Update a list in place, so a card never vanishes under your thumb. */
 export function patch(ul, cards) {
@@ -102,14 +109,15 @@ export function patch(ul, cards) {
   cards.forEach((c, i) => {
     let li = have.get(c.id); if (!li) { li = document.createElement('li'); li.dataset.id = c.id; li.append(document.createElement('a')); } have.delete(c.id);
     const a = li.firstChild; if (a.getAttribute('href') !== c.href) { if (c.href) a.setAttribute('href', c.href); else a.removeAttribute('href'); } if (a.className !== c.cls) a.className = c.cls; if (a.getAttribute('style') !== c.style) a.setAttribute('style', c.style); if (a._h !== c.html) { a.innerHTML = c.html; a._h = c.html; }
+    // the platform number is its own link, laid over the card's tile
+    let k = li.children[1]; if (c.pf) { if (!k) { k = document.createElement('a'); k.className = 'pfgo'; li.append(k); } if (k.getAttribute('href') !== c.pf[0]) { k.setAttribute('href', c.pf[0]); k.setAttribute('aria-label', c.pf[1]); } } else k?.remove();
     if (ul.children[i] !== li) ul.insertBefore(li, ul.children[i] || null);
   });
   have.forEach(li => li.remove());
 }
 export const set = (el, q, h) => { const e = $(q, el); if (e && e._h !== h) { e.innerHTML = h; e._h = h; } };
-export const metroRow = (line, to, info) => `<li><a class="row" href="#/l/${net.lines[line].id}" style="${lineAccent(net.lines[line])}"><span class="t">${info.open ? `${String(info.every).replace('.5', '½')}<small>min gap</small>` : `${T(info.first)}<small>first</small>`}</span>
-  <span><span class="n">${badge(net.lines[line])}<span>To ${esc(to)}</span></span><span class="d" style="display:block">${info.open ? `About every ${info.every} minutes until ${TT(info.last)}` : `Closed now. Runs ${TT(info.first)} to ${TT(info.last)}`}</span></span>${icon('go')}</a></li>`;
-export const legChips = j => `<span class="legs">${j.legs.map(l => l.type === 'walk' ? `<span class="leg walk">Walk ${Math.round(l.arr - l.dep)}</span>` : `<span class="leg" style="${lineVars(net.lines[l.type === 'metro' ? l.line : l.tr.line])}">${l.type === 'metro' ? esc(net.lines[l.line].name) : `${SHORT[net.pace(l.tr, l.a, l.b)]} ${esc(net.lines[l.tr.line].name)}`}</span>`).join('')}</span>`;
+export const metroRow = (line, to, info) => { const shut = !info.open, some = info.every; return `<li><a class="row" href="#/l/${net.lines[line].id}" style="${lineAccent(net.lines[line])}"><span class="t">${shut || !some ? `${T(info.first)}<small>first</small>` : `${String(some).replace('.5', '½')}<small>min gap</small>`}</span>
+  <span><span class="n">${badge(net.lines[line])}<span>To ${esc(to)}</span></span><span class="d" style="display:block">${info.off ? 'Not running today' : shut ? `Closed now. Runs ${TT(info.first)} to ${TT(info.last)}` : some ? `About every ${some} minutes until ${TT(info.last)}` : `Fixed times, last ${TT(info.last)}. Tap to see them`}</span></span>${icon('go')}</a></li>`; };
 
 let toastTimer;
 export function toast(text, action, fn) {
@@ -172,3 +180,5 @@ const toast2 = (d, m) => { let n = $('.note', d); if (!n) { n = document.createE
 import { remember as remember2 } from './store.js';
 
 export const header = (title, sub, extra = '', cls = '') => `<header class="sign head ${cls}"><button class="icon" data-act="back" aria-label="Back">${icon('back')}</button><h1>${title}${sub ? `<small>${sub}</small>` : ''}</h1>${extra}</header>`;
+/* The button in the top corner: sounds of the train and the city, on or off. */
+export const soundBtn = () => `<button class="icon snd" data-act="sound" aria-pressed="${store.sound}" aria-label="${store.sound ? 'Turn sounds off' : 'Hear the train and the city'}">${icon(store.sound ? 'sound' : 'mute')}</button>`;

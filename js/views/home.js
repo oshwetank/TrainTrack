@@ -1,11 +1,12 @@
 /* Start here: where from, where to, and your usual routes one tap away. */
-import { route, esc, icon, $, T, TT, dateLine, mr, toast, choosePlace, locate, locateError, set, describe, pfTile, trainHref, mins } from '../ui.js';
+import { route, esc, icon, $, T, TT, dateLine, mr, toast, choosePlace, locate, locateError, set, describe, pfTile, trainHref, mins, soundBtn } from '../ui.js';
 import { store, save, remember } from '../store.js';
 import { dayOf } from '../engine.js';
 import { platform, progress, isLive } from '../live.js';
 import { rideOf } from '../ride.js';
+import { row } from './all.js';
 import { sideTrain } from '../coaches.js';
-import { look, tour, way, here, aboard, whereAmI, follow, windowHtml, postcard } from '../world/window.js';
+import { look, tour, way, here, aboard, whereAmI, placeOf, follow, windowHtml, postcard } from '../world/window.js';
 
 export const tripHref = (a, b) => `#/go/${a}/${b}`;
 export function homeView(ctx) {
@@ -21,18 +22,22 @@ export function homeView(ctx) {
   }
   function nextLine(a, b) {
     const f = net.place(a), t = net.place(b), l = net.departures(f.members, now() - 60, now() + 240, t.members).find(x => progress(net, x, now()) !== 'left');
-    if (!l) return net.hasDirect(f, t) ? 'No train in the next 4 hours' : 'Change of train needed';
+    if (!l) return net.hasDirect(f, t) ? 'No train in the next 4 hours' : changeLine(f, t);
     const exp = l.dep + net.delay(l.tr, l.day), p = platform(net, l.tr, l.day, l.from), left = exp - now(); return `Next ${T(exp)} ${net.pace(l.tr, l.a, l.b).toLowerCase()}${p ? `, platform ${esc(p.n.replace(',', ' or '))}` : ''}, ${left < 1 ? 'due now' : left < 60 ? `in ${Math.floor(left)} min` : 'later'}`;
   }
+  /* A route with a change: where to change, and when you would get there. */
+  function changeLine(f, t) { const j = net.plan(f, t, now() - .99 + store.walk, 1)[0]; return j ? `Leave ${T(j.dep)}, reach ${T(j.arr)}. Change at ${esc(j.rides.slice(1).map(l => net.stations[l.from].name).join(' and ') || 'no station')}` : 'No trip right now'; }
   const field = (k, q) => { const p = P(k); return `<button class="stn ${p ? '' : 'ask'}" data-act="${k}" aria-label="${p ? `${k === 'from' ? 'From' : 'To'} ${esc(p.name)}. Change station` : q}">${p ? `${mr(p)}<span class="en">${esc(p.name)}</span>` : `<span class="en">${q}</span>`}</button>`; };
   function draw() {
     minute = Math.floor(now()); const f = P('from'), t = P('to'), R = routes(), r = rideOf(net, now());
-    rode = !!r; el.innerHTML = `<header class="sky home" style="--gap:186px"><div class="top"><span>${dateLine(dayOf(now()))}, <span data-clock>${TT(now())}</span></span><span><button class="icon" data-act="place" aria-label="Show the place I am at">${icon('pin')}</button><a class="icon" href="#/settings" aria-label="Settings and style">${icon('gear')}</a></span></div>
+    rode = !!r; el.innerHTML = `<header class="sky home" style="--gap:186px"><div class="top"><span>${dateLine(dayOf(now()))}, <span data-clock>${TT(now())}</span></span><span>${soundBtn()}<button class="icon" data-act="place" aria-label="Show the place I am at">${icon('pin')}</button><a class="icon" href="#/settings" aria-label="Settings and style">${icon('gear')}</a></span></div>
       <h1 class="sr">Find a train</h1><div class="sign board"><div class="route"><span class="rail" aria-hidden="true"><i></i></span>${field('from', 'Where from?')}${field('to', 'Where to?')}${f && t ? `<button class="icon swap" data-act="swap" aria-label="Swap direction">${icon('swap')}</button>` : ''}</div></div></header>
-      <div class="page"><div class="pad narrow">${f && t ? `<a class="btn main go" href="${tripHref(f.code, t.code)}">Show trains${sideTrain('cream', 2)}</a>` : `<button class="btn main wide" style="margin-top:0" data-act="near">${icon('pin')}Start from the nearest station</button>`}${windowHtml()}${r ? `<div class="section"><h2>Your train</h2><a class="mine" href="${trainHref(r)}">${rideBody(r)}</a></div>` : ''}
+      <div class="page"><div class="pad homep"><div>${f && t ? `<a class="btn main go" href="${tripHref(f.code, t.code)}">Show trains${sideTrain('cream', 2)}</a>` : `<button class="btn main wide" style="margin-top:0" data-act="near">${icon('pin')}Start from the nearest station</button>`}${windowHtml()}${r ? `<div class="section"><h2>Your train</h2><a class="mine" href="${trainHref(r)}">${rideBody(r)}</a></div>` : ''}${f && t && net.hasDirect(f, t) ? '<section class="section nextup"><h2>Coming next</h2><ul class="rows lrows" data-next></ul></section>' : ''}</div><div>
       ${R.length ? `<div class="section"><h2>Your routes</h2><ul class="rows">${R.map(([a, b, s], i) => `<li><a class="pick" href="${tripHref(a, b)}"><span><b>${esc(net.place(a).name)} to ${esc(net.place(b).name)}</b><span class="small muted" style="display:block" data-r="${i}">${nextLine(a, b)}</span></span>${icon(s ? 'star' : 'go')}</a></li>`).join('')}</ul></div>`
-      : `<div class="section"><h2>Or try one</h2><ul class="rows">${[['BVI', 'CCG'], ['TNA', 'CSMT'], ['PNVL', 'CSMT'], ['KYN', 'ADH']].map(([a, b]) => `<li><a class="pick" href="${tripHref(a, b)}"><b>${esc(net.place(a).name)} to ${esc(net.place(b).name)}</b>${icon('go')}</a></li>`).join('')}</ul></div>`}</div></div>`; outside();
+      : `<div class="section"><h2>Or try one</h2><ul class="rows">${[['BVI', 'CCG'], ['TNA', 'CSMT'], ['PNVL', 'CSMT'], ['KYN', 'ADH']].map(([a, b]) => `<li><a class="pick" href="${tripHref(a, b)}"><b>${esc(net.place(a).name)} to ${esc(net.place(b).name)}</b>${icon('go')}</a></li>`).join('')}</ul></div>`}</div></div></div>`; outside(); soon();
   }
+  /* A wide screen has room for the next trains themselves. */
+  function soon() { const f = P('from'), t = P('to'), box = $('[data-next]', el); if (box) set(el, '[data-next]', net.departures(f.members, now() - 60, now() + 600, t.members).filter(l => progress(net, l, now()) !== 'left').slice(0, 5).map(l => `<li><a class="lrow" href="${trainHref(l)}">${row(net, l, now())}</a></li>`).join('')); }
   /* What the window shows: your train if you are on one, else where you are, else the way ahead. */
   let spot = null;
   function outside() { const f = P('from'), t = P('to'), r = rideOf(net, now()); look(r ? aboard(r.tr, r.day, now()) : spot ? here(spot) : f && t ? way(f, t, now()) : tour()); follow(el, now, spot && !r ? spot : null); }
@@ -46,8 +51,8 @@ export function homeView(ctx) {
     if (store.from && store.to) location.hash = tripHref(store.from, store.to); else if (k === 'from') choose('to');
   }, k === 'to' ? P('from') : null);
   return {
-    title: 'Find a train', tab: 'route', mount(e) { el = e; draw(); if (store.here) find(true); },
-    tick() { set(el, '[data-clock]', TT(now())); const r = rideOf(net, now()), box = $('.mine', el); if (!!r !== rode) { draw(); return; } if (r) set(el, '.mine', rideBody(r)); if (Math.floor(now()) !== minute) { minute = Math.floor(now()); routes().forEach(([a, b], i) => set(el, `[data-r="${i}"]`, nextLine(a, b))); } },
+    title: 'Find a train', tab: 'route', get air() { const z = store.from && net.place(store.from) ? placeOf(net.place(store.from)).zone : ''; return ['deco', 'coast'].includes(z) ? 'sea' : 'street'; }, mount(e) { el = e; draw(); if (store.here) find(true); },
+    tick() { set(el, '[data-clock]', TT(now())); const r = rideOf(net, now()), box = $('.mine', el); if (!!r !== rode) { draw(); return; } if (r) set(el, '.mine', rideBody(r)); if (Math.floor(now()) !== minute) { minute = Math.floor(now()); soon(); routes().forEach(([a, b], i) => set(el, `[data-r="${i}"]`, nextLine(a, b))); } },
     act(a, b) {
       if (a === 'place') find(); if (a === 'postcard') postcard(now());
       if (a === 'from' || a === 'to') choose(a);

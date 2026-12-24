@@ -1,6 +1,6 @@
 /* One train: how long until it reaches you, on which platform, and where it is on the
    track right now. After it leaves with you on board, the same page counts to your stop. */
-import { esc, icon, $, $$, T, TT, plural, lineAccent, tags, pfTile, paceTag, set, describe, dateLine, dayName, toast, header, startOf, endOf, route, stopsLine } from '../ui.js';
+import { esc, icon, $, $$, T, TT, plural, lineAccent, tags, pfLink, paceTag, set, describe, dateLine, dayName, toast, header, startOf, endOf, route, stopsLine, soundBtn } from '../ui.js';
 import { store } from '../store.js';
 import { dayOf } from '../engine.js';
 import { live, liveText, refreshBoard, refreshTrain, report, platform, progress, isLive, unseen, ago } from '../live.js';
@@ -9,7 +9,7 @@ import { coachHtml, trainMark, livery } from '../coaches.js';
 import { boards } from './trains.js';
 import { missing } from './pages.js';
 import { look, aboard, follow, windowHtml, postcard } from '../world/window.js';
-import { chime, joint } from '../world/sound.js';
+import { chime } from '../world/sound.js';
 
 export function trainView(ctx, [id, d, a, b]) {
   const { net, now } = ctx, tr = net.trains[+id], day = +d; if (!tr || !Number.isFinite(day) || Math.abs(day - dayOf(now())) > 400) return missing('That train is not in this timetable');
@@ -24,7 +24,7 @@ export function trainView(ctx, [id, d, a, b]) {
   const hold = t => progress(net, l, t) === 'due' && unseen(net, l, t) ? Math.min(t, l.dep) : t;
   function draw() {
     const note = net.notes[tr.no], days = tr.fl & 8 ? 'Monday to Friday' : tr.fl & 4 ? 'Not on Sundays or holidays' : tr.fl & 2 ? 'Not on Sundays' : 'Every day';
-    el.innerHTML = `<div style="${lineAccent(line)}"><div class="sky" style="--gap:196px">${header(route(tr), `${TT(l.dep)} from ${esc(me)}, ${esc(line.name)} line`, `<button class="icon" data-act="share" aria-label="Share this train">${icon('share')}</button>`, 'boardy')}
+    el.innerHTML = `<div style="${lineAccent(line)}"><div class="sky" style="--gap:196px">${header(route(tr), `${TT(l.dep)} from ${esc(me)}, ${esc(line.name)} line`, `${soundBtn()}<button class="icon" data-act="share" aria-label="Share this train">${icon('share')}</button>`, 'boardy')}
       <section class="now" aria-label="Your train now"><div class="nowtop"><div><p class="lead" data-lead></p><p class="count" data-count></p><p class="how" data-how></p></div><span data-pf></span></div></section></div>
       <div class="page"><div class="pad two"><div><div class="saying"><p class="say" data-say></p><p class="src" data-src></p><div data-ask></div><div data-acts></div></div>${runs ? windowHtml() : ''}<div data-opts></div>
         <p class="facts">${paceTag(net.pace(tr, A, B))}<span class="tag ${net.isAC(tr, day) ? 'ac">AC' : '">Non-AC'}</span>${tags(tr, day).replace(/<span class="tag ac">AC<\/span>/, '')}<span class="tag">${days}</span></p>
@@ -55,8 +55,8 @@ export function trainView(ctx, [id, d, a, b]) {
     const exp = l.dep + late, left = (ph === 'on' ? l.arr + late : exp) - t, big = left < 1 ? 'Now' : left < 60 ? `${Math.floor(left)}<small>min</small>` : `${Math.floor(left / 60)}<small>h</small> ${Math.floor(left % 60)}<small>min</small>`;
     set(el, '[data-lead]', { none: 'Not running today', over: `Reached ${esc(goal)}`, on: mine() ? `Get off at ${esc(goal)} in` : `Left ${esc(me)}`, wait: `${A === 0 ? 'Leaves' : 'Reaches'} ${esc(me)}${gone === 'due' ? '' : ' in'}` }[ph]);
     set(el, '[data-count]', ph === 'none' ? T(l.dep) : ph === 'over' ? T(l.arr + late) : ph === 'on' && !mine() ? `${Math.max(1, Math.floor(t - exp))}<small>min ago</small>` : ph === 'wait' && gone === 'due' ? 'Due now' : big);
-    set(el, '[data-how]', rep?.cancelled || /cancel/i.test(rep?.type || '') ? '<b class="late">Reported cancelled</b>' : known || byYou ? late > 0 ? `<b class="late">${late} min late</b>, was ${T(ph === 'on' ? l.arr : l.dep)}` : late < 0 ? `<b class="ok">${-late} min early</b>` : `<b class="ok">On time</b>, ${T(ph === 'on' ? l.arr : l.dep)}` : ph === 'none' ? '' : `${T(ph === 'on' ? l.arr : l.dep)} by timetable`);
-    set(el, '[data-pf]', ph === 'none' ? '' : pfTile(platform(net, tr, day, ph === 'wait' ? l.from : l.to), true));
+    set(el, '[data-how]', rep?.cancelled || /cancel/i.test(rep?.type || '') ? '<b class="late">Reported cancelled</b>' : known || byYou ? late > 0 ? `<b class="late">${late} min late</b>, was ${T(ph === 'on' || ph === 'over' ? l.arr : l.dep)}` : late < 0 ? `<b class="ok">${-late} min early</b>` : `<b class="ok">On time</b>, ${T(ph === 'on' || ph === 'over' ? l.arr : l.dep)}` : ph === 'none' ? '' : `${T(ph === 'on' || ph === 'over' ? l.arr : l.dep)} by timetable`);
+    set(el, '[data-pf]', ph === 'none' ? '' : pfLink(platform(net, tr, day, ph === 'wait' ? l.from : l.to), ph === 'wait' ? S(A) : S(B), true));
     set(el, '[data-say]', ph === 'none' ? `Next runs ${(() => { for (let i = 1; i < 9; i++) if (net.runs(tr, day + i)) return dayName(day + i); return 'on another day'; })()}.` : `${ph === 'wait' && gone === 'due' ? `Due at ${esc(me)}` : esc(describe(tr, day, t, ph === 'wait' ? A : mine() ? B : undefined))}.${rep?.seen ? ` Last reported ${rep.seen.left ? 'leaving' : 'at'} ${esc(rep.seen.name)} ${T(rep.seen.at)}.${W.state === 'moving' && t - rep.seen.at > 15 ? ' <b class="late">Nothing since, so this may be wrong.</b>' : ''}` : ''}`);
     set(el, '[data-src]', g.on && mine() ? `<i class="pulse"></i>${!g.fix ? 'Waiting for GPS' : g.fix.late === null ? 'GPS is away from the track. Using the timetable' : 'From this phone’s GPS'}` : byYou ? 'Timed from what you told the app' : known ? `<i class="pulse"></i>Live, checked ${ago(rep?.at ?? t, t)}` : esc(live.state === 'on' && store.liveData ? `By timetable. ${rep?.odd ? 'The live report for this train looks wrong, so it is not used' : 'No live report for this train'}${miss?.usual >= 3 ? `. Others are about ${miss.usual} min late` : ''}` : liveText(t)));
     // the timetable says it is due, and nothing live says otherwise: let the rider correct it
@@ -65,14 +65,14 @@ export function trainView(ctx, [id, d, a, b]) {
     set(el, '[data-acts]', actions(ph)); set(el, '[data-opts]', options(ph)); track(t, ph);
   }
   return {
-    title: `${startOf(tr).name} to ${endOf(tr).name}, ${T(l.dep)}`, tab: 'route', up: store.from && store.to ? `#/go/${store.from}/${store.to}` : '#/',
+    title: `${startOf(tr).name} to ${endOf(tr).name}, ${T(l.dep)}`, tab: 'route', air: 'start', up: store.from && store.to ? `#/go/${store.from}/${store.to}` : '#/',
     mount(e) { el = e; draw(); paint(); this.ask(); this.ro = new ResizeObserver(() => paint()); this.ro.observe($('[data-track]', el)); }, unmount() { this.ro?.disconnect(); },
     ask() {
       const t = now(); if (!runs || t < base + tr.t[0] - 45 || t > base + tr.t[n] + 90) return; const again = c => { if (c && el.isConnected) paint(); };
       const near = Math.abs(l.dep + net.delay(tr, day) - t) < 15; if (!live.info.has(net.key(tr, day)) && !live.trains.has(net.key(tr, day))) refreshBoard(net, boards(net, [l], [l.from]), t).then(again);
       if (phase(t) !== 'over' && (live.board || live.bad.size || live.state === 'fail' || live.state === 'empty')) refreshTrain(net, tr, day, t, near ? 2 : 4).then(again);
     },
-    tick() { paint(); this.ask(); if (now() * 60 % 3 < 1 && !document.hidden && net.where(tr, day, now()).state === 'moving') joint(); },
+    tick() { paint(); this.ask(); },
     act(k, x) {
       if (k === 'postcard') postcard(now());
       if (k === 'take') { startRide(ctx, l); paint(); chime(); toast(phase(now()) === 'on' ? `You’ll be told one stop before ${goal}` : 'This train is on your home screen now'); }

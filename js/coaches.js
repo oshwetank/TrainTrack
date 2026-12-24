@@ -1,6 +1,6 @@
 /* Which coach is which, drawn on the train itself. Only what a source states is
    marked; the page says so where nothing official was found. Coaches are counted
-   from the city end (Churchgate or CSMT), as the railway does. See docs/RESEARCH.md. */
+   from the city end (Churchgate or CSMT), as the railway does. */
 import { esc } from './ui.js';
 const KIND = { L: ['Ladies', 'ladies'], S: ['Senior citizen seats', 'senior'], D: ['Divyang seats', 'divyang'] };
 export const livery = (net, tr, day) => net.isLadies(tr, day) ? 'pink' : net.isAC(tr, day) ? 'silver' : 'cream';

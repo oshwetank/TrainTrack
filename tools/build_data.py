@@ -8,7 +8,7 @@
 Usage: python3 tools/build_data.py <mumbai-data-atlas checkout> <kaggle dir>
 <kaggle dir> holds antareepdey/indian-railways (CC0), and - for running days -
 rohan26x/indian-express-train-dataset (MIT) and bhavyarajdev/... (Apache 2.0),
-each unzipped in a folder named after the dataset. See docs/RESEARCH.md.
+each unzipped in a folder named after the dataset.
 """
 import csv, json, re, sys, math, heapq, collections, os
 csv.field_size_limit(10**9)
@@ -196,7 +196,7 @@ for t in trains: byno[t['no']].append(t)
 for s in byno['90280'][0]['stops']:
     if s[0] == 'MIRA': s[1] = 9 * 60 + 18
 s = byno['90534'][0]['stops']; i = [x[0] for x in s].index('PL'); s.insert(i, ['PBHD', 15 * 60 + 7])
-# WR changes of 1 Sep 2026 that were published precisely enough to apply (see docs/RESEARCH.md).
+# WR changes of 1 Sep 2026 that were published precisely enough to apply.
 def pick(o, d, t):
     r = [x for x in trains if x['stops'][0] == [o, mins(t)] and x['stops'][-1][0] == d and x['line'] == 0]
     assert len(r) == 1, (o, d, t, len(r)); return r[0]

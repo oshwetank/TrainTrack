@@ -1,10 +1,10 @@
 /**
  * TrainTrack — Cloudflare Worker CORS Proxy
- * Forwards browser requests to the RailRadar API (https://railradar.in/docs),
+ * Forwards browser requests to the live train data supplier,
  * adding CORS headers and the API key.
  *
  * Environment variables (set via Cloudflare dashboard, never in code):
- *   RAILRADAR_API_KEY  — your RailRadar API key
+ *   RAILRADAR_API_KEY  — your live data key
  *
  * Quota protection — the key's plan has a small monthly quota that every
  * TrainTrack user shares, so the proxy:
@@ -15,10 +15,10 @@
  *     instances and data centres:
  *       · concurrent callers share one upstream request (coalesce);
  *       · answers are cached — 200s for CACHE_TTL_S, 400/404s for
- *         NEGATIVE_TTL_S — so repeated questions don't reach RailRadar;
+ *         NEGATIVE_TTL_S — so repeated questions don't reach the live source;
  *       · after a 429 nothing calls upstream until Retry-After (or
  *         QUOTA_BACKOFF_S); this state survives the object being evicted;
- *   - asks RailRadar at most DAILY_LIMIT times a day (or the DAILY_LIMIT
+ *   - asks the live source at most DAILY_LIMIT times a day (or the DAILY_LIMIT
  *     variable), whoever is asking, so nobody can use up the month at once;
  *   - ignores every query parameter: the question is fixed per route, so
  *     changing the address cannot get past the cache;
@@ -69,7 +69,7 @@ export const ROUTES = [
 const CACHE_TTL_S     = 120;   /* share one upstream answer for 2 minutes */
 const NEGATIVE_TTL_S  = 600;   /* remember 400/404 answers for 10 minutes */
 const QUOTA_BACKOFF_S = 1800;  /* after a 429 with no Retry-After */
-const DAILY_LIMIT     = 150;   /* questions to RailRadar per day, UTC */
+const DAILY_LIMIT     = 150;   /* questions to the live source per day, UTC */
 const MAX_ENTRIES     = 500;   /* bound for every in-memory map */
 
 const RATE_LIMIT_REQUESTS = 60;
@@ -114,7 +114,7 @@ export function matchRoute(path) {
 }
 
 /**
- * The single path to RailRadar. Holds the answer cache, in-flight requests
+ * The single path to the live source. Holds the answer cache, in-flight requests
  * and quota backoff. Pure apart from the injected fetchImpl, clock and
  * (optional, persistent) storage, so it is unit-testable; RailRadarGate
  * runs exactly one instance of it for the whole deployment.
@@ -279,11 +279,11 @@ function gateResponse(answer, origin) {
     case 429:
       return errorResponse(429, 'Live data quota exhausted', origin, { ...extra, 'Retry-After': String(answer.retryAfter) });
     case 502:
-      return errorResponse(502, 'RailRadar API unreachable', origin, extra);
+      return errorResponse(502, 'Live source unreachable', origin, extra);
     case 504:
-      return errorResponse(504, 'RailRadar API timed out', origin, extra);
+      return errorResponse(504, 'Live source timed out', origin, extra);
     default:
-      return errorResponse(answer.status, `RailRadar returned ${answer.status}`, origin, extra);
+      return errorResponse(answer.status, `Live source returned ${answer.status}`, origin, extra);
   }
 }
 

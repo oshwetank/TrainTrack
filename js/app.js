@@ -1,15 +1,16 @@
 /* Start here. Loads the data, picks the screen from the address (#/…) and ticks once a second. */
 import { Net, Outstation, absNow } from './engine.js';
-import { store } from './store.js';
-import { $, icon, useNet, toast } from './ui.js';
+import { store, save } from './store.js';
+import { $, icon, useNet, toast, soundBtn } from './ui.js';
 import { HOLIDAYS } from './config.js';
 import { homeView } from './views/home.js';
 import { welcomeView } from './views/welcome.js';
 import { open, settle, paint, dark, world, clean, useWorld } from './world/window.js';
-import { tap } from './world/sound.js';
+import { tap, joint, air, kick } from './world/sound.js';
 import { sideTrain } from './coaches.js';
 import { tripView } from './views/trains.js';
 import { trainView } from './views/train.js';
+import { platformView } from './views/platform.js';
 import { rideWatch, wake } from './ride.js';
 import { searchView, stationView, lineView, outView, farView, settingsView, missing } from './views/pages.js';
 
@@ -18,14 +19,15 @@ const want = ['localhost', '127.0.0.1'].includes(location.hostname) && /^\d{4}-\
 const now = () => absNow() + shift;
 const json = async f => { const r = await fetch(f); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.json(); };
 const ctx = { now, out: null, net: null, theme, settle: () => settle(), replace(h) { history.replaceState(history.state, '', h); go(); },
+  loadPlans: () => ctx.plans ||= json('data/plans.json').then(d => d.st, e => { ctx.plans = null; throw e; }), loadBuses: () => ctx.buses ||= json('data/buses.json').then(d => d.r.map(([op, no, a, b, at]) => ({ op, no, a, b, at: new Set(at.split(' ')) })), e => { ctx.buses = null; throw e; }),
   loadOut: () => ctx.pending ||= json('data/outstation.json').then(d => (ctx.out = new Outstation(d)), e => { ctx.pending = null; throw e; }) };
-const ROUTES = [[/^$/, c => store.world ? homeView(c) : welcomeView(c)], [/^go\/([^/]+)\/([^/]+)$/, tripView], [/^t\/(\d+)\/(\d+)(?:\/(\d+)\/(\d+))?$/, trainView], [/^search(?:\/(.*))?$/, searchView], [/^s\/([^/]+)$/, stationView], [/^l\/([^/]+)(?:\/(\d+))?$/, lineView], [/^out$/, outView], [/^o\/(\d+)(?:\/(\d+))?$/, farView], [/^settings$/, settingsView]];
+const ROUTES = [[/^$/, c => store.met ? homeView(c) : welcomeView(c)], [/^go\/([^/]+)\/([^/]+)$/, tripView], [/^t\/(\d+)\/(\d+)(?:\/(\d+)\/(\d+))?$/, trainView], [/^search(?:\/(.*))?$/, searchView], [/^s\/([^/]+)$/, stationView], [/^p\/([^/]+)(?:\/([^/]+))?$/, platformView], [/^l\/([^/]+)(?:\/(\d+))?$/, lineView], [/^out$/, outView], [/^o\/(\d+)(?:\/(\d+))?$/, farView], [/^settings$/, settingsView]];
 let view, bars, step = 0; const main = $('main'), scrolls = [];
 
 /* The clock and battery. With no page behind them that bar is always dark, so they must be white. */
 function icons() { const R = document.documentElement, b = parseFloat(getComputedStyle(R).getPropertyValue('--safe-t')) > 0 ? R.dataset.theme : 'dark'; if (bars !== b) { bars = b; window.Capacitor?.Plugins?.SystemBars?.setStyle?.({ style: b.toUpperCase() }); } }
 /* Dark after sunset, or whenever the phone itself is dark. */
-function theme() { const d = store.theme === 'dark' || (store.theme === 'auto' && (dark(now()) || matchMedia('(prefers-color-scheme: dark)').matches)), R = document.documentElement, t = d ? 'dark' : 'light'; if (R.dataset.theme !== t) R.dataset.theme = t; R.dataset.world = world(); R.toggleAttribute('data-clean', clean()); R.toggleAttribute('data-still', store.still); R.toggleAttribute('data-large', store.large); icons(); paint(); }
+function theme() { const d = store.theme === 'dark' || (store.theme === 'auto' && (dark(now()) || matchMedia('(prefers-color-scheme: dark)').matches)), R = document.documentElement, t = d ? 'dark' : 'light'; if (R.dataset.theme !== t) R.dataset.theme = t; R.dataset.world = world(); R.toggleAttribute('data-clean', clean()); R.toggleAttribute('data-still', store.still); R.dataset.size = store.size; icons(); paint(); }
 function nav(tab) { const T = ['route', 'search', 'out'].indexOf(tab), N = $('.nav'); if (N.firstChild) { N.querySelectorAll('a').forEach((a, i) => i === T ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); N.style.setProperty('--at', T); return; } N.style.setProperty('--at', T); N.innerHTML = `<span class="loco" aria-hidden="true"><i>${sideTrain('cream', 2)}</i></span>` + [['route', '', 'Trains'], ['search', 'search', 'Stations'], ['far', 'out', 'Outstation']].map(([i, h, n]) => `<a href="#/${h}" ${(tab === i || tab === h) ? 'aria-current="page"' : ''}>${icon(i)}${n}</a>`).join(''); }
 /* If a screen breaks, say so and offer the way home. Never leave a dead page. */
 function broken(e) { console.error(e); try { view?.unmount?.(); } catch { /* already broken */ } view = { tab: 'route', up: '#/' }; main.innerHTML = '<div class="page"><div class="empty" style="min-height:70dvh;align-content:center"><h2>Something went wrong on this screen</h2><p>Your routes are safe.</p><a class="btn main" href="#/" data-home>Go to the start</a></div></div>'; $('[data-home]').onclick = () => { if (/^#?\/?$/.test(location.hash)) location.reload(); }; nav('route'); }
@@ -34,16 +36,17 @@ function go(scroll = 0, first) {
   safely(() => {
     let path = ''; try { path = decodeURI(location.hash.replace(/^#\/?/, '')); } catch { path = '?'; }
     const [re, make] = ROUTES.find(([r]) => r.test(path)) || []; view?.unmount?.(); view = null; document.querySelectorAll('dialog').forEach(d => d.close());
-    const v = make ? make(ctx, path.match(re).slice(1)) : missing('That page does not exist'), box = document.createElement('div'); box.className = 'view'; main.replaceChildren(box); view = v; v.mount(box); nav(v.tab); $('.nav').hidden = !!v.bare; settle(first ? null : box); document.title = `${v.title} | TrainTrack`;
+    const v = make ? make(ctx, path.match(re).slice(1)) : missing('That page does not exist'), box = document.createElement('div'); box.className = 'view'; main.replaceChildren(box); view = v; v.mount(box); nav(v.tab); $('.nav').hidden = !!v.bare; settle(first ? null : box); document.title = `${v.title} | TrainTrack`; air(v.air || 'street');
     scrollTo(0, scroll); if (!first) main.focus({ preventScroll: true });
   });
 }
 /* Back: the previous screen, or the one above when the app was opened deep. */
 function back() { const d = document.querySelector('dialog[open]'); if (d) { d.close(); return true; } if (step > 0) { history.back(); return true; } if (!/^#?\/?$/.test(location.hash)) { ctx.replace(view?.up || '#/'); return true; } return false; }
-document.addEventListener('pointerdown', e => { if (e.target.closest('button, a, label')) tap(); }, { passive: true });
+document.addEventListener('pointerdown', e => { if (e.target.closest('.nav a')) joint(); else if (e.target.closest('button, a, label') && !e.target.closest('.dial')) tap(); kick(); }, { passive: true });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.closest('dialog')) return;
   if (b.dataset.act === 'back') { back(); return; }
+  if (b.dataset.act === 'sound') { save({ sound: !store.sound }); document.querySelectorAll('.snd').forEach(x => { x.outerHTML = soundBtn(); }); air(); document.querySelector('.snd')?.focus({ preventScroll: true }); toast(store.sound ? 'Sounds on' : 'Sounds off'); return; }
   safely(() => view?.act?.(b.dataset.act, b));
 });
 addEventListener('scroll', () => { scrolls[step] = scrollY; }, { passive: true });
@@ -60,8 +63,8 @@ function androidBack() { const A = window.Capacitor?.Plugins?.App; if (!A?.addLi
 async function start() {
   open(now); theme();
   try {
-    const [local, geo] = await Promise.all([json('data/local.json'), json('data/geo.json')]);
-    const net = ctx.net = new Net(local, geo); useNet(net); useWorld(net);
+    const [local, geo, ferry] = await Promise.all([json('data/local.json'), json('data/geo.json'), json('data/ferry.json')]);
+    const net = ctx.net = new Net(local, geo, ferry); useNet(net); useWorld(net);
     net.holiday = day => { if (store.holiday?.day === day) return store.holiday.on; return !!HOLIDAYS[new Date(day * 864e5).toISOString().slice(5, 10)]; };
     // links from the app icon and from the old version: ?from=BVI&to=CCG
     const q = new URLSearchParams(location.search), a = net.place(q.get('from')), b = net.place(q.get('to')); let hash = location.hash; if (a && b && a !== b && /^#?\/?$/.test(hash)) hash = `#/go/${a.code}/${b.code}`; for (const k of ['from', 'to', 'line']) q.delete(k);
