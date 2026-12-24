@@ -11,6 +11,7 @@ Looked at: every place the app writes to the screen, saved data, addresses, the 
 | Medium | A shared link with `?at=` showed trains for another time as if it were now | Works only on a computer running the tests |
 | Medium | Damaged saved data could break the first screen every time the app opened | Every saved value is checked, and bad ones dropped |
 | Low | Damaged live answers stopped the live reader | Read as "no report" |
+| Low | A huge live answer could choke the phone | Reading stops at 3 MB |
 | Low | Changing the address before the app had loaded gave an error | Ignored until ready |
 | Low | The server repeated a stranger's address in its refusal | Not any more |
 | Low | Android copied app data to cloud backup, had a file-sharing part it never used, and sent browser statistics | All off. Unencrypted traffic blocked |
@@ -34,4 +35,4 @@ Looked at: every place the app writes to the screen, saved data, addresses, the 
 
 ## Stress test
 
-`node tests/stress.cjs` runs: random tappers with a failing network, 404 damaged live answers, 60 starts with hostile saved data, 29 strange addresses, every hour, new year and leap day, a server that hangs or sends 29 MB, 480 screens in a row for memory, 80 style changes on a phone six times slower, and 288 screens in all styles from 280 to 1,920 px. Never run it against the real live server.
+`node tests/stress.cjs` runs: random tappers with a failing network, 404 damaged live answers, 60 starts with hostile saved data, 29 strange addresses, every hour, new year and leap day, a server that hangs or sends 300 MB, 480 screens in a row for memory, 80 style changes on a phone six times slower, and 288 screens in all styles from 280 to 1,920 px. Never run it against the real live server.
