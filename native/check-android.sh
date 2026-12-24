@@ -2,8 +2,9 @@
 # Installs the app on the running emulator or phone and checks that it opens and survives.
 set -euo pipefail; cd "$(dirname "$0")"; A=${ANDROID_HOME:+$ANDROID_HOME/platform-tools/}adb; ID=in.oshwetank.traintrack; mkdir -p /tmp/shots
 screen() { $A shell rm -f /sdcard/u.xml; $A shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 || true; $A shell cat /sdcard/u.xml 2>/dev/null || true; }
-fail() { echo "::error::$1"; $A exec-out screencap -p > /tmp/shots/fail.png || true; $A logcat -d -t 300 | grep -iE "$ID|chromium|AndroidRuntime" | tail -40 || true; exit 1; }
-see() { for i in $(seq 40); do case "$(screen)" in *"$1"*) return 0;; *"isn't responding"*) $A shell input keyevent 4;; esac; sleep 3; done; fail "never showed: $1"; }
+alive() { [ "$(timeout 10 $A get-state 2>/dev/null)" = device ]; }
+fail() { echo "::error::$1"; alive || { echo "::error::the emulator itself stopped, so this says nothing about the app"; tail -60 /tmp/emu.log 2>/dev/null || true; free -m || true; exit 1; }; timeout 30 $A exec-out screencap -p > /tmp/shots/fail.png || true; timeout 30 $A logcat -d -t 300 | grep -iE "$ID|chromium|AndroidRuntime" | tail -40 || true; exit 1; }
+see() { for i in $(seq 40); do case "$(screen)" in *"$1"*) return 0;; *"isn't responding"*) $A shell input keyevent 4;; esac; alive || { sleep 10; alive || break; }; sleep 3; done; fail "never showed: $1"; }
 tap() { local b; b=$(screen | tr '>' '\n' | grep -m1 "$1" | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/'); set -- $b; $A shell input tap $((($1+$3)/2)) $((($2+$4)/2)); }
 # offline from the start: random taps must never spend the live server's requests
 $A shell cmd connectivity airplane-mode enable; $A shell svc wifi disable; $A shell svc data disable; sleep 5
@@ -14,6 +15,7 @@ $A shell am force-stop $ID; $A shell am start -n $ID/.MainActivity >/dev/null; s
 sleep 6; for i in 1 2 3 4; do $A shell input swipe 500 1900 500 500 200; done; sleep 2; $A exec-out screencap -p > /tmp/shots/2-lower.png
 $A shell settings put system accelerometer_rotation 0; $A shell settings put system user_rotation 1; sleep 4; $A exec-out screencap -p > /tmp/shots/3-turned.png; cmp -s /tmp/shots/2-lower.png /tmp/shots/3-turned.png && fail "the phone did not turn"; $A shell settings put system user_rotation 0
 $A shell monkey -p $ID --throttle 60 --pct-syskeys 0 --pct-anyevent 0 -s 7 6000 | tail -3 || fail "random taps stopped the app"
-$A logcat -d | grep -A12 "FATAL EXCEPTION" | grep -q "$ID" && fail "the app crashed"; $A logcat -d | grep -q "ANR in $ID" && fail "the app froze"
+# read the whole log first: with pipefail, a grep that stops at its first match looks like no match, and would hide a crash
+LOG=$($A logcat -d); CRASH=$(grep -A12 "FATAL EXCEPTION" <<< "$LOG" || true); case "$CRASH" in *"$ID"*) fail "the app crashed";; esac; case "$LOG" in *"ANR in $ID"*) fail "the app froze";; esac
 $A shell am start -n $ID/.MainActivity >/dev/null; sleep 6; $A shell pidof $ID >/dev/null || fail "not running at the end"; $A exec-out screencap -p > /tmp/shots/4-after.png
 echo "::notice::Android: 6,000 random events, no crash and no freeze"

@@ -13,6 +13,7 @@ for KIND in iPhone iPad; do
   D=$(xcrun simctl list devices available | grep -E "^ +$KIND" | tail -1 | grep -oE "[0-9A-F-]{36}"); xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" >/dev/null; xcrun simctl install "$D" "$APP"; xcrun simctl launch "$D" $ID
   OK=; for i in $(seq 25); do sleep 4; xcrun simctl io "$D" screenshot /tmp/shots/$KIND.png >/dev/null 2>&1; WORDS=$(swift /tmp/read.swift /tmp/shots/$KIND.png); case "$WORDS" in *"window seat"*|*"window"*"seat"*) OK=1; break;; esac; done
   [ $OK ] || { echo "::error::$KIND did not show the first screen. It shows: $WORDS"; exit 1; }
-  sleep 5; xcrun simctl spawn "$D" launchctl list | grep -q $ID || { echo "::error::$KIND: the app closed by itself"; exit 1; }
+  # read the whole list first: with pipefail, a grep that stops at its first match looks like a failure
+  sleep 5; RUNNING=$(xcrun simctl spawn "$D" launchctl list); grep -q $ID <<< "$RUNNING" || { echo "::error::$KIND: the app closed by itself"; exit 1; }
   echo "::notice::$KIND: the first screen shows. It reads: ${WORDS:0:300}"; xcrun simctl shutdown "$D"
 done
