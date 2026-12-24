@@ -1,3 +1,5 @@
+> This file describes version 1.x. For version 2 see CONTEXT.md and docs/RESEARCH.md.
+
 # TrainTrack Coding Guidelines & Architectural Blueprint
 
 ## 1. Core Principles
