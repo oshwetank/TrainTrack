@@ -1,7 +1,7 @@
 #!/bin/bash
 # On a Mac: builds the iPhone app, opens it on simulated iPhone and iPad, and reads the words on the screen.
 set -euo pipefail; cd "$(dirname "$0")"; ID=in.oshwetank.traintrack; mkdir -p /tmp/shots
-npm ci; npm run ios; xcodebuild -version | head -1
+npm ci; npm run ios; xcodebuild -version | sed -n 1p
 xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dd CODE_SIGNING_ALLOWED=NO build > /tmp/build.log 2>&1 || { grep -E "error:|errors" /tmp/build.log | sort -u | head -20 | sed 's/^/::error::/'; tail -30 /tmp/build.log; exit 1; }
 APP=$(find /tmp/dd/Build/Products -name "App.app" -maxdepth 2 | head -1); test -f "$APP/PrivacyInfo.xcprivacy" || { echo "::error::privacy file missing"; exit 1; }
 cat > /tmp/read.swift <<'S'

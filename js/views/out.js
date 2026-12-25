@@ -1,5 +1,6 @@
 /* Outstation trains: find one by its two stations, by number or name, or from your ticket; then follow it. */
 import { esc, icon, $, $$, T, TT, until, mins, plural, dayName, dateLine, dateShort, DAYS, header, sheet, set } from '../ui.js';
+import { saw } from '../people.js';
 import { store, save } from '../store.js';
 import { dayOf, dateOf } from '../engine.js';
 import { runs, refreshRun, ago } from '../live.js';
@@ -85,7 +86,7 @@ export function outView(ctx) {
     tick() { const m = Math.floor(now()); if (m !== minute) { minute = m; show(); } },
     act(a, b) {
       if (a === 'tab') { tab = b.dataset.k; lim = 20; draw(); $(`[data-act=tab][data-k=${tab}]`, el).focus({ preventScroll: true }); if (tab === 'no') $('[data-q]', el).focus(); }
-      if (a === 'ffrom' || a === 'fto') { if (!ctx.out) return; const k = a === 'ffrom' ? 'farFrom' : 'farTo'; chooseFar(ctx, a === 'ffrom' ? 'Where from?' : 'Where to?', a === 'ffrom' ? to() : from(), v => { save({ farFrom: from(), [k]: v }); lim = 20; draw(); }); }
+      if (a === 'ffrom' || a === 'fto') { if (!ctx.out) return; const k = a === 'ffrom' ? 'farFrom' : 'farTo'; chooseFar(ctx, a === 'ffrom' ? 'Where from?' : 'Where to?', a === 'ffrom' ? to() : from(), v => { save({ farFrom: from(), [k]: v }); lim = 20; draw(); if (from() && to()) saw(ctx, 'far', from(), to()); }); }
       if (a === 'fswap') { save({ farFrom: to() || '', farTo: from() || null }); if (!store.farFrom) save({ farFrom: net.city.far, farTo: null }); lim = 20; draw(); $('.swap', el)?.focus({ preventScroll: true }); }
       if (a === 'day') { when = b.dataset.k ? +b.dataset.k : null; lim = 20; draw(); } if (a === 'anyday') { when = null; draw(); }
       if (a === 'more') { lim += 30; show(); } if (a === 'retry') load(); if (a === 'addpnr') addTicket(ctx);

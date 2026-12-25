@@ -2,6 +2,7 @@
    is, and the ones that have already gone (or should have, if they are not running late). */
 import { paceTag, lateStrip, esc, icon, $, T, TT, mins, plural, dateShort, trainCard, patch, set, sheet, toast, boardCard, header } from '../ui.js';
 import { store, save, rememberTrip } from '../store.js';
+import { saw } from '../people.js';
 import { dayOf, dowOf, dateOf } from '../engine.js';
 import { planSvg } from '../plan.js';
 import { live, liveText, refreshBoard, progress } from '../live.js';
@@ -23,7 +24,7 @@ export const boards = (net, list, here) => { const own = here.map(s => net.stati
 
 export function tripView(ctx, [a, b, hub, at]) {
   const { net, now } = ctx, f = net.place(a), t = net.place(b); if (!f || !t || f === t) return missing('Those two stations do not make a trip');
-  rememberTrip(f.code, t.code); const via = net.place(hub), go = via && Math.abs(+at - now()) < 2880 ? +at : 0, direct = !via && net.hasDirect(f, t); let el, cost = null, leaveAt = null, more = 10, early = 2, minute = -1; const C = changes(ctx, f, t, () => leaveAt, via, go);
+  rememberTrip(f.code, t.code); saw(ctx, 'trip', f.code, t.code); const via = net.place(hub), go = via && Math.abs(+at - now()) < 2880 ? +at : 0, direct = !via && net.hasDirect(f, t); let el, cost = null, leaveAt = null, more = 10, early = 2, minute = -1; const C = changes(ctx, f, t, () => leaveAt, via, go);
   const start = () => leaveAt ?? now(), isSaved = () => store.saved.some(s => s.includes(f.code) && s.includes(t.code));
   const filter = l => { const p = net.pace(l.tr, l.a, l.b) === 'Slow' ? 'slow' : 'fast', k = net.isAC(l.tr, l.day) ? 'ac' : 'non'; return (!picked.pace || picked.pace === p) && (!picked.kind || picked.kind === k); };
   function note() {

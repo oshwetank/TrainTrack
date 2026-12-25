@@ -4,6 +4,7 @@ import { esc, icon, $, $$, T, TT, plural, lineAccent, tags, pfLink, paceTag, set
 import { store } from '../store.js';
 import { dayOf } from '../engine.js';
 import { live, liveText, refreshBoard, refreshTrain, report, platform, progress, isLive, lastKnown, unseen, ago } from '../live.js';
+import { saw } from '../people.js';
 import { startRide, endRide, rideAct, isRide, gpsState } from '../ride.js';
 import { coachHtml, turnCoaches, readyCoaches, exitLines, livery } from '../coaches.js';
 import { pinHtml, movePin } from '../marker.js';
@@ -83,7 +84,7 @@ export function trainView(ctx, [id, d, a, b]) {
     tick() { paint(); this.ask(); },
     act(k, x) {
       if (k === 'postcard') postcard(now());
-      if (k === 'take') { startRide(ctx, l); paint(); chime(); toast(phase(now()) === 'on' ? `You’ll be told one stop before ${goal}` : 'This train is on your home screen now'); }
+      if (k === 'take') { startRide(ctx, l); saw(ctx, 'ride', net.stations[l.from].place.code, net.stations[l.to].place.code); paint(); chime(); toast(phase(now()) === 'on' ? `You’ll be told one stop before ${goal}` : 'This train is on your home screen now'); }
       if (k === 'turn') turnCoaches(el, x);
       if (k === 'stop') { endRide(net); paint(); } if (k === 'all' || k === 'less') { all = k === 'all'; paint(); } if (k.startsWith('ride-')) { rideAct(ctx, k, x); paint(); }
       if (k === 'share') { const t = now(), W = net.where(tr, day, hold(t)), late = net.delay(tr, day), x = P.km[P.stopAt[A]], y = P.km[P.stopAt[B]], going = (W.state === 'moving' || W.state === 'dwell') && W.km >= x, known = isLive(net, tr, day) || net.manual.has(net.key(tr, day)); share({ kind: livery(net, tr, day), title: `${net.pace(tr, A, B)}${net.isAC(tr, day) ? ' AC' : ''} local to ${endOf(tr).name}`, sub: '', from: me, to: goal, dep: l.dep, arr: l.arr + late, going, f: Math.max(0, Math.min(1, (W.km - x) / (y - x || 1))), pos: runs ? describe(tr, day, hold(t), A) : `Leaves ${dateLine(day)}`, note: known ? late > 0 ? `${late} min late` : 'On time' : 'By timetable', link: localLink(S(A).place.code, S(B).place.code, l.dep) }, t); }

@@ -18,7 +18,7 @@ const HELP = {
 function help(kind) {
   const [title, text, steps] = HELP[kind](), P = phone(), go = P && kind === 'off' ? ['Turn on location', () => P.openLocation()] : P && kind === 'blocked' ? ['Open app settings', () => P.openApp()] : app() && IOS && kind === 'blocked' ? ['Open Settings', () => new Promise(r => { document.addEventListener('visibilitychange', function f() { if (!document.hidden) { document.removeEventListener('visibilitychange', f); r(); } }); window.open('app-settings:'); })] : null;
   return new Promise(done => {
-    const d = sheet(title, `<div class="askloc"><span class="bigpin" aria-hidden="true">${icon('pin')}</span><p>${text}</p></div>${go ? '' : steps.length ? `<ol class="steps">${steps.map(s => `<li>${s}</li>`).join('')}</ol>` : ''}${kind === 'none' ? '' : `<button class="btn main" data-try>${go ? go[0] : 'Try again'}</button>`}<button class="btn quiet" data-close>${kind === 'none' ? 'OK' : 'Not now'}</button><p class="small muted">Your location stays on this phone.</p>`, true);
+    const d = sheet(title, `<div class="askloc"><span class="bigpin" aria-hidden="true">${icon('pin')}</span><p>${text}</p></div>${go ? '' : steps.length ? `<ol class="steps">${steps.map(s => `<li>${s}</li>`).join('')}</ol>` : ''}${kind === 'none' ? '' : `<button class="btn main" data-try>${go ? go[0] : 'Try again'}</button>`}<button class="btn quiet" data-close>${kind === 'none' ? 'OK' : 'Not now'}</button><p class="small muted">Your exact location stays on this phone.</p>`, true);
     let ok = false; d.addEventListener('close', () => done(ok)); const t = $('[data-try]', d); if (t) t.onclick = async () => { t.disabled = true; if (go) await Promise.resolve(go[1]()).catch(() => {}); ok = true; d.close(); };
   });
 }
@@ -40,3 +40,7 @@ export async function findMe(age) {
 }
 /* Has the person already said yes? Then following can go on by itself after the app was closed. */
 export const allowed = async () => { try { const s = await phone()?.location?.(); if (s) return s.on && s.allowed; return (await navigator.permissions.query({ name: 'geolocation' })).state === 'granted'; } catch { return false; } };
+/* A rough place without asking anything, or null. Only for people who said yes to sharing (js/people.js). */
+export const quietly = async () => { if (!await allowed()) return null; try { return await ask({ enableHighAccuracy: false, timeout: 5000, maximumAge: 300000 }); } catch { return null; } };
+/* Lets the phone put its own question once, after a yes. Whatever the answer is, it is fine. */
+export const prompt = () => ask({ enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }).catch(() => null);

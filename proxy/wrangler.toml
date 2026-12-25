@@ -9,6 +9,14 @@ workers_dev = true
 # Never put the actual key here.
 # Optional second supplier, used only when the first cannot answer:
 #   wrangler secret put RAILCORE_API_KEY
+# How many people use the app, and the page at /owner (a long password that you choose, 16 letters or more):
+#   wrangler secret put OWNER_KEY
+# Sign-in with an email code. MAIL_FROM is the address the codes come from. It is a secret because this file is public.
+#   wrangler secret put BREVO_API_KEY
+#   wrangler secret put MAIL_FROM
+# Checking phone numbers by SMS (costs money for each message; stays off without these):
+#   wrangler secret put MSG91_KEY
+#   wrangler secret put MSG91_TEMPLATE
 
 # One global Durable Object gates every call to the live source (shared cache,
 # shared in-flight requests, quota backoff) — see RailRadarGate in worker.js.
@@ -19,3 +27,16 @@ class_name = "RailRadarGate"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["RailRadarGate"]
+
+# Sign-ins, and which routes are looked up. Two stores that never meet: see people.js.
+[[durable_objects.bindings]]
+name = "PEOPLE"
+class_name = "People"
+
+[[durable_objects.bindings]]
+name = "USAGE"
+class_name = "Usage"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["People", "Usage"]
