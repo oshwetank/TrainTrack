@@ -25,7 +25,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Finds the nearest station and follows your train while the app is open. Your location stays on this phone.</string>
+	<string>Finds the nearest station and follows your train while the app is open. Your exact location stays on this phone.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
