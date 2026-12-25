@@ -1,5 +1,5 @@
 /* The whole trip when it does not begin, or end, at a long-distance station: the local, metro, boat and road part in
-   Mumbai, joined to the outstation train, with enough time in hand. The local part is the same planner as everywhere else. */
+   the city, joined to the outstation train, with enough time in hand. The local part is the same planner as everywhere else. */
 import { esc, icon, $, T, TT, mins, header, set, dateShort, choosePlace, sheet } from '../ui.js';
 import { store } from '../store.js';
 import { dayOf, kmBetween } from '../engine.js';

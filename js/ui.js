@@ -70,7 +70,7 @@ export function stopsLine(tr, a = 0, b = tr.pat.stops.length - 1) {
 export const trainName = (tr, a, b) => `${endOf(tr).name} ${net.pace(tr, a, b).toLowerCase()}`;
 export const tags = (tr, day) => (net.isAC(tr, day) ? '<span class="tag ac">AC</span>' : '') + (net.isLadies(tr, day) ? '<span class="tag ladies">Ladies only</span>' : '') + (tr.fl & 32 ? '<span class="tag">15 car</span>' : '');
 export const trainHref = l => `#/t/${l.tr.id}/${l.day}/${l.a}/${l.b}`;
-export const lineTitle = l => l.full ? `${l.name} (${l.full})` : `${l.name} line`;
+export const lineTitle = l => /( line| metro| express|section)$/i.test(l.name) && !l.full || / to /.test(l.name) ? l.name : l.full ? `${l.name} (${l.full})` : `${l.name} line`;
 
 /* One plain phrase for where a train is. `k` is your stop, to say how many stops away. */
 export function describe(tr, day, abs, k) {
@@ -171,7 +171,7 @@ export function choosePlace(title, done, skip) {
   const list = (q, near) => {
     if (q.trim()) { const r = findPlaces(q); return r.length ? `<ul class="rows">${r.map(p => placeRow(p, '', `data-code="${p.code}"`)).join('')}</ul>` : `<div class="empty"><h2>No station matches “${esc(q.trim())}”</h2><p>Check the spelling, or try the first few letters.</p></div>`; }
     const rec = store.recent.map(c => net.place(c)).filter(p => p && p !== skip);
-    const pop = ['CCG', 'CSMT', 'DDR', 'ADH', 'BVI', 'TNA', 'KYN', 'VSH', 'PNVL', 'VR'].map(c => net.place(c)).filter(p => p !== skip && !rec.includes(p)).slice(0, 8);
+    const pop = net.city.pop.map(c => net.place(c)).filter(p => p !== skip && !rec.includes(p)).slice(0, 8);
     return (near ? `<h2>Nearest to you</h2><ul class="rows">${near.map(({ p, km }) => placeRow(p, `${km < 1 ? `${Math.round(km * 20) * 50} m` : `${km.toFixed(1)} km`} away`, `data-code="${p.code}"`)).join('')}</ul>` : '') +
       (rec.length ? `<h2>Recent</h2><ul class="rows">${rec.map(p => placeRow(p, '', `data-code="${p.code}"`)).join('')}</ul>` : '') + `<h2>Big stations</h2><ul class="rows">${pop.map(p => placeRow(p, '', `data-code="${p.code}"`)).join('')}</ul>`;
   };

@@ -19,7 +19,7 @@ const apart = (a, b) => { const d = Math.abs(((a % 1440) + 1440) % 1440 - b); re
 const dayNo = d => Math.floor(Date.parse(`${str(d)}T00:00:00Z`) / 86400000);
 const at = (net, code) => typeof code === 'string' ? net.place(ALIAS[code] || code) || net.place(code) : undefined;
 
-export const live = { state: 'off', board: null, info: new Map(), trains: new Map(), next: 0, busy: false, bad: new Set(), wait: new Map(), numbers: new Map(), v: 0, extra: [], far: [], usual: new Map(), gone: new Map(), known: new Map(), old: new Set() };
+export const live = { state: 'off', board: null, info: new Map(), trains: new Map(), next: 0, busy: false, bad: new Set(), wait: new Map(), numbers: new Map(), v: 0, extra: [], far: [], usual: new Map(), gone: new Map(), known: new Map(), old: new Set(), only: '' };
 /* What was last heard about each train: key → { late, at, gone }. The board forgets a train minutes after it leaves,
    and the phone can lose its signal. So the app remembers: to say how late a train left, and to go on counting with
    the last lateness for a while. It is always shown as "seen 12 min ago", never as live. */
@@ -164,6 +164,7 @@ export function off(net) { live.info = new Map(); live.extra = []; live.far = []
 
 /* `codes`: your station first, then others on the way in case the server does not cover yours. Resolves true when something changed. */
 export async function refreshBoard(net, codes, now) {
+  if (!net.trains.length) return false;                                    // a city without local trains has no live board
   if (!store.liveData) { if (live.state !== 'off') { off(net); return true; } return false; }
   const had = live.board; compose(net, now); const dropped = had && !live.board, code = codes.find(c => c && !live.bad.has(c)); if (!code || document.hidden || live.busy) return dropped;
   const same = live.want === code; if (same ? now < live.next : live.state === 'limit' && now < live.next) return dropped;
@@ -210,7 +211,9 @@ export function progress(net, l, now) {
 }
 export const ago = (t, now) => now - t < 1 ? 'just now' : `${Math.floor(now - t)} min ago`;
 export function liveText(now) {
+  if (live.only) return live.only;                                          // a city without live times says what its times are
   if (!store.liveData) return 'Timetable only. Live running is off in Settings';
+  if (navigator.onLine === false) return live.known.size ? 'No internet. Timetable, and the last lateness heard' : 'No internet. Times are from the timetable';
   if (live.state === 'on' && live.board) return `Live, checked ${ago(live.board.at, now)}`;
   return { off: 'Checking live running', limit: 'Timetable only. The live limit is used up for now', fail: 'Timetable only. Live running did not load', stale: 'Timetable only. The live report is out of date', empty: 'Timetable only. No live report for this station' }[live.state] || 'By timetable';
 }

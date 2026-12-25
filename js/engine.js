@@ -328,14 +328,17 @@ export class Net {
 
 // ── outstation trains ───────────────────────────────────────────────────
 export class Outstation {
-  constructor(raw) {
-    this.version = raw.v; this.names = raw.names;
-    this.trains = raw.tr.map(([no, name, days, start, f]) => {
+  /* `hubs`: which place of the chosen city stands for a station code. Without it, the file's own (Mumbai) is used. */
+  constructor(raw, hubs) { this.version = raw.v; this.names = []; this.trains = []; this.byNo = new Map(); this.busy = new Map(); this.hubs = hubs; this.add(raw); }
+  /* More trains, whose station numbers go on from the names already here. */
+  add(raw) {
+    const names = this.names.concat(this.hubs ? raw.names.map(([n, h, c]) => [n, this.hubs[c || h] || '', c || h]) : raw.names); this.names = names;
+    const more = raw.tr.map(([no, name, days, start, f]) => {
       const stops = []; let t = start;
-      for (let i = 0; i < f.length; i += 3) { t += f[i + 1]; const arr = t; t += f[i + 2]; stops.push({ n: raw.names[f[i]][0], hub: raw.names[f[i]][1], c: raw.names[f[i]][2] || raw.names[f[i]][1], arr, dep: t }); }
+      for (let i = 0; i < f.length; i += 3) { t += f[i + 1]; const arr = t; t += f[i + 2]; stops.push({ n: names[f[i]][0], hub: names[f[i]][1], c: names[f[i]][2] || names[f[i]][1], arr, dep: t }); }
       return { no, name, days, stops, from: stops[0].n, to: stops[stops.length - 1].n };
     });
-    this.byNo = new Map(this.trains.map(t => [t.no, t])); this.busy = new Map(raw.names.map(n => [n[0], 0])); this.trains.forEach(t => t.stops.forEach(s => this.busy.set(s.n, this.busy.get(s.n) + 1)));
+    this.trains = this.trains.concat(more); for (const t of more) { this.byNo.set(t.no, t); for (const s of t.stops) this.busy.set(s.n, (this.busy.get(s.n) || 0) + 1); } for (const n of names) if (!this.busy.has(n[0])) this.busy.set(n[0], 0); return this;
   }
   /* `days` counts from the first station; null when the source didn't say. */
   runsFrom(t, day) { return t.days ? !!(t.days >> dowOf(day) & 1) : null; }

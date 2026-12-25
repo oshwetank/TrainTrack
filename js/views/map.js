@@ -1,7 +1,7 @@
 /* The railway map on its own screen. */
 import { esc, $, icon, header, soundBtn, toast } from '../ui.js';
 import { store, save, remember } from '../store.js';
-import { railMap, ridesOf } from '../netmap.js';
+import { railMap, ridesOf, area } from '../netmap.js';
 import { look, tour } from '../world/window.js';
 export function mapView(ctx, [id]) {
   const { net, now } = ctx; let el, map; const P = k => store[k] && net.place(store[k]);
@@ -11,7 +11,7 @@ export function mapView(ctx, [id]) {
   return {
     title: 'Railway map', tab: 'map', air: 'street', mount(e) {
       el = e; el.classList.add('mapview'); el.innerHTML = `<div class="mwrap"><header class="mtop"><h1>Railway map</h1><div class="mtrip"></div></header><div data-map></div></div>`; look(tour()); bar(); map = railMap($('[data-map]', el), net, { pick, page: true });
-      const l = net.lines.find(x => x.id === id); if (l) map.line(l.i); else map.show(innerWidth < 700 ? [0, 21, 49, 99] : [0, 28, 137, 60, 108], 1);
+      const l = net.lines.find(x => x.id === id); if (l) map.line(l.i); else map.show(area(net, innerWidth < 700), 1);
     }, unmount() { map?.stop(); },
   };
 }

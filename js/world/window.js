@@ -31,11 +31,11 @@ export const dark = now => isDark(now);
 // ── what to look out on ──
 let NET; export const useWorld = n => { NET = n; };
 const INDIA = ['Pune', 'Lonavala', 'Ratnagiri', 'Madgaon', 'Udupi', 'Kozhikkode', 'Madurai', 'Bengaluru', 'Hyderabad', 'Varanasi', 'Agra', 'New Delhi', 'Amritsar', 'Jaipur', 'Jaisalmer', 'Vadodara', 'Surat'];
-export const india = () => preview('india', [at('CSMT'), ...INDIA.map(n => ({ ...farPlace(n), stn: true }))], 'blue');
+export const india = () => preview('india', [...(NET.city?.tour ? [] : [at('CSMT')]), ...INDIA.map(n => ({ ...farPlace(n), stn: true }))], 'blue');
 export const lineTour = line => preview(`l${line.id}`, line.br[0].map(i => ({ ...localPlace(NET, i), stn: true })), line.freq ? 'metro' : 'cream');
 const TOUR = ['CCG', 'MEL', 'GTR', 'MX', 'DDR', 'BA', 'VLP', 'BVI', 'BSR', 'CSMT', 'BY', 'MTN', 'TNA', 'NRL', 'SWDK'];
 const at = c => { const i = NET.stations.find(s => s.code === c)?.i; return { ...localPlace(NET, i), stn: true }; };
-export const tour = () => preview('tour', TOUR.map(at), 'cream');
+export const tour = () => preview('tour', NET.city?.tour ? NET.city.tour.map(n => ({ ...farPlace(n), stn: true })) : TOUR.map(at), 'cream');
 /* The way from A to B, as it goes past. */
 export function way(a, b, now) {
   const l = NET.departures(a.members, now, now + 1440, b.members)[0]; let P;

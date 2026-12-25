@@ -1,6 +1,7 @@
 /* Start here: where from, where to, and your usual routes one tap away. */
-import { route, esc, icon, $, T, TT, dateLine, mr, toast, choosePlace, set, describe, pfTile, trainHref, mins, soundBtn, wide } from '../ui.js';
-import { railMap, ridesOf } from '../netmap.js';
+import { route, esc, icon, $, T, TT, dateShort, mr, toast, choosePlace, set, describe, pfTile, trainHref, mins, soundBtn, wide } from '../ui.js';
+import { railMap, ridesOf, area } from '../netmap.js';
+import { cityHere, goCity } from '../cities.js';
 import { store, save, remember } from '../store.js';
 import { dayOf } from '../engine.js';
 import { platform, progress, isLive } from '../live.js';
@@ -33,17 +34,17 @@ export function homeView(ctx) {
   const field = (k, q) => { const p = P(k); return `<button class="stn ${p ? '' : 'ask'}" data-act="${k}" aria-label="${p ? `${k === 'from' ? 'From' : 'To'} ${esc(p.name)}. Change station` : q}">${p ? `${mr(p)}<span class="en">${esc(p.name)}</span>` : `<span class="en">${q}</span>`}</button>`; };
   function draw() {
     minute = Math.floor(now()); const f = P('from'), t = P('to'), R = routes(), r = rideOf(net, now());
-    rode = !!r; el.innerHTML = `<header class="sky home" style="--gap:186px"><div class="top"><span>${dateLine(dayOf(now()))}, <span data-clock>${TT(now())}</span></span><span>${soundBtn()}<button class="icon" data-act="place" aria-label="Show the place I am at">${icon('pin')}</button><a class="icon" href="#/settings" aria-label="Settings and style">${icon('gear')}</a></span></div>
+    rode = !!r; el.innerHTML = `<header class="sky home" style="--gap:186px"><div class="top"><button class="citybtn" data-act="city" aria-label="City: ${esc(net.city.name)}. Change city"><b>${esc(net.city.name)}${icon('down')}</b><span>${dateShort(dayOf(now()))}, <span data-clock>${TT(now())}</span></span></button><span>${soundBtn()}<button class="icon" data-act="place" aria-label="Show the place I am at">${icon('pin')}</button><a class="icon" href="#/settings" aria-label="Settings and style">${icon('gear')}</a></span></div>
       <h1 class="sr">Find a train</h1><div class="sign board"><div class="route"><span class="rail" aria-hidden="true"><i></i></span>${field('from', 'Where from?')}${field('to', 'Where to?')}${f && t ? `<button class="icon swap" data-act="swap" aria-label="Swap direction">${icon('swap')}</button><a class="btn main deskgo" href="${tripHref(f.code, t.code)}">Show trains</a>` : ''}</div></div></header>
       <div class="page"><div class="pad homep"><div>${f && t ? `<a class="btn main go" href="${tripHref(f.code, t.code)}">Show trains${sideTrain('cream', 2)}</a>` : `<button class="btn main wide" style="margin-top:0" data-act="near">${icon('pin')}Start from the nearest station</button>`}${windowHtml()}${r ? `<div class="section"><h2>Your train</h2><a class="mine" href="${trainHref(r)}">${rideBody(r)}</a></div>` : ''}${soonTickets(now()).length ? `<div class="section"><h2>Your journey</h2><ul class="rows">${soonTickets(now()).map(k => ticketRow(k, now())).join('')}</ul></div>` : ''}${f && t ? `<section class="section nextup"><h2>${net.hasDirect(f, t) ? 'Coming next' : 'Next ways to go'}</h2><ul class="rows lrows" data-next></ul></section>` : ''}
       ${R.length ? `<div class="section"><h2>Your routes</h2><ul class="rows">${R.map(([a, b, s], i) => `<li><a class="pick" href="${tripHref(a, b)}"><span><b>${esc(net.place(a).name)} to ${esc(net.place(b).name)}</b><span class="small muted" style="display:block" data-r="${i}">${nextLine(a, b)}</span></span>${icon(s ? 'star' : 'go')}</a></li>`).join('')}</ul></div>`
-      : `<div class="section"><h2>Or try one</h2><ul class="rows">${[['BVI', 'CCG'], ['TNA', 'CSMT'], ['PNVL', 'CSMT'], ['KYN', 'ADH']].map(([a, b]) => `<li><a class="pick" href="${tripHref(a, b)}"><b>${esc(net.place(a).name)} to ${esc(net.place(b).name)}</b>${icon('go')}</a></li>`).join('')}</ul></div>`}</div><aside class="hmap"><div data-map></div></aside></div></div>`; outside(); soon(); chart();
+      : `<div class="section"><h2>Or try one</h2><ul class="rows">${net.city.tries.map(([a, b]) => `<li><a class="pick" href="${tripHref(a, b)}"><b>${esc(net.place(a).name)} to ${esc(net.place(b).name)}</b>${icon('go')}</a></li>`).join('')}</ul></div>`}</div><aside class="hmap"><div data-map></div></aside></div></div>`; outside(); soon(); chart();
   }
   /* The railway map stands beside the page on a wide screen, with this trip drawn on it. Stations can be chosen there too. */
   function chart() {
     map?.stop(); map = null; const box = $('[data-map]', el), f = P('from'), t = P('to'); if (!wide.matches) return;
     map = railMap(box, net, { pick: (p, k) => { const o = k === 'from' ? 'to' : 'from'; remember(p.code); save({ [k]: p.code, ...(store[o] === p.code ? { [o]: null } : {}) }); draw(); } });
-    const R = f && t ? ridesOf(net, f, t, now()) : []; if (R.length) map.trip(R); else map.show([0, 28, 137, 60, 108], 1);
+    const R = f && t ? ridesOf(net, f, t, now()) : []; if (R.length) map.trip(R); else map.show(area(net), 1);
   }
   const turned = () => { if (el?.isConnected) draw(); }; wide.addEventListener('change', turned);
   /* A wide screen has room for the next trains themselves. */
@@ -72,7 +73,7 @@ export function homeView(ctx) {
       if (a === 'place') find(); if (a === 'postcard') postcard(now());
       if (a === 'from' || a === 'to') choose(a);
       if (a === 'swap') { save({ from: store.to, to: store.from }); draw(); $('.swap', el).focus({ preventScroll: true }); }
-      if (a === 'near') { b.disabled = true; findMe().then(([x, y]) => { const n = net.nearest(x, y, 1)[0]; b.disabled = false; if (n.km > 60) { toast('You seem to be outside the Mumbai region. Choose a station.'); return; } save({ from: n.p.code }); remember(n.p.code); if (!el.isConnected) return; draw(); choose('to'); }, () => { b.disabled = false; }); }
+      if (a === 'near') { b.disabled = true; findMe().then(([x, y]) => { const n = net.nearest(x, y, 1)[0]; b.disabled = false; if (n.km > 60) { const c = cityHere(x, y); if (c && c.id !== net.city.id) toast(`You seem to be in ${c.name}`, 'Change city', () => goCity(c.id)); else toast(`You seem to be outside ${net.city.name}. Choose a station.`); return; } save({ from: n.p.code }); remember(n.p.code); if (!el.isConnected) return; draw(); choose('to'); }, () => { b.disabled = false; }); }
     },
   };
 }
