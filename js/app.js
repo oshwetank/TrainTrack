@@ -92,6 +92,8 @@ async function start() {
   if (window.Capacitor || / wv\)/.test(navigator.userAgent)) { navigator.serviceWorker?.getRegistrations().then(l => l.forEach(r => r.unregister()), () => {}); return; }
   if ('serviceWorker' in navigator && location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname)) {
     const had = !!navigator.serviceWorker?.controller;
+    // On the first visit these came before the offline copy was ready to keep them. Ask once more, so that it does.
+    if (!had) navigator.serviceWorker?.addEventListener('controllerchange', () => { if (store.city !== 'mumbai') fetch(cityFile(store.city)).catch(() => {}); if (ctx.whole) fetch('data/india.json').catch(() => {}); }, { once: true });
     navigator.serviceWorker?.register('sw.js').then(r => r?.addEventListener('updatefound', () => { const w = r.installing; w.addEventListener('statechange', () => { if (w.state === 'installed' && had) toast('A new version is ready', 'Update', () => { navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true }); w.postMessage('go'); }); }); }), () => {});
   }
 }

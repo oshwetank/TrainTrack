@@ -53,3 +53,4 @@ Since 6.0.0, asked for by the owner:
 - `data/india.json` (640 KB zipped) holds every other train of India. It is fetched once, when somebody first looks for a far station, and kept by `sw.js` (`EXTRA`).
 - `proxy/backup.js` is the second live supplier. It turns answers into the first one's shape. Off until its key is set. Its field names come from the supplier's documents; it has not been tried with a real key.
 - Kolkata and Chennai suburban trains: no open timetable was found. Do not fill the gap with guesses.
+- 6.3.1: on a first visit the city file arrives before `sw.js` can keep it, so `js/app.js` asks for it once more when the worker takes over.
