@@ -1,7 +1,7 @@
 /* Small shared pieces: escaping, icons, words and rows used on several screens. */
 import { store } from './store.js';
 import { clock, ampm, dowOf, dayOf, dateOf } from './engine.js';
-import { report, platform, isLive, unseen } from './live.js';
+import { report, platform, isLive, lastKnown, unseen, live, ago } from './live.js';
 import { sideTrain, livery } from './coaches.js';
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -91,14 +91,22 @@ export const pfLink = (p, st, big) => `<a class="pfa" href="${pfHref(p, st.place
 /* One train at one station. Everything you need to choose it, on one card. */
 export function trainCard(l, now, { first, soon, beaten, state } = {}) {
   const pf = platform(net, l.tr, l.day, l.from);
-  const { tr, day } = l, late = net.delay(tr, day), known = isLive(net, tr, day), exp = l.dep + late, left = exp - now, rep = report(net, tr, day);
-  const when = rep?.cancelled || /cancel/i.test(rep?.type || '') ? 'Cancelled' : state === 'left' ? `${Math.max(1, Math.floor(-left))} min ago` : state === 'due' && !known && left < -1 ? 'not seen yet' : state === 'due' || left < 1 ? 'due now' : left < 60 ? `in ${Math.floor(left)} min` : '';
+  const { tr, day } = l, late = net.delay(tr, day), known = isLive(net, tr, day), exp = l.dep + late, left = exp - now, rep = report(net, tr, day), old = known ? null : lastKnown(net, tr, day), told = old && now - old.at < 60 ? ` when seen ${ago(old.at, now)}` : '';
+  const when = rep?.cancelled || /cancel/i.test(rep?.type || '') ? 'Cancelled' : state === 'left' ? `${Math.max(1, Math.floor(-left))} min ago` : state === 'due' && !known && !old && left < -1 ? 'not seen yet' : state === 'due' || left < 1 ? 'due now' : left < 60 ? `in ${Math.floor(left)} min` : '';
   const miss = !known && state !== 'left' ? unseen(net, l, now) : null, others = miss?.usual >= 3 ? `. Others are about ${miss.usual} min late` : '';
-  const how = known ? late > 0 ? `<span class="late">${late} min late</span>` : late < 0 ? `<span class="ok">${-late} min early</span>` : '<span class="ok">On time</span>' : '';
+  const how = known || (old && state !== 'left') ? late > 0 ? `<span class="late">${late} min late</span>` : late < 0 ? `<span class="ok">${-late} min early</span>` : '<span class="ok">On time</span>' : '';
+  const gone = state !== 'left' ? '' : known || old ? late > 0 ? `Left <span class="late">${late} min late</span>` : '<span class="ok">Left on time</span>' : 'No report of how late it left';
   return { id: `${tr.id}|${day}`, pf: [pfHref(pf, net.stations[l.from].place.code), pf ? `Platform ${pf.n}: its next trains and map` : 'Platforms and map'], href: trainHref(l), cls: `tcard${state === 'left' ? ' left' : ''}${soon ? ' soon' : ''}`, style: `${lineAccent(net.lines[tr.line])};--p:${Math.max(.13, Math.min(1, 1 - left / 30)).toFixed(3)}`, html: `<span class="t"><b>${T(exp)}</b>${late ? `<s>${T(l.dep)}</s>` : ''}<small>${when || (store.h24 ? '' : ampm(exp))}</small></span>
     <span class="mid"><span class="n">${paceTag(net.pace(tr, l.a, l.b))}${net.isLadies(tr, day) ? '<span class="tag ladies">Ladies only</span>' : ''}<span class="tag ${net.isAC(tr, day) ? 'ac">AC' : '">Non-AC'}</span>${tr.fl & 32 ? '<span class="tag">15 car</span>' : ''}</span>
-    <span class="to">${route(tr)}</span><span class="w${known ? ' live' : ''}">${known ? '<i class="pulse"></i>' : ''}${esc(state === 'due' ? known ? 'Due at your platform' : miss ? `No live report, may still be coming${others}` : 'Due at your platform, if on time' : state === 'left' && !known ? `${describe(tr, day, now, l.a)}, if on time` : `${describe(tr, day, now, l.a)}${miss && left < 20 ? `. No live report${others}` : ''}`)}${how ? `. ${how}` : ''}</span>
+    <span class="to">${route(tr)}</span><span class="w${known ? ' live' : ''}">${known ? '<i class="pulse"></i>' : ''}${gone ? `${gone}. ${esc(describe(tr, day, now, l.a))}${known || old ? '' : ', if on time'}` : `${esc(state === 'due' ? known ? 'Due at your platform' : miss ? `No live report, may still be coming${others}` : 'Due at your platform, if on time' : `${describe(tr, day, now, l.a)}${miss && !old && left < 20 ? `. No live report${others}` : ''}`)}${how ? `. ${how}${told}` : ''}`}</span>
     <span class="d">${esc(stopsLine(tr, l.a, l.b))}</span><span class="d">Reaches ${esc(net.stations[l.to].name)} ${T(l.arr + late)}${first ? '. <b class="ok">Gets there first</b>' : beaten ? `. A later train gets there ${T(beaten)}` : ''}${soon ? '. Too soon to walk' : ''}</span></span>${pfTile(pf, false, true)}<span class="run" aria-hidden="true"><i>${sideTrain(livery(net, tr, day))}</i></span>` };
+}
+/* Trains whose timetable time has passed but which are still to come. Most people take them for gone, so they get
+   their own strip at the top: the old time, the new one, and how long you have. `L` is what split() calls ahead. */
+export function lateStrip(L, now) {
+  const late = L.filter(x => x.l.dep < now - .5 && x.exp - x.l.dep >= 3 && x.exp > now - 1 && (isLive(net, x.l.tr, x.l.day) || lastKnown(net, x.l.tr, x.l.day)) && !/cancel/i.test(report(net, x.l.tr, x.l.day)?.type || '')).slice(0, 8); if (!late.length) return '';
+  const ways = [...new Set(L.map(x => net.side(x.l.tr, x.l.a)))], usual = ways.length === 1 ? live.usual.get(ways[0]) : null;
+  return `<section class="lates"><div class="bar"><h2>Late, but still to come</h2>${usual >= 2 ? `<span class="small muted">Most are ${usual} min late</span>` : ''}</div><ul>${late.map(({ l, exp }) => { const p = platform(net, l.tr, l.day, l.from), left = exp - now, seen = lastKnown(net, l.tr, l.day); return `<li><a class="ltile" href="${trainHref(l)}" style="${lineAccent(net.lines[l.tr.line])}"><span class="lt"><s>${T(l.dep)}</s><b>${T(exp)}</b></span><span class="lg">${left < 1 ? 'Due now' : `In ${Math.floor(left)} min`}</span><span class="ls"><span class="late">${Math.round(exp - l.dep)} min late</span> ${net.pace(l.tr, l.a, l.b)}${net.isAC(l.tr, l.day) ? ' AC' : ''}</span><span class="ls">To ${esc(endOf(l.tr).name)}${p ? `, platform ${esc(p.n.replace(',', ' or '))}` : ''}</span>${seen ? `<span class="ls">Seen ${ago(seen.at, now)}</span>` : ''}</a></li>`; }).join('')}</ul></section>`;
 }
 /* A train that is only on the live board: outstation, or a local that is not in our timetable. */
 export function boardCard(r, now, { far, href } = {}) {

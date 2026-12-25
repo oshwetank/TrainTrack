@@ -12,9 +12,11 @@ import { tripView } from './views/trains.js';
 import { trainView } from './views/train.js';
 import { mapView } from './views/map.js';
 import { platformView } from './views/platform.js';
+import { recall } from './live.js';
 import { rideWatch, wake, resumeGps } from './ride.js';
 import { searchView, stationView, lineView, settingsView, missing } from './views/pages.js';
 import { outView, farView } from './views/out.js';
+import { doorView } from './views/door.js';
 import { ticketView, listen } from './views/tickets.js';
 
 // ?at=2026-12-23T08:20 shows another time, for tests on this computer only: a shared link must never show wrong train times. Checked strictly: Chrome reads "null:00Z" as the year 2000.
@@ -24,7 +26,7 @@ const json = async f => { const r = await fetch(f); if (!r.ok) throw new Error(`
 const ctx = { now, out: null, net: null, theme, settle: () => settle(), replace(h) { history.replaceState(history.state, '', h); go(); },
   loadPlans: () => ctx.plans ||= json('data/plans.json').then(d => d.st, e => { ctx.plans = null; throw e; }), loadBuses: () => ctx.buses ||= json('data/buses.json').then(d => d.r.map(([op, no, a, b, at]) => ({ op, no, a, b, at: new Set(at.split(' ')) })), e => { ctx.buses = null; throw e; }),
   loadOut: () => ctx.pending ||= json('data/outstation.json').then(d => (ctx.out = new Outstation(d)), e => { ctx.pending = null; throw e; }) };
-const ROUTES = [[/^$/, c => store.met ? homeView(c) : welcomeView(c)], [/^go\/([^/]+)\/([^/]+)(?:\/via\/([^/]+)\/(\d+))?$/, tripView], [/^t\/(\d+)\/(\d+)(?:\/(\d+)\/(\d+))?$/, trainView], [/^search(?:\/(.*))?$/, searchView], [/^s\/([^/]+)$/, stationView], [/^p\/([^/]+)(?:\/([^/]+))?$/, platformView], [/^l\/([^/]+)(?:\/(\d+))?$/, lineView], [/^map(?:\/([^/]+))?$/, mapView], [/^out$/, outView], [/^o\/(\d+)(?:\/(\d+)(?:\/([\w-]+)\/([\w-]+))?)?$/, farView], [/^ticket\/([\w-]+)$/, ticketView], [/^w\/([^/]+)\/([^/]+)\/(\d+)$/, sharedView], [/^settings$/, settingsView]];
+const ROUTES = [[/^$/, c => store.met ? homeView(c) : welcomeView(c)], [/^go\/([^/]+)\/([^/]+)(?:\/via\/([^/]+)\/(\d+))?$/, tripView], [/^t\/(\d+)\/(\d+)(?:\/(\d+)\/(\d+))?$/, trainView], [/^search(?:\/(.*))?$/, searchView], [/^s\/([^/]+)$/, stationView], [/^p\/([^/]+)(?:\/([^/]+))?$/, platformView], [/^l\/([^/]+)(?:\/(\d+))?$/, lineView], [/^map(?:\/([^/]+))?$/, mapView], [/^out$/, outView], [/^o\/(\d+)(?:\/(\d+)(?:\/([\w-]+)\/([\w-]+))?)?$/, farView], [/^door\/(\d{5})\/(\d+)\/(\d+)\/(\d+)\/([\w-]+)\/([\w-]+)$/, doorView], [/^ticket\/([\w-]+)$/, ticketView], [/^w\/([^/]+)\/([^/]+)\/(\d+)$/, sharedView], [/^settings$/, settingsView]];
 /* A shared local train: the one that leaves this station for that one at this minute. */
 function sharedView(c, [a, b, at]) { const f = c.net.place(a), t = c.net.place(b), l = f && t && c.net.departures(f.members, +at, +at + 1, t.members)[0]; return l ? trainView(c, [l.tr.id, l.day, l.a, l.b]) : tripView(c, [a, b]); }
 let view, bars, step = 0; const main = $('main'), scrolls = [];
@@ -78,7 +80,7 @@ async function start() {
     // links from the app icon and from the old version: ?from=BVI&to=CCG
     const q = new URLSearchParams(location.search), a = net.place(q.get('from')), b = net.place(q.get('to')); let hash = location.hash; if (a && b && a !== b && /^#?\/?$/.test(hash)) hash = `#/go/${a.code}/${b.code}`; for (const k of ['from', 'to', 'line']) q.delete(k);
     step = history.state?.i || 0; history.replaceState({ i: step }, '', `${location.pathname}${q.size ? `?${q}` : ''}${hash}`); if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-    rideWatch(ctx); resumeGps(ctx); go(0, true); setInterval(tick, 1000); androidBack(); listen(); document.documentElement.dataset.ready = '1'; doors();
+    recall(net, now()); rideWatch(ctx); resumeGps(ctx); go(0, true); setInterval(tick, 1000); androidBack(); listen(); document.documentElement.dataset.ready = '1'; doors();
   } catch (e) { console.error(e); doors(); main.innerHTML = `<div class="page empty" style="min-height:70dvh;align-content:center"><h2>The timetable did not load</h2><p>It needs internet the first time. After that it works offline.</p><button class="btn main" id="again">Try again</button></div>`; $('#again').onclick = () => location.reload(); return; }
   // The Android app already carries every file, so it does not need the offline copy.
   if (window.Capacitor || / wv\)/.test(navigator.userAgent)) { navigator.serviceWorker?.getRegistrations().then(l => l.forEach(r => r.unregister()), () => {}); return; }

@@ -6,6 +6,7 @@ import { runs, refreshRun, ago } from '../live.js';
 import { pinHtml, movePin } from '../marker.js';
 import { missing } from './pages.js';
 import { ticketList, addTicket, ticketOf } from './tickets.js';
+import { doors, doorRow, toStation, reachable } from './door.js';
 import { share, farLink } from '../share.js';
 import { look, india, aboardFar, follow, windowHtml, postcard } from '../world/window.js';
 
@@ -20,12 +21,14 @@ const farHref = c => { const a = c.t.stops[c.i]?.c, b = c.j !== undefined && c.t
 const CITY = { 'Mumbai|bombay': 'CSMT DR DDR LTT MMCT BDTS BVI ADH TNA KYN PNVL BSR', 'Delhi|new': 'NDLS NZM DEC DEE DKZ', 'Bengaluru|bangalore': 'SMVB SBC', 'Chennai|madras': 'MAS MS', 'Kolkata|calcutta': 'HWH SHM SRC', 'Hyderabad|secunderabad': 'HYB SC', 'Ahmedabad|amdavad': 'ADI SBT SBIB', 'Goa|panaji margao': 'MAO KRMI THVM', 'Varanasi|kashi banaras benares': 'BSB BSBS', 'Prayagraj|allahabad': 'PRYJ PCOI PRG', 'Patna|': 'PNBE PPTA DNR', 'Lucknow|': 'LKO LJN LC', 'Kanpur|': 'CNB CPA', 'Agra|': 'AGC AF', 'Pune|poona': 'PUNE', 'Vadodara|baroda': 'BRC', 'Nashik|nasik': 'NK' };
 const cities = Object.entries(CITY).map(([k, v]) => ({ key: `*${k.split('|')[0]}`, name: k.split('|')[0], also: k.toLowerCase(), codes: v.split(' ') }));
 /* "*Delhi" is every station of a city, "Surat" is one station. Gives the names used in the timetable. */
-export function places(out, key) { if (!key) return []; const c = cities.find(x => x.key === key); return c ? out.names.filter(n => c.codes.includes(n[2] || n[1])).map(n => n[0]) : out.names.some(n => n[0] === key) ? [key] : []; }
-const label = key => key?.startsWith('*') ? key.slice(1) : key || '';
+let NET = null; const own = key => key?.startsWith('@') ? NET?.place(key.slice(1)) : null;
+export function places(out, key) { if (!key) return []; if (own(key)) return out.names.filter(n => n[1]).map(n => n[0]); const c = cities.find(x => x.key === key); return c ? out.names.filter(n => c.codes.includes(n[2] || n[1])).map(n => n[0]) : out.names.some(n => n[0] === key) ? [key] : []; }
+const label = key => own(key) ? own(key).name : key?.startsWith('@') ? '' : key?.startsWith('*') ? key.slice(1) : key || '';
 function find(out, q) {
   const s = q.trim().toLowerCase(); if (!s) return []; const C = cities.filter(c => c.also.split(/[| ]/).some(w => w && w.startsWith(s))).map(c => ({ key: c.key, name: c.name, sub: c.codes.length > 1 ? `All stations: ${places(out, c.key).slice(0, 3).join(', ')}${c.codes.length > 3 ? ' and more' : ''}` : places(out, c.key)[0] }));
   const L = out.names.filter(n => n[0].toLowerCase().includes(s) || (n[2] || n[1] || '').toLowerCase() === s).sort((a, b) => ((b[2] || b[1]).toLowerCase() === s) - ((a[2] || a[1]).toLowerCase() === s) || b[0].toLowerCase().startsWith(s) - a[0].toLowerCase().startsWith(s) || out.busy.get(b[0]) - out.busy.get(a[0]) || a[0].length - b[0].length);
-  return [...C.filter(c => c.sub), ...L.slice(0, 30).map(n => ({ key: n[0], name: n[0], sub: n[2] || n[1] }))];
+  const near = s.length < 2 ? [] : NET.places.filter(p => p.lines.length && p.name.toLowerCase().split(/[ (]/).some(w => w.startsWith(s)) | p.name.toLowerCase().startsWith(s)).slice(0, 6).map(p => ({ key: `@${p.code}`, name: p.name, sub: 'In Mumbai. The app plans the way from door to door' }));
+  return [...C.filter(c => c.sub), ...near, ...L.slice(0, 30).map(n => ({ key: n[0], name: n[0], sub: n[1] ? `${n[2] || n[1]}. Only trains from this station` : n[2] || '' }))];
 }
 function chooseFar(out, title, skip, done) {
   const row = p => `<li><button class="pick" data-key="${esc(p.key)}"><span><b>${esc(p.name)}</b><span class="small muted" style="display:block">${esc(p.sub || '')}</span></span>${icon('go')}</button></li>`;
@@ -37,10 +40,17 @@ function chooseFar(out, title, skip, done) {
 
 let tab = 'way', query = '', when = null;                                      // stay as they were while the app is open
 export function outView(ctx) {
-  const { now } = ctx; let el, lim = 20, minute = -1;
+  const { now, net } = ctx; NET = net; let el, lim = 20, minute = -1;
   const from = () => store.farFrom ?? '*Mumbai', to = () => store.farTo;
   const field = (k, v, q) => `<button class="stn ${v ? '' : 'ask'}" data-act="${k}" aria-label="${v ? `${k === 'ffrom' ? 'From' : 'To'} ${esc(label(v))}. Change` : q}"><span class="en">${v ? esc(label(v)) : q}</span></button>`;
+  function whole(a, b) {
+    const d = dayOf(now()), from1 = when === null ? now() : Math.max(now(), when * 1440), L = doors(net, ctx.out, { a, b, A: a ? [] : places(ctx.out, from()), B: b ? [] : places(ctx.out, to()), from: from1, until: when === null ? now() + ((a ? to() : from()) ? 3 : 1) * 1440 : (when + 1) * 1440 });
+    if (a && b) return '<div class="empty"><h2>Both are in Mumbai</h2><p>For this trip, use the Trains tab.</p></div>'; if (b && !store.farFrom) return '<p class="muted">Choose where you start.</p>'; if (!L.length) return `<div class="empty"><h2>No direct train found</h2><p>${when !== null ? 'Try another day.' : 'Try a bigger station nearby.'} ${only}</p></div>`;
+    const soon = L.filter(c => c.leave < L[0].leave + 1440), best = to() ? soon.reduce((p, c) => c.reach < p.reach ? c : p) : null; let last = null;
+    return `${L.slice(0, lim).map(c => { const k = dayOf(c.leave), h = k !== last ? `${last === null ? '' : '</ul>'}<h2>${k === d ? 'Leave today' : k === d + 1 ? 'Leave tomorrow' : `Leave ${dateLine(k)}`}</h2><ul class="rows">` : ''; last = k; return h + doorRow(c, now(), a, b, c === best); }).join('')}</ul>${L.length > lim ? '<button class="btn" data-act="more">Show more trains</button>' : ''}<p class="note">${icon('info')}<span>Each trip leaves you time at the station. Tap one for the full directions.</span></p>${farWarn}`;
+  }
   function trains() {
+    if (own(from()) || own(to())) return whole(own(from()), own(to()));
     const out = ctx.out, A = places(out, from()), B = places(out, to()), d = dayOf(now()), a = when === null ? now() : Math.max(now(), when * 1440), L = out.between(A, B, a, when === null ? now() + (B.length ? 7 : 1.5) * 1440 : (when + 1) * 1440).filter(c => B.length || !c.t.stops.slice(c.i + 1).every(s => s.hub));
     const local = A.length && B.length && [...A, ...B].every(n => out.names.find(x => x[0] === n)[1]);
     if (!L.length) return `<div class="empty"><h2>No direct train found</h2><p>${local ? 'For a trip inside Mumbai, use the Trains tab.' : when !== null ? 'Try another day.' : 'Try a bigger station nearby.'} ${only}</p>${when !== null ? '<button class="btn main" data-act="anyday">Look at the next 7 days</button>' : ''}</div>`;
@@ -95,7 +105,7 @@ export function farView(ctx, [no, d, A, B]) {
     const r = run(); if (r) t = shape(r); sig = `${day}|${r ? r.at : 0}`; const S = t.stops, n = S.length - 1, a = idx(A), b = idx(B), late = r?.late || 0, i0 = a >= 0 ? a : 0, i1 = b > i0 ? b : n;
     el.innerHTML = `<div style="--line:#2f63a8;--on-line:#fff" class="farpage"><div class="sky" style="--gap:196px">${header(esc(t.name), `Train ${esc(no)}, ${esc(t.from)} to ${esc(t.to)}`, `<button class="icon" data-act="share" aria-label="Share this train">${icon('share')}</button>`)}<section class="now"><div class="head"><div><p class="lead">${esc(S[i0].n)}, ${dateShort(dayOf(day * 1440 + S[i0].dep))}</p><p class="count">${T(day * 1440 + S[i0].dep)}</p></div><div class="who"><b>${mins(S[i1].arr - S[i0].dep)}</b><span class="lead">to ${esc(S[i1].n)}, ${T(day * 1440 + S[i1].arr)}</span></div></div></section></div>
       <div class="page"><div class="pad two"><div class="stack" style="grid-template-columns:minmax(0,1fr)"><div class="saying"><p class="say" data-say></p><p class="src" data-src></p></div>
-      <div class="acts"><button class="btn main" data-act="share">${icon('send')}Tell my family</button><button class="btn" data-act="ticket">${icon('ticket')}${ticketOf(no, day) ? 'My ticket' : 'Add my ticket'}</button></div>${windowHtml()}<p class="facts"><span class="tag">${t.days === null && r ? 'Running today' : dayBits(t)}</span><span class="tag">${plural(n + 1, 'stop')}</span></p>${r ? '' : farWarn}</div>
+      <div class="acts"><button class="btn main" data-act="share">${icon('send')}Tell my family</button><button class="btn" data-act="ticket">${icon('ticket')}${ticketOf(no, day) ? 'My ticket' : 'Add my ticket'}</button>${reachable(net, ctx.out, no, i0, i1) ? `<button class="btn" data-act="door">${icon('route')}${S[i0].hub ? `How to get to ${esc(S[i0].n)}` : `Onward from ${esc(S[i1].n)}`}</button>` : ''}</div>${windowHtml()}<p class="facts"><span class="tag">${t.days === null && r ? 'Running today' : dayBits(t)}</span><span class="tag">${plural(n + 1, 'stop')}</span></p>${r ? '' : farWarn}</div>
       <div class="section side" style="margin-top:20px"><h2>Where it is</h2><div class="stops" data-stops>${S.map((s, i) => { const nd = dayOf(day * 1440 + s.arr), pv = i ? dayOf(day * 1440 + S[i - 1].arr) : null, p = s.hub && net.place(s.hub), x = r?.stops[i], own = i === a || i === b, real = x && (i === n ? x.got : x.left ?? x.got), plan = i === n ? s.arr : s.dep, est = real ?? (r && late ? plan + late : null);
       return `<${p ? `a href="#/s/${p.code}"` : 'div'} class="stop${own || (a < 0 && s.hub) ? ' me' : ''}" data-i="${i}"><span class="k"></span><span class="nm">${esc(s.n)} <em data-w></em><small>${[i === a ? 'You get on here' : i === b ? 'You get off here' : '', i && nd !== pv ? dateShort(nd) : '', s.pf ? `Platform ${esc(s.pf)}` : '', s.dep > s.arr && i && i < n ? `Stops ${s.dep - s.arr} min` : ''].filter(Boolean).join(' · ')}</small></span><span class="tm">${T(day * 1440 + (est ?? plan))}${est !== null && Math.abs(est - plan) >= 1 ? `<small><s>${T(day * 1440 + plan)}</s></small>` : ''}</span></${p ? 'a' : 'div'}>`; }).join('')}${pinHtml('blue')}</div></div></div></div></div>`; look(aboardFar(ctx.out || POS, t, day)); follow(el, now); ctx.settle?.(); tick(true);
   }
@@ -117,7 +127,7 @@ export function farView(ctx, [no, d, A, B]) {
     title: `Train ${no}`, tab: 'out', up: '#/out', tick() { tick(); ask(); },
     mount(e) { el = e; if (!Number.isFinite(d ? +d : 0) || (d && Math.abs(+d - dayOf(now())) > 400)) { el.innerHTML = missing('That day is too far away').html || ''; return; } if (ctx.out) start(); else { el.innerHTML = `<div class="sky">${header('Outstation train', '')}</div><div class="page"><p class="pad muted">Loading</p></div>`; ctx.loadOut().then(() => { if (el.isConnected) start(); }, () => { if (el.isConnected) lookup(); }); } },
     act(a) {
-      if (a === 'postcard') postcard(now()); if (a === 'again') lookup(); if (a === 'ticket') { const k = ticketOf(no, day); if (k) location.hash = `#/ticket/${k.id}`; else addTicket(ctx, { no, day, a: idx(A), b: idx(B) }); }
+      if (a === 'postcard') postcard(now()); if (a === 'again') lookup(); if (a === 'door') { const x = Math.max(0, idx(A)); toStation(ctx, { no, day, i: x, j: idx(B) > x ? idx(B) : ctx.out.byNo.get(no).stops.length - 1 }); } if (a === 'ticket') { const k = ticketOf(no, day); if (k) location.hash = `#/ticket/${k.id}`; else addTicket(ctx, { no, day, a: idx(A), b: idx(B) }); }
       if (a === 'share') { const S = t.stops, W = where(), r = run(), i0 = Math.max(0, idx(A)), i1 = idx(B) > i0 ? idx(B) : S.length - 1, x = day * 1440, going = W.state === 'moving' || W.state === 'dwell', span = S[i1].arr - S[i0].dep || 1, at = going ? S[W.i].dep + (W.f || 0) * ((S[W.i + 1]?.arr ?? S[W.i].dep) - S[W.i].dep) : W.state === 'ended' ? S[i1].arr : S[i0].dep;
         share({ kind: 'blue', title: t.name, sub: `Train ${no}`, from: S[i0].n, to: S[i1].n, dep: x + S[i0].dep, arr: x + S[i1].arr + (r?.late || 0), f: Math.max(0, Math.min(1, (at - S[i0].dep) / span)), going, pos: going ? W.state === 'dwell' ? `At ${S[W.i].n}` : r?.near ? `Near ${r.near}` : `After ${S[W.i].n}` : W.state === 'ended' ? `Reached ${S.at(-1).n}` : `Leaves ${dateLine(dayOf(x + S[i0].dep))}`, note: r ? r.late > 0 ? `${mins(r.late)} late` : 'On time' : 'By timetable', link: farLink(no, day, S[i0].c, S[i1].c) }, now()); }
     },

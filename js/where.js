@@ -5,7 +5,7 @@ const ua = navigator.userAgent || '', IOS = /iPad|iPhone|iPod/.test(ua) || (navi
 const phone = () => window.Capacitor?.Plugins?.Phone;
 const ask = o => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok([p.coords.latitude, p.coords.longitude]), no, o) : no(new Error('none')));
 /* A precise answer first. Indoors that can fail, so then take a rough one. */
-export const locate = () => ask({ enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }).catch(e => { if (e?.code === 1 || !e?.code) throw e; return ask({ enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 }); });
+export const locate = (age = 30000) => ask({ enableHighAccuracy: true, timeout: 12000, maximumAge: age }).catch(e => { if (e?.code === 1 || !e?.code) throw e; return ask({ enableHighAccuracy: false, timeout: 8000, maximumAge: age && 120000 }); });
 
 const app = () => !!window.Capacitor, home = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const HELP = {
@@ -22,14 +22,19 @@ function help(kind) {
     let ok = false; d.addEventListener('close', () => done(ok)); const t = $('[data-try]', d); if (t) t.onclick = async () => { t.disabled = true; if (go) await Promise.resolve(go[1]()).catch(() => {}); ok = true; d.close(); };
   });
 }
-const closed = () => Object.assign(new Error('closed'), { closed: true });
+const closed = why => Object.assign(new Error('closed'), { closed: true, why });
+/* Is the phone's own location switch on? true, false, or null when a web page cannot see it. */
+export const switchedOn = async () => { try { const s = await phone()?.location?.(); return s ? s.on : null; } catch { return null; } };
+/* Android can switch it on with one tap, without leaving the app. Older phones get the sheet that opens Settings. */
+async function turnOn() { const P = phone(); if (!P?.turnOnLocation) return help('off'); try { return (await P.turnOnLocation()).on === true; } catch { return help('off'); } }
+const permission = async () => { try { return (await navigator.permissions.query({ name: 'geolocation' })).state; } catch { return ''; } };
 /* Where am I? Asks for the switch to be turned on when it is off. Fails only when the person says "not now". */
-export async function findMe() {
+export async function findMe(age) {
   for (;;) {
-    const s = await Promise.resolve(phone()?.location?.()).catch(() => null); if (s && s.on === false) { if (!await help('off')) throw closed(); continue; }
-    try { return await locate(); } catch (e) {
-      const kind = !navigator.geolocation ? 'none' : e?.code === 1 ? 'blocked' : e?.code === 2 && !s ? 'off' : 'weak';
-      if (!await help(kind) || kind === 'none') throw closed();
+    const s = await Promise.resolve(phone()?.location?.()).catch(() => null); if (s && s.on === false) { if (!await turnOn()) throw closed('off'); continue; }
+    try { return await locate(age); } catch (e) {
+      const kind = !navigator.geolocation ? 'none' : e?.code === 1 ? !s && await permission() === 'granted' ? 'off' : 'blocked' : e?.code === 2 && !s ? 'off' : 'weak';
+      if (!await help(kind) || kind === 'none') throw closed(kind);
     }
   }
 }

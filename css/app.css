@@ -202,9 +202,18 @@ dialog .head { min-height: 60px; padding-left: 16px; } dialog .head h1 { font-si
 .saying .src { margin-top: 4px; font-size: 14px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
 .saying .acts { display: grid; margin-top: 14px; }
 .askrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; } .askrow span { flex: 1 1 120px; font-weight: 600; }
-.opts { margin-top: 16px; } .opts .set + .set { border-top: 1px solid var(--rule); } .facts { margin-top: 14px; align-items: center; } .facts + .note, .note + .note { margin-top: 12px; }
+.opts { margin-top: 16px; } .opts .set + .set { border-top: 1px solid var(--rule); } .facts { margin-top: 14px; align-items: center; } .gpswhy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 4px 0 14px; font-size: 15px; } .gpswhy span { flex: 1 1 150px; } .facts + .note, .note + .note { margin-top: 12px; }
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: #27b56b; flex: none; display: inline-block; }
 .tcard .late, .tcard .w .ok { white-space: nowrap; } .late { color: var(--warn); font-weight: 600; } .ok { color: var(--good); font-weight: 600; }
+
+/* late trains you can still catch */
+[data-late] { min-width: 0; } [data-late]:empty { display: none; } .lates { margin-bottom: 18px; } .lates ul { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 calc(var(--pad, 16px) * -1); padding: 2px var(--pad, 16px) 6px; scrollbar-width: none; } .lates ul::-webkit-scrollbar { display: none; } .lates li { flex: 0 0 min(74%, 244px); scroll-snap-align: center; display: grid; }
+.ltile { display: grid; align-content: start; gap: 2px; padding: 12px 14px; background: var(--surface); border-radius: var(--r3); box-shadow: var(--card); text-decoration: none; min-height: 44px; } .ltile:active { transform: scale(.985); }
+.lt { display: flex; align-items: baseline; gap: 8px; } .lt b { font-size: 25px; line-height: 1.1; font-weight: 700; font-stretch: 80%; } .lt s { color: var(--muted); font-size: 16px; } .lg { font-size: 17px; font-weight: 700; } .ls { font-size: 14px; line-height: 1.35; } .lates li:only-child { flex-basis: 100%; }
+
+/* the whole trip */
+.dsteps { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0; font-size: 15px; } .dsteps i { font-style: normal; display: inline-flex; align-items: center; gap: 5px; } .dsteps .i { width: 18px; height: 18px; } .doorrow .small { display: block; }
+.dlist { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--rule); } .dlist li { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 10px; font-size: 16px; line-height: 1.35; } .dlist b { font-stretch: 80%; font-size: 18px; } .line.in { margin-top: 0; } .dmap { height: 300px; margin-top: 14px; border-radius: var(--r3); box-shadow: var(--card); } .door .line .line { grid-column: auto; grid-row: auto; margin-top: 0; }
 
 /* a platform number, painted like the sign above it */
 .pf { display: grid; justify-items: center; align-content: center; min-width: 66px; min-height: 60px; padding: 5px 7px; border-radius: 5px; background: var(--board); color: var(--on-board); line-height: 1.1; text-align: center; box-shadow: inset 0 0 0 2px var(--on-board), inset 0 0 0 3.5px var(--board), 0 2px 0 var(--board-edge); }

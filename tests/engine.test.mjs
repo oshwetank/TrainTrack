@@ -1,7 +1,8 @@
 /* The engine against the real data files. Run: node --test tests/*.test.mjs */
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 import { Net, Outstation, MODE, clock, dowOf, dayOf } from '../js/engine.js';
-import { readBoard, readFar, readTrain, applyBoard, applyTrain, platform, progress, unseen, isLive, live, off } from '../js/live.js';
+import { readBoard, readFar, readTrain, applyBoard, applyTrain, platform, progress, unseen, isLive, live, off, recall, lastKnown } from '../js/live.js';
+import { doors, EARLY, HALT } from '../js/views/door.js';
 import { useNet, stopsLine, route, trainCard } from '../js/ui.js';
 import { split } from '../js/views/trains.js';
 import { coachPlan, outbound } from '../js/coaches.js';
@@ -123,4 +124,20 @@ test('a faster way with a change: Prabhadevi to Borivali by a fast train from Da
 });
 test('trains new since 1 September 2026 have no made-up number', () => {
   const L = net.trains.filter(t => !/^\d/.test(t.no) && t.no.startsWith('W')); assert.equal(L.length, 5); for (const t of L) assert.ok(net.notes[t.no] !== undefined || t.no === 'W2142');
+});
+/* 6.3.0: lateness that is remembered, and the whole trip */
+test('late: what was heard is remembered, said as old, and never called live', () => {
+  const kept = {}; globalThis.localStorage = { getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; }, removeItem: k => { delete kept[k]; } };
+  try {
+    const n = full(), now = at(WED, 21, 3), t = n.trains.find(x => x.no === '90892'); off(n); useNet(n); applyBoard(n, readBoard(J('tests/fixtures/board-BVI.json')), now, 'BVI'); assert.ok(isLive(n, t, WED)); assert.equal(lastKnown(n, t, WED), null); const mins = n.delay(t, WED);
+    const m = full(); live.info.clear(); live.known.clear(); live.old.clear(); live.board = null; recall(m, now + 20); const t2 = m.trains[t.id]; assert.equal(m.delay(t2, WED), mins, 'the app counts on with the last lateness'); assert.ok(!isLive(m, t2, WED)); assert.equal(lastKnown(m, t2, WED).at, now);
+    live.known.clear(); live.old.clear(); m.delays.clear(); recall(m, at(WED + 1, 9)); assert.equal(m.delay(t2, WED), 0, 'yesterday’s lateness is not used');
+    kept['traintrack2-late'] = '{"v":"x","m":[["zz",1,2]]}'; assert.doesNotThrow(() => recall(m, now)); kept['traintrack2-late'] = '{bad'; assert.doesNotThrow(() => recall(m, now)); off(m);
+  } finally { delete globalThis.localStorage; }
+});
+test('whole trip: Mumbai station to an outstation train, always with time in hand', () => {
+  const n = full(), o = new Outstation(J('data/outstation.json')), from = at(WED, 16, 10), a = n.place('BVI'), L = doors(n, o, { a, b: null, A: [], B: ['New Delhi', 'Hazrat Nizamuddin'], from, until: from + 1440 }); assert.ok(L.length > 5);
+  for (const c of L.slice(0, 12)) { assert.ok(c.leave >= from && c.arr > c.dep); if (c.hub === a) continue; const w = n.lastWay(a, c.hub, c.dep - (c.i ? HALT : EARLY)); if (w) { assert.ok(w.arr <= c.dep - (c.i ? HALT : EARLY), c.t.no); assert.ok(w.dep >= from - 240); } }
+  const k = n.lastWay(n.place('BVI'), n.place('LTT'), at(WED, 21)); assert.equal(k.legs.at(-1).type, 'walk', 'Lokmanya Tilak Terminus is reached on foot or by auto'); assert.ok(n.lastWay(n.place('CCG'), n.place('CSMT'), at(WED, 8)).arr <= at(WED, 8));
+  const back = doors(n, o, { a: null, b: a, A: ['Pune Jn'], B: [], from, until: from + 1440 }); assert.ok(back.length); for (const c of back) assert.ok(c.reach > c.arr);
 });

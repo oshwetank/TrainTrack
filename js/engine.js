@@ -294,6 +294,13 @@ export class Net {
     const L = [...out.values()].filter(j => j.arr <= best.arr + 40 && j.changes <= best.changes + 2);
     return L.filter(j => !L.some(o => o !== j && o.arr <= j.arr && o.dep >= j.dep && o.changes < j.changes)).sort((a, b) => a.arr + a.changes * 4 - b.arr - b.changes * 4).slice(0, 4);
   }
+  /* Two places joined by a walk or a short road trip: [minutes, by road?]. */
+  onFoot(a, b) { let m = null; for (const s of a.members) for (const [z, w, road] of this.walks[s]) if (b.members.includes(z) && (!m || w < m[0])) m = [w, !!road]; return m; }
+  /* The latest way that still gets there by `by`. */
+  lastWay(src, dst, by, span = 300) {
+    const first = t => this.plan(src, dst, t, 1).filter(j => j.arr <= by).sort((a, b) => b.dep - a.dep || a.arr - b.arr)[0] || null; let lo = by - span, hi = by, best = first(lo); if (!best) return null;
+    for (let k = 0; k < 8 && hi - lo > 1.5; k++) { const m = (lo + hi) / 2, j = first(m); if (j) { lo = m; if (j.dep >= best.dep) best = j; } else hi = m; } return best;
+  }
   /* The same trip with one change where direct trains exist: a slow train to Dadar, say, and a fast one from there.
      Only ways that get you there at least `gain` minutes before every direct train you could still catch. */
   relay(src, dst, t0, gain = 3) {

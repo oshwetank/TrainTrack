@@ -26,7 +26,7 @@ export function homeView(ctx) {
   function nextLine(a, b) {
     const f = net.place(a), t = net.place(b), l = net.departures(f.members, now() - 60, now() + 240, t.members).find(x => progress(net, x, now()) !== 'left');
     if (!l) return net.hasDirect(f, t) ? 'No train in the next 4 hours' : changeLine(f, t);
-    const exp = l.dep + net.delay(l.tr, l.day), p = platform(net, l.tr, l.day, l.from), left = exp - now(); return `Next ${T(exp)} ${net.pace(l.tr, l.a, l.b).toLowerCase()}${p ? `, platform ${esc(p.n.replace(',', ' or '))}` : ''}, ${left < 1 ? 'due now' : left < 60 ? `in ${Math.floor(left)} min` : 'later'}`;
+    const exp = l.dep + net.delay(l.tr, l.day), p = platform(net, l.tr, l.day, l.from), left = exp - now(); return `Next ${T(exp)} ${net.pace(l.tr, l.a, l.b).toLowerCase()}${p ? `, platform ${esc(p.n.replace(',', ' or '))}` : ''}, ${left < 1 ? 'due now' : left < 60 ? `in ${Math.floor(left)} min` : 'later'}${exp - l.dep >= 2 ? `, <span class="late">${exp - l.dep} min late</span>` : ''}`;
   }
   /* A route with a change: where to change, and when you would get there. */
   function changeLine(f, t) { const j = net.plan(f, t, now() - .99 + store.walk, 1)[0]; return j ? `Leave ${T(j.dep)}, reach ${T(j.arr)}. Change at ${esc(j.rides.slice(1).map(l => net.stations[l.from].name).join(' and ') || 'no station')}` : 'No trip right now'; }

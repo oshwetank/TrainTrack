@@ -189,6 +189,26 @@ const checks = {
     await c.setGeolocation({ latitude: 15.27, longitude: 73.96 }); await p.reload(); await p.waitForFunction(() => /Madgaon/.test(document.querySelector('[data-words]')?.textContent));
   },
   async 'the window follows the train: a new place after it moves on'(p) { await open(p, AM, '#/go/BVI/CCG'); const h = await p.evaluate(async () => { const { Net } = await import('./js/engine.js'); const g = async f => (await fetch(f)).json(), n = new Net(await g('data/local.json'), await g('data/geo.json')), l = n.departures(n.place('BVI').members, 20810 * 1440 + 470, 20810 * 1440 + 500, n.place('CCG').members)[0]; return `#/t/${l.tr.id}/20810/${l.a}/${l.b}`; }), at = async t => { await p.goto('about:blank'); await open(p, `?at=2026-12-23T${t}`, h); await p.waitForTimeout(400); return p.innerText('[data-words] b'); }; assert.notEqual(await at('08:05'), await at('08:25')); },
+  async 'late trains: a strip of the ones still to come, and it is remembered without internet'(p, c) {
+    await open(p, PM, '#/s/BVI'); await p.waitForSelector('.ltile'); const s = await p.innerText('[data-late]'); assert.match(s, /Late, but still to come/); assert.match(s, /In \d+ min|Due now/); assert.match(s, /42 min late/);
+    await c.unroute('**workers.dev/**'); await c.route('**workers.dev/**', r => r.abort()); await p.goto('about:blank'); await open(p, '?at=2026-12-23T21:14', '#/s/BVI'); await p.waitForSelector('.ltile'); assert.match(await p.innerText('main'), /seen \d+ min ago/); assert.doesNotMatch(await p.innerText('main'), /Live, checked/);
+    await p.click('.ltile'); await p.waitForSelector('.stops'); assert.match(await p.innerText('main'), /seen \d+ min ago/);
+  },
+  async 'location is off: one tap turns it on; if refused, it says why'(p) {
+    await p.addInitScript(() => {
+      const S = window.S = { on: false, yes: false, asks: 0 }, ok = () => ({ coords: { latitude: 19.1, longitude: 72.84, accuracy: 10 }, timestamp: Date.now() }), geo = navigator.geolocation; if (!geo) return;
+      geo.getCurrentPosition = (a, e) => S.on ? a(ok()) : e({ code: 2 }); geo.watchPosition = a => { if (S.on) a(ok()); return 5; }; geo.clearWatch = () => {}; const say = async () => ({ on: S.on, allowed: true });
+      window.Capacitor = { ...window.Capacitor, Plugins: { Phone: { location: say, turnOnLocation: async () => { S.asks++; S.on = S.yes; return say(); }, openLocation: async () => {} } } };
+    });
+    await open(p, AM, '#/go/BVI/CCG'); await p.waitForSelector(cards); await p.click('.cards.past > li:last-child a.tcard'); await p.click('[data-act=take]'); await p.waitForSelector('[data-act=ride-gps]', { state: 'attached' }); if (!await p.evaluate(() => S.asks)) await p.locator('[data-act=ride-gps]').click();
+    await p.waitForSelector('.gpswhy [data-act=ride-check]'); assert.ok(await p.evaluate(() => S.asks) >= 1); assert.equal(await p.locator('[data-act=ride-gps]').isChecked(), false); assert.match(await p.innerText('.gpswhy'), /off/i);
+    await p.evaluate(() => { S.yes = true; }); await p.click('[data-act=ride-check]'); await p.waitForFunction(() => document.querySelector('[data-act=ride-gps]')?.checked && !document.querySelector('.gpswhy'));
+  },
+  async 'the whole trip: Borivali to Goa, with the local, the change and the outstation train'(p) {
+    await p.addInitScript(() => { if (location.protocol !== 'about:') localStorage.traintrack2 = '{"world":"calm","farFrom":"@BVI","farTo":"*Goa"}'; }); await open(p, '?at=2026-12-23T16:10', '#/out'); await p.waitForSelector('.doorrow'); assert.match(await p.innerText('main'), /Gets there first/); await p.click('.doorrow'); await p.waitForSelector('.dlist li');
+    const s = await p.innerText('main'); assert.match(s, /door to door/); assert.match(s, /min before it leaves/); assert.match(s, /Outstation train/); assert.match(s, /By road instead/); assert.doesNotMatch(s, /NaN|undefined/); await p.click('[data-act=fare] >> nth=0'); assert.match(await p.innerText('dialog'), /₹/); await p.click('dialog [data-close]'); await back(p); await p.waitForSelector('.doorrow');
+    for (const h of ['#/door/12951/20810/0/7/CCG/-', '#/door/12951/20810/0/7/MMCT/-', '#/door/12939/20810/0/1/-/KILE', '#/door/00000/20810/0/1/BVI/-', '#/door/12951/20810/5/99/BVI/-', '#/door/12951/20810/0/7/ZZZ/-']) { await p.goto('about:blank'); await open(p, '?at=2026-12-23T16:10', h); await p.waitForSelector('.dlist li, .empty'); assert.doesNotMatch(await p.innerText('main'), /NaN|undefined/, h); }
+  },
   async 'damaged saved data does not stop the app'(p) { await p.addInitScript(() => location.protocol !== 'about:' && localStorage.setItem('traintrack2', '{"saved":5,"ride":{"id":999999},"from":"??","trips":[["BVI"]]}')); await open(p, AM); await p.click('[data-act=enter]'); assert.ok(await p.isVisible('.board .stn')); },
 };
 (async () => {

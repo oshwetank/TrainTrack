@@ -1,5 +1,5 @@
 /* The other screens: search, station, line, outstation, settings. */
-import { route, boardCard, esc, icon, $, $$, T, TT, until, mins, plural, trainCard, patch, set, metroRow, lineAccent, lineVars, lineTitle, badge, toast, choosePlace, findPlaces, placeRow, dayName, dateLine, DAYS, endOf, sheet, header, soundBtn, wide } from '../ui.js';
+import { route, boardCard, lateStrip, esc, icon, $, $$, T, TT, until, mins, plural, trainCard, patch, set, metroRow, lineAccent, lineVars, lineTitle, badge, toast, choosePlace, findPlaces, placeRow, dayName, dateLine, DAYS, endOf, sheet, header, soundBtn, wide } from '../ui.js';
 import { railMap } from '../netmap.js';
 import { store, save, wipe } from '../store.js';
 import { dayOf } from '../engine.js';
@@ -51,7 +51,7 @@ const ends = (net, l) => { const a = net.stations[l.br[0][0]].name, z = [...new 
 let stTab = 'local', stDir = '', stPf = '';
 export function stationView(ctx, [code]) {
   const { net, now } = ctx, p = net.place(code); if (!p) return missing('That station is not in this app');
-  let el, minute = -1, more = 15, feed = [], pfs = ''; stPf = ''; if (!p.rail) stTab = 'metro'; else if (stTab === 'metro') stTab = 'local';
+  let el, minute = -1, more = 15, early = 2, feed = [], pfs = ''; stPf = ''; if (!p.lines.length) stTab = 'far'; else if (!p.rail) stTab = 'metro'; else if (stTab === 'metro') stTab = 'local';
   /* Which way a train goes: towards the start or the end of its line. */
   const side = l => net.side(l.tr, l.a);
   function draw() {
@@ -69,7 +69,7 @@ export function stationView(ctx, [code]) {
       : stTab === 'far' ? `<div data-far>${farBoard()}</div>`
       : `${groups.size > 1 ? `<div class="chips" role="group" aria-label="Direction"><button class="chip" data-act="dir" data-k="" aria-pressed="${!stDir}">All</button>${[...groups].sort((a, b) => a[0] < b[0] ? -1 : 1).map(([k, m]) => label(k, m)).join('')}</div>` : ''}
         <div class="chips pfs" role="group" aria-label="Platform" data-pfs hidden></div>
-        <div data-left hidden><div class="bar"><h2>Already left</h2></div><ul class="cards past"></ul></div><div class="bar"><h2>Coming next</h2><span class="small muted" data-src></span></div><ul class="cards next"></ul><div data-none></div><div class="pair"><button class="btn" data-act="more" hidden>Show 20 more</button><button class="btn" data-act="allday">${icon('clock')}All trains, any day</button></div>`}</section><aside class="cside stack">${p.rail ? '<div data-plan></div>' : ''}
+        <div data-late></div><div data-left hidden><div class="bar"><h2>Already left</h2><button class="link" data-act="early">Show earlier</button></div><ul class="cards past"></ul></div><div class="bar"><h2>Coming next</h2><span class="small muted" data-src></span></div><ul class="cards next"></ul><div data-none></div><div class="pair"><button class="btn" data-act="more" hidden>Show 20 more</button><button class="btn" data-act="allday">${icon('clock')}All trains, any day</button></div>`}</section><aside class="cside stack">${p.rail ? '<div data-plan></div>' : ''}
       ${walks.length ? `<div class="section"><h2>Walk to another line</h2><ul class="rows">${walks.join('')}</ul></div>` : ''}${windowHtml()}</aside></div></div></div>`; extras(); look(p.rail ? atPlatform(p, now) : here(placeOf(p))); follow(el, now); fill();
   }
   function extras() {
@@ -81,7 +81,7 @@ export function stationView(ctx, [code]) {
     const ul = $('.next', el); if (!ul) return; const n = now(), { left, ahead } = split(net, feed, n); set(el, '[data-src]', esc(liveText(n)));
     const mine = x => ({ exp: x.exp, pf: platform(net, x.l.tr, x.l.day, x.l.from)?.n, card: () => trainCard(x.l, n, { state: x.state }) }), more1 = others(n), all = [...ahead.map(mine), ...more1.filter(x => !x.gone)].sort((a, b) => a.exp - b.exp), next = all.filter(onPf);
     const past = [...left.map(mine), ...more1.filter(x => x.gone)].sort((a, b) => b.exp - a.exp).filter(onPf); platforms(all); $('[data-left]', el).hidden = !past.length;
-    patch($('.past', el), past.slice(0, 3).reverse().map(x => x.card())); patch(ul, next.slice(0, more).map(x => x.card())); $('[data-act=more]', el).hidden = next.length <= more;
+    set(el, '[data-late]', lateStrip(stPf ? ahead.filter(x => onPf(mine(x))) : ahead, n)); $('[data-act=early]', el).hidden = past.length <= early; patch($('.past', el), past.slice(0, early).reverse().map(x => x.card())); patch(ul, next.slice(0, more).map(x => x.card())); $('[data-act=more]', el).hidden = next.length <= more;
     if (next.length) set(el, '[data-none]', ''); else if (stPf) set(el, '[data-none]', `<div class="empty"><h3>Nothing known for platform ${esc(stPf)} in the next 3 hours</h3></div>`); else { const x = net.departures(p.members, n, n + 1440)[0]; set(el, '[data-none]', `<div class="empty"><h3>No locals in the next 3 hours</h3>${x ? `<p>The first one leaves at ${TT(x.dep)}.</p>` : ''}</div>`); }
   }
   /* Live rows the timetable list does not have: outstation trains, and locals we do not know. */
@@ -112,7 +112,7 @@ export function stationView(ctx, [code]) {
     },
     act(a, b) {
       if (a === 'postcard') postcard(now());
-      if (a === 'tab') { stTab = b.dataset.k; draw(); $(`[data-act=tab][data-k=${stTab}]`, el).focus(); } if (a === 'dir') { stDir = b.dataset.k; more = 15; draw(); $(`[data-act=dir][data-k="${stDir}"]`, el)?.focus({ preventScroll: true }); } if (a === 'more') { more += 20; fill(); }
+      if (a === 'tab') { stTab = b.dataset.k; draw(); $(`[data-act=tab][data-k=${stTab}]`, el).focus(); } if (a === 'dir') { stDir = b.dataset.k; more = 15; draw(); $(`[data-act=dir][data-k="${stDir}"]`, el)?.focus({ preventScroll: true }); } if (a === 'more') { more += 20; fill(); } if (a === 'early') { early += 10; fill(); }
       if (a === 'pf') { stPf = b.dataset.k; more = 15; fill(); $(`[data-act=pf][data-k="${stPf}"]`, el)?.focus({ preventScroll: true }); }
       if (a === 'allday') allTrains(ctx, `Trains at ${p.name}`, { from: p.members, keep: l => !stDir || side(l) === stDir });
       if (a === 'fromhere') choosePlace('Where to?', q => { location.hash = `#/go/${p.code}/${q.code}`; }, p);
@@ -120,7 +120,7 @@ export function stationView(ctx, [code]) {
     },
   };
 }
-const HUBS = ['CSMT', 'DR', 'DDR', 'MMCT', 'BVI', 'ADH', 'TNA', 'KYN', 'PNVL', 'BSR', 'VR', 'PLG', 'BOR', 'DRD', 'KJT', 'KSRA', 'DIVA', 'BUD', 'DI'];
+const HUBS = ['CSMT', 'LTT', 'BDTS', 'DR', 'DDR', 'MMCT', 'BVI', 'ADH', 'TNA', 'KYN', 'PNVL', 'BSR', 'VR', 'PLG', 'BOR', 'DRD', 'KJT', 'KSRA', 'DIVA', 'BUD', 'DI'];
 
 // ── a line and its stations ─────────────────────────────────────────────
 export function lineView(ctx, [id, br = '0']) {

@@ -20,7 +20,7 @@ if (!STYLE_KEYS.includes(s.world)) s.world = null;   // a style from an older ve
 if (![0, 1, 2].includes(s.size)) s.size = 0;
 export const store = s; Object.defineProperty(s, 'pfv', { value: 0, writable: true, enumerable: false });   // goes up when platforms are learnt
 export function save(change) { Object.assign(s, change); try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage full or blocked: keep working in memory */ } }
-export function wipe() { try { localStorage.removeItem(KEY); localStorage.removeItem(PF); } catch { /* nothing stored */ } }
+export function wipe() { try { localStorage.removeItem(KEY); localStorage.removeItem(PF); localStorage.removeItem('traintrack2-late'); } catch { /* nothing stored */ } }
 export function remember(code) { save({ recent: [code, ...s.recent.filter(c => c !== code)].slice(0, 6) }); }
 export function rememberTrip(a, b) { save({ from: a, to: b, trips: [[a, b], ...s.trips.filter(t => !(t[0] === a && t[1] === b))].slice(0, 5) }); }
 
