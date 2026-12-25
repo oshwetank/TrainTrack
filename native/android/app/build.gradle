@@ -12,8 +12,8 @@ android {
         applicationId "in.oshwetank.traintrack"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 60400
-        versionName "6.4.0"
+        versionCode 60401
+        versionName "6.4.1"
         aaptOptions {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }

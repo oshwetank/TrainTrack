@@ -72,6 +72,7 @@ addEventListener('hashchange', () => { if (!ctx.net) return; const c = cityOf(lo
 addEventListener('online', () => { live.next = 0; if (ctx.net) tick(); }); addEventListener('offline', () => { if (ctx.net) tick(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && ctx.net) report(now(), true); if (!document.hidden && ctx.net) { wake(); resumeGps(ctx); tick(); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
+addEventListener('style', theme);                 // chosen on the way out of Settings
 let lit = 0;
 function tick() { safely(() => { rideWatch(ctx); view?.tick?.(); }); if (++lit % 60 === 0) theme(); else if (lit < 5) icons(); }
 const doors = () => { const d = $('#doors'); if (!d) return; requestAnimationFrame(() => d.classList.add('open')); setTimeout(() => d.remove(), 800); };

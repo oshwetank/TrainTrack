@@ -193,19 +193,25 @@ export class Net {
     const f = this.lines[line].freq; if (f.times) return null; const m = ((abs % DAY) + DAY) % DAY, weekday = ![0, 6].includes(dowOf(dayOf(abs)));
     return weekday && ((m >= 480 && m < 660) || (m >= 1020 && m < 1260)) ? f.peak : f.off;
   }
-  metroAt(line, dir, abs) {
-    const d = this.metro.find(x => x[0].line === line)[dir], m = ((abs % DAY) + DAY) % DAY;
-    const F = this.lines[line].freq, off = !!(F.offDays?.includes(dowOf(dayOf(abs))) || F.offMonths?.includes(dateOf(dayOf(abs)).getUTCMonth() + 1));
-    return { off, open: !off && m >= d.first && m <= d.last, first: d.first, last: d.last, every: this.headway(line, abs) };
+  #rests(line, day) { const F = this.lines[line].freq; return !!(F.offDays?.includes(dowOf(day)) || F.offMonths?.includes(dateOf(day).getUTCMonth() + 1)); }
+  /* At station `s`, or where the line starts. The last train passes the later stations after midnight: that still belongs to the evening before. */
+  metroAt(line, dir, abs, s = -1) {
+    const d = this.metro.find(x => x[0].line === line)[dir], c = d.cum[d.full.indexOf(s)] || 0, day = dayOf(abs), m = abs - day * DAY, first = d.first + c, last = d.last + c;
+    const off = this.#rests(line, day), night = m + DAY <= last && !this.#rests(line, day - 1);
+    return { off: off && !night, open: night || (!off && m >= first && m <= last), first, last, every: this.headway(line, abs) };
   }
 
   /* The next departure of a metro or ferry from stop `i`, no earlier than `r`. A ferry with a printed
      timetable gives its real time; the others give the latest you should have to wait. */
   sail(d, i, r) {
-    const F = this.lines[d.line].freq; let day = dayOf(r); if (F.offDays?.includes(dowOf(day)) || F.offMonths?.includes(dateOf(day).getUTCMonth() + 1)) return Infinity;
-    if (d.times) { for (let n = 0; n < 2; n++, day++) { const t = d.times.find(x => day * DAY + x + d.cum[i] >= r); if (t !== undefined) return day * DAY + t + d.cum[i]; } return Infinity; }
-    const dep = Math.max(r + this.headway(d.line, r), day * DAY + d.first + d.cum[i]); return dep > day * DAY + d.last + d.cum[i] ? Infinity : dep;
+    let day = dayOf(r); if (!d.times) for (const q of [day - 1, day]) { const end = this.sailEnd(d, i, q); if (r <= end && !this.#rests(d.line, q)) return Math.max(end - d.last + d.first, Math.min(r + this.headway(d.line, r), end)); }
+    if (!d.times || this.#rests(d.line, day)) return Infinity;
+    for (let n = 0; n < 2; n++, day++) { const t = d.times.find(x => day * DAY + x + d.cum[i] >= r); if (t !== undefined) return day * DAY + t + d.cum[i]; } return Infinity;
   }
+  /* When the last metro of that day leaves stop `i`. Its time is published, so it is never guessed past. */
+  sailEnd(d, i, day) { return day * DAY + d.last + d.cum[i]; }
+  /* The last metro of the same evening as the one at `dep`. 0 for boats with printed times. */
+  lastSail(d, i, dep) { return d.times ? 0 : this.sailEnd(d, i, dayOf(dep - d.last - d.cum[i] + DAY - 1)); }
   // ── journeys with changes ────────────────────────────────────────────
   /* Round k finds the earliest arrival everywhere using at most k rides. */
   #rounds(src, t0, maxRides, avoid) {
@@ -233,10 +239,10 @@ export class Net {
       }
       for (const pair of this.metro) for (const d of pair) for (let i = 0; i < d.full.length - 1; i++) {
         const s = d.full[i], r = ready(s); if (r === Infinity) continue;
-        const h = this.headway(d.line, r), dep = this.sail(d, i, r); if (dep > end) continue;
+        const h = this.headway(d.line, r), dep = this.sail(d, i, r); if (dep > end) continue; const last = this.lastSail(d, i, dep);
         for (let j = i + 1; j < d.full.length; j++) {
           const t = dep + d.cum[j] - d.cum[i], z = d.full[j];
-          if (t < best[z] && t < at[z]) { at[z] = t; p[z] = { type: 'metro', line: d.line, dir: d.dir, a: i, b: j, from: s, to: z, dep, arr: t, every: h, end: d.full[d.full.length - 1] }; hit.add(z); }
+          if (t < best[z] && t < at[z]) { at[z] = t; p[z] = { type: 'metro', line: d.line, dir: d.dir, a: i, b: j, from: s, to: z, dep, arr: t, every: h, last, end: d.full[d.full.length - 1] }; hit.add(z); }
         }
       }
       for (const s of hit) best[s] = Math.min(best[s], at[s]);
@@ -260,7 +266,7 @@ export class Net {
       if (l.type === 'train') {
         const L = this.departures([l.from], l.dep, limit, [l.to]).filter(x => this.reaches(x) <= limit), alt = L.filter(x => this.reaches(x) <= limit - 3).pop();   // leave late, but keep 3 minutes in hand
         if (alt && this.leaves(alt) > this.leaves(l)) legs[i] = alt;
-      } else if (l.type !== 'metro' || l.every) { const d = limit - l.arr; if (d > 0) legs[i] = { ...l, dep: l.dep + d, arr: l.arr + d }; }
+      } else if (l.type !== 'metro' || l.every) { const d = Math.min(limit - l.arr, l.last ? l.last - l.dep : Infinity); if (d > 0) legs[i] = { ...l, dep: l.dep + d, arr: l.arr + d }; }
     }
     return legs;
   }
