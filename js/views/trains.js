@@ -1,6 +1,6 @@
 /* Trains between two stations: which platform, fast or slow, AC or not, where each one
    is, and the ones that have already gone (or should have, if they are not running late). */
-import { paceTag, esc, icon, $, T, TT, mins, plural, dateShort, trainCard, patch, set, sheet, toast, boardCard, header } from '../ui.js';
+import { paceTag, lateStrip, esc, icon, $, T, TT, mins, plural, dateShort, trainCard, patch, set, sheet, toast, boardCard, header } from '../ui.js';
 import { store, save, rememberTrip } from '../store.js';
 import { dayOf, dowOf, dateOf } from '../engine.js';
 import { planSvg } from '../plan.js';
@@ -16,7 +16,7 @@ const picked = { pace: null, kind: null };                                 // fi
 /* Split departures into gone and still to come, in the order they really run. */
 export function split(net, list, now) {
   const seen = list.map(l => ({ l, exp: l.dep + net.delay(l.tr, l.day), state: progress(net, l, now) }));
-  return { left: seen.filter(x => x.state === 'left' && now - x.exp < 45).sort((a, b) => b.exp - a.exp), ahead: seen.filter(x => x.state !== 'left').sort((a, b) => a.exp - b.exp) };
+  return { left: seen.filter(x => x.state === 'left' && now - x.exp < 170).sort((a, b) => b.exp - a.exp), ahead: seen.filter(x => x.state !== 'left').sort((a, b) => a.exp - b.exp) };
 }
 /* Stations to ask for a live board: yours, then others these trains pass, in case the server does not cover yours. */
 export const boards = (net, list, here) => { const own = here.map(s => net.stations[s].code), t = list[0]; if (!t) return own; const P = t.tr.pat.stops; return [net.stations[t.from].code, ...own, ...P.map((s, i) => [Math.abs(i - t.a), net.stations[s].code]).sort((a, b) => a[0] - b[0]).slice(1, 7).map(x => x[1])]; };
@@ -35,7 +35,7 @@ export function tripView(ctx, [a, b, hub, at]) {
     const n = note();
     el.innerHTML = `<div class="sky">${header(`${esc(f.name)} <span aria-label="to">→</span> ${esc(t.name)}`, `<span data-clock></span>`, `<button class="icon" data-act="swap" aria-label="Swap direction">${icon('swap')}</button><button class="icon" data-act="save" aria-pressed="${isSaved()}" aria-label="${isSaved() ? 'Remove from your routes' : 'Save to your routes'}">${icon('star').replace('class="i"', `class="i"${isSaved() ? ' style="fill:currentColor"' : ''}`)}</button>`, 'boardy')}</div>
       <div class="page"><div class="pad"><div class="chips" role="group" aria-label="Filter trains">${chips()}</div><div class="cols${direct ? '' : ' chain'}">${n ? `<p class="note warn">${icon('info')}<span>${n}</span></p>` : ''}
-      ${direct ? `<section class="cmain"><div data-left hidden><div class="bar"><h2>Already left</h2><button class="link" data-act="early">Show earlier</button></div><ul class="cards past"></ul></div>
+      ${direct ? `<section class="cmain"><div data-late></div><div data-left hidden><div class="bar"><h2>Already left</h2><button class="link" data-act="early">Show earlier</button></div><ul class="cards past"></ul></div>
         <div data-quick></div><div class="bar"><h2>${leaveAt === null ? 'Coming next' : `From ${TT(leaveAt)}`}</h2><span class="small muted" data-src></span></div><ul class="cards next"></ul><div data-none></div><div class="pair"><button class="btn" data-act="more" hidden>Show 10 more</button><button class="btn" data-act="allday">${icon('clock')}All trains, any day</button></div><p class="small muted" data-day></p></section>`
         : `<div class="ctop"><p class="small muted src" data-src></p><div data-top></div></div><ol class="line" data-legs></ol>`}<aside class="cside">${direct ? '<button class="gf alone" data-act="fare"></button><div data-plan></div>' : ''}<div data-bus></div>${windowHtml()}</aside></div></div></div>`;
     look(direct ? atPlatform(f, now) : way(f, t, now())); follow(el, now);
@@ -50,7 +50,7 @@ export function tripView(ctx, [a, b, hub, at]) {
     const { left, ahead } = leaveAt === null ? split(net, L, n) : { left: [], ahead: L.map(l => ({ l, exp: l.dep + net.delay(l.tr, l.day), state: l.dep < n ? progress(net, l, n) : 'ahead' })) };
     const reach = x => leaveAt !== null || !store.walk || x.exp >= n + store.walk, arr = x => x.l.arr + net.delay(x.l.tr, x.l.day), best = ahead.filter(reach).reduce((p, x) => !p || arr(x) < arr(p) ? x : p, null);
     let soonest = Infinity; const beat = new Map(); for (let i = ahead.length - 1; i >= 0; i--) { if (soonest < arr(ahead[i])) beat.set(ahead[i], soonest); soonest = Math.min(soonest, arr(ahead[i])); }
-    const past = $('[data-left]', el); past.hidden = !left.length; patch($('.past', el), left.slice(0, early).reverse().map(x => trainCard(x.l, n, { state: 'left' }))); $('[data-act=early]', el).hidden = left.length <= early;
+    set(el, '[data-late]', leaveAt === null ? lateStrip(ahead, n) : ''); const past = $('[data-left]', el); past.hidden = !left.length; patch($('.past', el), left.slice(0, early).reverse().map(x => trainCard(x.l, n, { state: 'left' }))); $('[data-act=early]', el).hidden = left.length <= early;
     // live trains to your stop that the timetable does not have
     const plain = leaveAt === null && !picked.pace && !picked.kind && live.board?.place === f ? live.extra.filter(r => r.goal === t && r.type !== 'departed' && r.exp > n - 3) : [];
     const cards = [...ahead.map(x => [x.exp, () => trainCard(x.l, n, { state: x.state, first: x === best, beaten: beat.get(x), soon: !reach(x) })]), ...plain.map(r => [r.exp, () => boardCard(r, n)])].sort((x, y) => x[0] - y[0]);

@@ -10,6 +10,9 @@ import android.net.Uri;
 import android.provider.Settings;
 import android.util.Base64;
 import androidx.activity.result.ActivityResult;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.IntentSenderRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.location.LocationManagerCompat;
@@ -19,12 +22,49 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.gms.common.api.ResolvableApiException;
+import com.google.android.gms.location.LocationRequest;
+import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.LocationSettingsRequest;
+import com.google.android.gms.location.Priority;
 import java.io.File;
 import java.io.FileOutputStream;
 
 /* What a web page cannot do by itself: see and open the phone's location switch, and send a picture. */
 @CapacitorPlugin(name = "Phone")
 public class PhonePlugin extends Plugin {
+    private ActivityResultLauncher<IntentSenderRequest> dialog;
+    private PluginCall waiting;
+
+    @Override
+    public void load() {
+        dialog = bridge.registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(), result -> {
+            PluginCall call = waiting;
+            waiting = null;
+            if (call != null) location(call);
+        });
+    }
+
+    /* The phone's own "Turn on location?" question. One tap, and the person never leaves the app. */
+    @PluginMethod
+    public void turnOnLocation(PluginCall call) {
+        LocationRequest want = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5000).build();
+        LocationSettingsRequest ask = new LocationSettingsRequest.Builder().addLocationRequest(want).setAlwaysShow(true).build();
+        LocationServices.getSettingsClient(getContext()).checkLocationSettings(ask).addOnSuccessListener(ok -> location(call)).addOnFailureListener(e -> {
+            if (!(e instanceof ResolvableApiException) || waiting != null) {
+                call.reject("No dialog on this phone");
+                return;
+            }
+            waiting = call;
+            try {
+                dialog.launch(new IntentSenderRequest.Builder(((ResolvableApiException) e).getResolution()).build());
+            } catch (Exception x) {
+                waiting = null;
+                call.reject("The dialog could not be opened");
+            }
+        });
+    }
+
     private boolean allowed(String permission) {
         return ContextCompat.checkSelfPermission(getContext(), permission) == PackageManager.PERMISSION_GRANTED;
     }

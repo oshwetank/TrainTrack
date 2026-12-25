@@ -1,4 +1,4 @@
-# Security check, 24 December 2026 (version 5.0.0, checked again for 6.0.0, 6.1.0 and 6.2.0)
+# Security check, 24 December 2026 (version 5.0.0, checked again for 6.0.0, 6.1.0, 6.2.0 and 6.3.0)
 
 Looked at: every place the app writes to the screen, saved data, addresses, the live answers, the server, the Android and iPhone projects, their packages, and all 88 past commits for leaked keys. This was a review by the app's builder, not by an outside firm.
 
@@ -53,3 +53,9 @@ This is good practice for a company product. It is not a certificate: ISO 27001,
 ## Stress test
 
 `node tests/stress.cjs` runs: random tappers with a failing network, 404 damaged live answers, 60 starts with hostile saved data, 29 strange addresses, every hour, new year and leap day, a server that hangs or sends 300 MB, 480 screens in a row for memory, 80 style changes on a phone six times slower, and all screens in all eleven styles from 280 to 1,920 px. Never run it against the real live server.
+
+## New in 6.3.0
+- The live server can hold a second supplier's key (`RAILCORE_API_KEY`, a Worker secret). Each key is sent only to its own supplier. The second source has its own daily limit, 90 questions, and is asked only when the first cannot answer. Tested in `tests/proxy.test.mjs`.
+- City files and the trains of all India come from the app's own address. The content rules of the page did not change.
+- The last delays heard are kept on the phone for a short time (`traintrack2-late`). "Erase my data" and switching live trains off remove them.
+- On Android, Google Play services shows the question that switches location on. The app gets back only yes or no.

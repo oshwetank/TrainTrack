@@ -34,7 +34,7 @@ Everything that can be prepared without your accounts is in this repository. Rul
 >
 > • Trips with a change made clear: five next trains for each part, and the minutes you have to spare
 > • Tap a platform to see its next trains, with a plan of the station
-> • Mumbai locals on the Western, Central, Harbour, Trans-Harbour and Uran lines, metro, monorail and ferries, bus numbers near stations, and outstation trains
+> • Mumbai locals on the Western, Central, Harbour, Trans-Harbour and Uran lines, metro and ferries, bus numbers near stations, and outstation trains
 > • Choose a train, watch it move between stations, and be told when to get off while the app is open
 > • Ladies, Divyang and first class coaches, where the information is known
 > • Live delays and platforms where a live report exists. Without one, the app says that the time is from the timetable
@@ -46,7 +46,7 @@ Everything that can be prepared without your accounts is in this repository. Rul
 > • Eleven styles: Rajasthani miniature, truck art, comic heroes of Mumbai's own (Dabba Dash, Signal Didi and Patang), and three clean ones with no pictures
 > • No account, no adverts, no tracking
 >
-> TrainTrack is independent. It is not made by, or linked to, Indian Railways, Mumbai Metro or any government body. Timetables come from published railway documents. Check station boards before you travel.
+> TrainTrack is independent. It is not made by, or linked to, Indian Railways, any metro company or any government body. Timetables come from published railway documents. Check station boards before you travel.
 
 **Category:** Maps & Navigation (Play), Navigation (Apple). **Keywords (Apple):** mumbai,local,train,metro,timetable,western,central,harbour,railway,platform,live,offline
 
@@ -58,7 +58,7 @@ Everything that can be prepared without your accounts is in this repository. Rul
 
 | Question | Answer |
 |---|---|
-| Data collected or shared (Play Data safety, Apple App Privacy) | One item: the PNR, only when the user asks for its status. Play: "Other info", optional, for app functionality, processed for a short time, shared with the data supplier at the user's request. Apple: "Other data", app functionality, not linked to the user, not for tracking. Nothing else: location is used on the phone only, and a station code or train number is not linked to a person or kept |
+| Data collected or shared (Play Data safety, Apple App Privacy) | One item: the PNR, only when the user asks for its status. Play: "Other info", optional, for app functionality, processed for a short time, shared with a data supplier at the user's request. Apple: "Other data", app functionality, not linked to the user, not for tracking. Nothing else: location is used on the phone only, and a station code or train number is not linked to a person or kept |
 | Notifications | Only reminders for a ticket, after the user turns them on |
 | Data encrypted in transit | Yes |
 | Can users delete their data | Yes, in Settings |

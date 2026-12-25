@@ -13,6 +13,10 @@ const kmOf = (net, l) => l.type === 'train' ? l.tr.pat.km[l.tr.pat.stopAt[l.b]] 
 
 /* `rides`: the legs you pay for. */
 export function fare(net, rides) {
+  const F = net.city?.fare; if (F) {                                       // another city: one ticket by distance; some lines sell their own
+    const L = r => net.lines[r.line], one = rides.filter(r => !L(r).own), km = one.reduce((s, r) => s + kmOf(net, r), 0), p = step(F, km), price = one.length ? [p, p] : null;
+    return { rail: null, total: price, parts: [...(price ? [{ name: [...new Set(one.map(r => L(r).name.replace(/ to .*|, new.*/, '')))].join(', '), price }] : []), ...rides.filter(r => L(r).own).map(r => ({ name: L(r).name, price: null }))] };
+  }
   let km = 0, extra = false; const parts = [];
   for (const l of rides) {
     if (l.type === 'train') { km += kmOf(net, l); extra ||= navi(net.stations[l.from]) || navi(net.stations[l.to]); continue; }
@@ -21,6 +25,6 @@ export function fare(net, rides) {
   let rail = null; if (km) { const more = v => extra ? [v, v + 5] : [v, v], f = step(FIRST, km); rail = { km, second: more(step(II, km)), first: f && [f[0], f[1] + (extra && f[1] ? 5 : 0)], ac: more(step(AC, km)) }; }
   const total = parts.reduce((s, p) => add(s, p.price), rail ? rail.second : [0, 0]); return { rail, parts, total };
 }
-export const rupees = ([a, b]) => a === b ? `₹${a}` : `₹${a} to ₹${b}`;
+export const rupees = p => !p ? 'Own ticket' : (([a, b]) => a === b ? `₹${a}` : `₹${a} to ₹${b}`)(p);
 /* BEST, from 9 May 2025, by distance. */
 export const busFare = km => `₹${step([[5, 10], [10, 15], [15, 20], [20, 30], [99, 60]], km)}`;

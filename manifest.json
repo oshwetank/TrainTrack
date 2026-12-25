@@ -1,7 +1,7 @@
 {
   "name": "TrainTrack",
   "short_name": "TrainTrack",
-  "description": "Mumbai locals, metro and outstation trains in one light app that works offline. See your next train and where it should be now.",
+  "description": "Mumbai locals, the metros of Mumbai, Delhi and Bengaluru, and trains across India in one light app that works offline. See your next train and where it should be now.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

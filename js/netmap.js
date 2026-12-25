@@ -39,6 +39,21 @@ const TWIN = new Set([127, 135, 136, 173, 192, 194, 198, 202]);
 /* The sea, the harbour and Thane creek: one coast, drawn at the same angles as the lines. */
 const SEA = 'M-2500 -1500H170V110L130 150V380L44 466V720L64 740V1190L84 1210V1276L124 1316H520L604 1232V1176L706 1074V1046L806 946V618L822 602L838 618V952L968 1082V1310L1000 1342V2900H-2500Z';
 
+/* Another city: the stations stand where they really are, with the crowded middle opened up, and each name takes the side with most room. */
+function auto(net) {
+  const U = net.stations.filter(s => s.lines.length), mid = k => U.map(s => s[k]).sort((a, b) => a - b)[U.length >> 1], la = mid('lat'), lo = mid('lon'), c = Math.cos(la * Math.PI / 180);
+  const P = new Map(U.map(s => { const x = (s.lon - lo) * c, y = la - s.lat, r = Math.hypot(x, y) || 1e-9, f = r ** .74 / r; return [s.i, [x * f, y * f]]; })), gaps = net.lines.flatMap(l => l.br[0].slice(1).map((s, i) => { const a = P.get(s), b = P.get(l.br[0][i]); return Math.hypot(a[0] - b[0], a[1] - b[1]); })).sort((a, b) => a - b);
+  const V = [...P.values()], k = 44 / gaps[gaps.length >> 1], x0 = Math.min(...V.map(p => p[0])), y0 = Math.min(...V.map(p => p[1])), at = i => { const p = P.get(i); return [(p[0] - x0) * k + 150, (p[1] - y0) * k + 110]; };
+  const W = (Math.max(...V.map(p => p[0])) - x0) * k + 330, H = (Math.max(...V.map(p => p[1])) - y0) * k + 220, B = net.lines.flatMap(l => l.br.map((ids, q) => ({ line: l, k: q, pts: ids.map(s => { const [x, y] = at(s); return { s, x, y }; }) })));
+  const big = new Set(), side = {}, room = new Map(), put = (x, y, w) => { const q = `${Math.round(x / 11)},${Math.round(y / 11)}`; room.set(q, (room.get(q) || 0) + w); }, twin = new Set();
+  B.forEach(b => { big.add(b.pts[0].s); big.add(b.pts.at(-1).s); b.pts.forEach((p, i) => { put(p.x, p.y, 3); const o = b.pts[i - 1]; if (o) for (let t = .1; t < 1; t += .1) put(o.x + (p.x - o.x) * t, o.y + (p.y - o.y) * t, 1); }); });
+  net.city.pop.forEach(q => big.add(net.place(q).i)); net.places.forEach(p => p.members.slice(1).forEach(m => { twin.add(m); if (big.has(m)) big.add(p.i); }));
+  const way = { r: [1, 0], l: [-1, 0], u: [.77, -.64], d: [.77, .64], v: [.39, -.92], w: [.41, .91] }, order = [...U].sort((a, b) => big.has(b.i) - big.has(a.i));
+  for (const s of order) { const [x, y] = at(s.i), n = s.name.replace(/ \(.*\)/, '').length * (big.has(s.i) ? 8.4 : 6.4); let best = null; for (const d in way) { const [a, b] = way[d], q = []; for (let t = 14; t < 16 + n; t += 8) q.push([x + a * t, y + b * t]); const v = q.reduce((m, [i, j]) => m + (room.get(`${Math.round(i / 11)},${Math.round(j / 11)}`) || 0), 'rl'.includes(d) ? 0 : 2.5); if (!best || v < best.v) best = { v, d, q }; } side[s.i] = best.d; if (!twin.has(s.i)) best.q.forEach(([i, j]) => { put(i, j, 3); put(i, j - 7, 2); put(i, j + 7, 2); }); }
+  return { B, W, H, OUT: [90, W - 90], side, big, twin };
+}
+/* The stations a first look should show. */
+export const area = (net, small) => net.city?.code ? net.city.pop.slice(0, small ? 5 : 8).map(c => net.place(c).i) : small ? [0, 21, 49, 99] : [0, 28, 137, 60, 108];
 /* Every branch as a list of points, some of them stations. */
 function lay(net) {
   return net.lines.filter(l => LAY[l.id]).flatMap(l => l.br.map((ids, k) => {
@@ -64,38 +79,38 @@ function draw(P, r = 14) {
 function part(B, line, a, b) { for (const q of B) { if (q.line.i !== line) continue; const i = q.pts.findIndex(p => p.s === a), j = q.pts.findIndex(p => p.s === b); if (i >= 0 && j >= 0) return q.pts.slice(Math.min(i, j), Math.max(i, j) + 1); } return null; }
 
 let made; export function shape(net) {
-  if (made) return made; const B = lay(net), at = new Map();
+  if (made) return made; const own = net.city?.code ? auto(net) : { B: lay(net), W, H, OUT, side: SIDE, big: BIG, twin: TWIN, sea: SEA }, { B } = own, at = new Map();
   B.forEach(b => b.pts.forEach(p => { if (p.s === undefined) return; const o = at.get(p.s) || at.set(p.s, []).get(p.s); if (!o.some(q => Math.hypot(q.x - p.x, q.y - p.y) < 2)) o.push({ x: p.x, y: p.y }); }));
   const S = [...at].map(([s, P]) => { const xs = P.map(p => p.x), ys = P.map(p => p.y), x = (Math.min(...xs) + Math.max(...xs)) / 2, y = (Math.min(...ys) + Math.max(...ys)) / 2; let far = [P[0], P[0]], d = 0; P.forEach(p => P.forEach(q => { const h = Math.hypot(p.x - q.x, p.y - q.y); if (h > d) { d = h; far = [p, q]; } })); return { s, x, y, far, wide: Math.max(...xs) - x, st: net.stations[s] }; });
-  return made = { B, S, by: new Map(S.map(o => [o.s, o])) };
+  return made = { ...own, S, by: new Map(S.map(o => [o.s, o])) };
 }
 export function mapSvg(net) {
-  const { B, S, by } = shape(net), rail = l => l.mode === 'rail';
+  const { B, S, by, side: SIDE, big: BIG, twin: TWIN, sea } = shape(net), rail = l => l.mode === 'rail';
   const label = o => {
     if (TWIN.has(o.s)) return ''; const g = 11 + o.wide + (o.far[0].y !== o.far[1].y ? 4 : 0), big = BIG.has(o.s), n = o.st.name.replace(/ \(.*\)/, '').replace('Western Express Highway', 'W. E. Highway').replace('Guru Tegh Bahadur Nagar', 'GTB Nagar').replace('Jagannath Shankar Sheth', 'J. Shankar Sheth');
     const [x, y, a, t] = { r: [o.x + g, o.y, 'start', 0], l: [o.x - g, o.y, 'end', 0], u: [o.x + 5, o.y - 10, 'start', -40], d: [o.x + 4, o.y + 11, 'start', 40], b: [o.x, o.y + 21, 'middle', 0], n: [o.x + g, o.y - 13, 'start', 0], e: [o.x + 11, o.y + 15, 'start', 0], v: [o.x + 4, o.y - 10, 'start', -67], c: [o.x - 9, o.y + 24, 'middle', 0], w: [o.x + 3, o.y + 11, 'start', 66] }[SIDE[o.s]];
     const sd = SIDE[o.s] === 'l' ? ' l' : 'bc'.includes(SIDE[o.s]) ? ' b' : ''; return `<g class="ml${sd}${big ? ' big' : ''}${o.st.lines.some(l => rail(net.lines[l])) ? '' : ' met'}" data-s="${o.s}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})${t ? ` rotate(${t})` : ''}"><text text-anchor="${a}" dy=".34em">${esc(n)}</text></g>`;
   };
   const walks = net.stations.flatMap((st, a) => (net.walks[a] || []).filter(([b, m]) => a < b && m <= 8 && by.has(a) && by.has(b)).map(([b]) => [by.get(a), by.get(b)])).filter(([p, q]) => Math.hypot(p.x - q.x, p.y - q.y) > 4);
-  return `<svg class="nsvg" role="img" aria-label="Map of Mumbai's local and metro lines. The same stations are listed under Stations."><g class="world"><path class="water" d="${SEA}"/><text class="wname" transform="translate(18 600) rotate(-90)">Arabian Sea</text><text class="wname" x="800" y="1190">Harbour</text>
+  return `<svg class="nsvg" role="img" aria-label="Map of the lines of ${esc(net.city?.name || 'Mumbai')}. The same stations are listed under Stations."><g class="world">${sea ? `<path class="water" d="${sea}"/><text class="wname" transform="translate(18 600) rotate(-90)">Arabian Sea</text><text class="wname" x="800" y="1190">Harbour</text>` : ''}
     <g class="walks">${walks.map(([p, q]) => `<path d="M${p.x} ${p.y}L${q.x} ${q.y}"/>`).join('')}</g>
     <g class="lines">${[...B].sort((a, b) => rail(b.line) - rail(a.line)).map(b => `<path class="ln ${b.line.mode}" data-l="${b.line.i}" style="--c:${b.line.color}" d="${draw(b.pts)}"/>`).join('')}</g><g class="over"></g>
-    <g class="dots">${S.map(o => { const n = o.st.lines.length, met = !o.st.lines.some(l => rail(net.lines[l])); return `<g class="ms${n > 1 || BIG.has(o.s) ? ' x' : ''}${met ? ' met' : ''}" data-s="${o.s}" style="--c:${net.lines[o.st.lines[0]].color}"><path class="o" d="M${o.far[0].x.toFixed(1)} ${o.far[0].y.toFixed(1)}L${(o.far[1].x + .01).toFixed(2)} ${o.far[1].y.toFixed(1)}"/><path class="n" d="M${o.far[0].x.toFixed(1)} ${o.far[0].y.toFixed(1)}L${(o.far[1].x + .01).toFixed(2)} ${o.far[1].y.toFixed(1)}"/></g>`; }).join('')}</g><g class="pins"></g><g class="names">${S.map(label).join('')}</g></g></svg>`;
+    <g class="dots">${S.map(o => { const n = new Set(o.st.lines.map(l => sea ? l : net.lines[l].color)).size, met = !o.st.lines.some(l => rail(net.lines[l])); return `<g class="ms${n > 1 || BIG.has(o.s) ? ' x' : ''}${met ? ' met' : ''}" data-s="${o.s}" style="--c:${net.lines[o.st.lines[0]].color}"><path class="o" d="M${o.far[0].x.toFixed(1)} ${o.far[0].y.toFixed(1)}L${(o.far[1].x + .01).toFixed(2)} ${o.far[1].y.toFixed(1)}"/><path class="n" d="M${o.far[0].x.toFixed(1)} ${o.far[0].y.toFixed(1)}L${(o.far[1].x + .01).toFixed(2)} ${o.far[1].y.toFixed(1)}"/></g>`; }).join('')}</g><g class="pins"></g><g class="names">${S.map(label).join('')}</g></g></svg>`;
 }
 
 /* Puts the map in a box and lets a finger or a mouse move it. `pick(place)` is called when a station is chosen.
    `page`: the map is the whole screen, so the wheel always zooms. */
 export function railMap(box, net, { pick, page = false, legend = true } = {}) {
-  box.classList.add('nmap'); const lines = net.lines.filter(l => LAY[l.id]);
-  box.innerHTML = `${legend ? `<div class="mkey" role="group" aria-label="Show one line">${lines.map(l => `<button data-l="${l.i}" aria-pressed="false" style="--c:${l.color}"><i${l.mode === 'metro' ? ' class="thin"' : ''}></i>${esc(l.name.replace(' Metro', ''))}</button>`).join('')}</div>` : ''}<div class="mview">${mapSvg(net)}<div class="mzoom"><button data-z="1" aria-label="Zoom in">+</button><button data-z="-1" aria-label="Zoom out">−</button><button data-z="0" aria-label="Show the whole map">${icon('fit')}</button></div><div class="mcard" hidden></div></div>`; const view = box.querySelector('.mview');
-  const svg = box.querySelector('svg'), G = svg.querySelector('.world'), over = svg.querySelector('.over'), pins = svg.querySelector('.pins'), card = box.querySelector('.mcard'), { B, S, by } = shape(net); let k = 1, x = 0, y = 0, w = 0, h = 0, raf = 0, ease = 0, live = page, goal = null, only = null, was = 0;
+  box.classList.add('nmap'); const own = net.city?.code, lines = net.lines.filter(l => own ? l.mode !== 'ferry' : LAY[l.id]);
+  box.innerHTML = `${legend ? `<div class="mkey" role="group" aria-label="Show one line">${lines.map(l => `<button data-l="${l.i}" aria-pressed="false" style="--c:${l.color}"><i${l.mode === 'metro' ? ' class="thin"' : ''}></i>${esc(own ? l.name : l.name.replace(' Metro', ''))}</button>`).join('')}</div>` : ''}<div class="mview">${mapSvg(net)}<div class="mzoom"><button data-z="1" aria-label="Zoom in">+</button><button data-z="-1" aria-label="Zoom out">−</button><button data-z="0" aria-label="Show the whole map">${icon('fit')}</button></div><div class="mcard" hidden></div></div>`; const view = box.querySelector('.mview');
+  const svg = box.querySelector('svg'), G = svg.querySelector('.world'), over = svg.querySelector('.over'), pins = svg.querySelector('.pins'), card = box.querySelector('.mcard'), { B, S, by, W, H, OUT } = shape(net); let k = 1, x = 0, y = 0, w = 0, h = 0, raf = 0, ease = 0, live = page, goal = null, only = null, was = 0;
   const lo = () => Math.min(w / W, h / H) * .92, hi = 2.6;
   const put = () => { raf = 0; G.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${k.toFixed(4)})`); if (Math.abs(was - k) > .001) { was = k; svg.style.setProperty('--k', (1 / k).toFixed(4)); svg.classList.toggle('near', k >= .72); svg.classList.toggle('far', k < .5); } };
   const keep = () => { k = Math.max(lo(), Math.min(hi, k)); const mx = w * .4, my = h * .4; x = Math.min(w - mx, Math.max(mx - W * k, x)); y = Math.min(h - my, Math.max(my - H * k, y)); raf ||= requestAnimationFrame(put); };
   const zoom = (f, px = w / 2, py = h / 2) => { const n = Math.max(lo(), Math.min(hi, k * f)); x = px - (px - x) * n / k; y = py - (py - y) * n / k; k = n; keep(); };
   function fly(nk, nx, ny) { cancelAnimationFrame(ease); if (reduced() || !was) { k = nk; x = nx; y = ny; keep(); return; } const a = [k, x, y], t0 = performance.now(); const go = t => { const p = Math.min(1, (t - t0) / 420), e = 1 - (1 - p) ** 3; k = a[0] + (nk - a[0]) * e; x = a[1] + (nx - a[1]) * e; y = a[2] + (ny - a[2]) * e; put(); if (p < 1) ease = requestAnimationFrame(go); }; ease = requestAnimationFrame(go); }
   /* Bring these stations into view, with room for their names. */
-  function show(ids, most = 1.25) { goal = [ids, most]; if (!w) return; const P = ids ? ids.map(i => by.get(i)).filter(Boolean) : null; const a = P?.length ? [Math.min(...P.map(p => p.x)) - 60, Math.min(...P.map(p => p.y)) - 50, Math.max(...P.map(p => p.x)) + 130, Math.max(...P.map(p => p.y)) + 50] : [OUT[0] - 60, 30, 1390, 1290], n = Math.min(most, w / (a[2] - a[0]), h / (a[3] - a[1])); fly(n, w / 2 - (a[0] + a[2]) / 2 * n, h / 2 - (a[1] + a[3]) / 2 * n); }
+  function show(ids, most = 1.25) { goal = [ids, most]; if (!w) return; const P = ids ? ids.map(i => by.get(i)).filter(Boolean) : null; const a = P?.length ? [Math.min(...P.map(p => p.x)) - 60, Math.min(...P.map(p => p.y)) - 50, Math.max(...P.map(p => p.x)) + 130, Math.max(...P.map(p => p.y)) + 50] : [OUT[0] - 60, 30, W - 10, H - 10], n = Math.min(most, w / (a[2] - a[0]), h / (a[3] - a[1])); fly(n, w / 2 - (a[0] + a[2]) / 2 * n, h / 2 - (a[1] + a[3]) / 2 * n); }
   const fresh = new ResizeObserver(() => { const f = !w; w = view.clientWidth; h = view.clientHeight; if (f || goal) { was = f ? 0 : was; show(...(goal || [null])); } else keep(); }); fresh.observe(view);
   const spot = e => { const r = svg.getBoundingClientRect(), z = r.width / (w || 1); return [(e.clientX - r.left) / z, (e.clientY - r.top) / z]; };
   const held = new Map(); let moved = 0;

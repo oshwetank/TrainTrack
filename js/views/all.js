@@ -2,11 +2,11 @@
    that have gone. "Now" always brings you back. Used for whole trips, one leg, or one platform. */
 import { $, esc, icon, T, TT, dateShort, paceTag, lineAccent, trainHref, sheet, reduced, startOf, endOf } from '../ui.js';
 import { dayOf } from '../engine.js';
-import { platform, isLive, report } from '../live.js';
+import { platform, isLive, lastKnown, report } from '../live.js';
 
 const DAY = 1440, HOURS = 180;
 export function row(net, l, now, { note } = {}) {
-  const late = net.delay(l.tr, l.day), t = l.dep + late, left = t - now, gone = left < -.99, off = report(net, l.tr, l.day)?.cancelled, p = platform(net, l.tr, l.day, l.from), known = isLive(net, l.tr, l.day);
+  const late = net.delay(l.tr, l.day), t = l.dep + late, left = t - now, gone = left < -.99, off = report(net, l.tr, l.day)?.cancelled, p = platform(net, l.tr, l.day, l.from), known = isLive(net, l.tr, l.day) || !!lastKnown(net, l.tr, l.day);
   const when = off ? 'Cancelled' : gone ? left > -60 ? `${Math.max(1, Math.floor(-left))} min ago` : 'gone' : left < 1 ? 'now' : left < 60 ? `in ${Math.floor(left)} min` : '';
   return `<span class="t"><b>${T(t)}</b><small>${when || (t % DAY < 720 ? 'am' : 'pm')}</small></span><span class="mid"><span class="to">To ${esc(endOf(l.tr).name)}</span><span class="n">${paceTag(net.pace(l.tr, l.a, l.b))}${net.isAC(l.tr, l.day) ? '<span class="tag ac">AC</span>' : ''}${net.isLadies(l.tr, l.day) ? '<span class="tag ladies">Ladies only</span>' : ''}${known ? late > 0 ? `<span class="late">${late} min late</span>` : '<span class="ok">On time</span>' : ''}</span><span class="d">${note || (l.goal ? `Reaches ${esc(net.stations[l.to].name)} ${T(l.arr + late)}` : `From ${esc(startOf(l.tr).name)}`)}</span></span><span class="pn${p ? '' : ' none'}">${p ? `<small>Platform</small><b>${esc(p.n.replace(',', ' or '))}</b>` : ''}</span>`;
 }

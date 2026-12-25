@@ -1,11 +1,13 @@
 /* The engine against the real data files. Run: node --test tests/*.test.mjs */
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 import { Net, Outstation, MODE, clock, dowOf, dayOf } from '../js/engine.js';
-import { readBoard, readFar, readTrain, applyBoard, applyTrain, platform, progress, unseen, isLive, live, off } from '../js/live.js';
+import { readBoard, readFar, readTrain, applyBoard, applyTrain, platform, progress, unseen, isLive, live, off, recall, lastKnown } from '../js/live.js';
+import { doors, EARLY, HALT } from '../js/views/door.js';
 import { useNet, stopsLine, route, trainCard } from '../js/ui.js';
 import { split } from '../js/views/trains.js';
 import { coachPlan, outbound } from '../js/coaches.js';
 import { fare } from '../js/fares.js'; import { planSvg } from '../js/plan.js';
+import { shape, area } from '../js/netmap.js';
 const J = f => JSON.parse(fs.readFileSync(new URL(`../${f}`, import.meta.url)));
 const fresh = () => new Net(J('data/local.json'), J('data/geo.json')), net = fresh();
 const DAY = (y, m, d) => Math.floor(Date.UTC(y, m - 1, d) / 864e5), WED = DAY(2026, 12, 23), SAT = WED + 3, SUN = WED + 4;
@@ -123,4 +125,38 @@ test('a faster way with a change: Prabhadevi to Borivali by a fast train from Da
 });
 test('trains new since 1 September 2026 have no made-up number', () => {
   const L = net.trains.filter(t => !/^\d/.test(t.no) && t.no.startsWith('W')); assert.equal(L.length, 5); for (const t of L) assert.ok(net.notes[t.no] !== undefined || t.no === 'W2142');
+});
+/* 6.3.0: lateness that is remembered, and the whole trip */
+test('late: what was heard is remembered, said as old, and never called live', () => {
+  const kept = {}; globalThis.localStorage = { getItem: k => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; }, removeItem: k => { delete kept[k]; } };
+  try {
+    const n = full(), now = at(WED, 21, 3), t = n.trains.find(x => x.no === '90892'); off(n); useNet(n); applyBoard(n, readBoard(J('tests/fixtures/board-BVI.json')), now, 'BVI'); assert.ok(isLive(n, t, WED)); assert.equal(lastKnown(n, t, WED), null); const mins = n.delay(t, WED);
+    const m = full(); live.info.clear(); live.known.clear(); live.old.clear(); live.board = null; recall(m, now + 20); const t2 = m.trains[t.id]; assert.equal(m.delay(t2, WED), mins, 'the app counts on with the last lateness'); assert.ok(!isLive(m, t2, WED)); assert.equal(lastKnown(m, t2, WED).at, now);
+    live.known.clear(); live.old.clear(); m.delays.clear(); recall(m, at(WED + 1, 9)); assert.equal(m.delay(t2, WED), 0, 'yesterday’s lateness is not used');
+    kept['traintrack2-late'] = '{"v":"x","m":[["zz",1,2]]}'; assert.doesNotThrow(() => recall(m, now)); kept['traintrack2-late'] = '{bad'; assert.doesNotThrow(() => recall(m, now)); off(m);
+  } finally { delete globalThis.localStorage; }
+});
+test('whole trip: Mumbai station to an outstation train, always with time in hand', () => {
+  const n = full(), o = new Outstation(J('data/outstation.json')), from = at(WED, 16, 10), a = n.place('BVI'), L = doors(n, o, { a, b: null, A: [], B: ['New Delhi', 'Hazrat Nizamuddin'], from, until: from + 1440 }); assert.ok(L.length > 5);
+  for (const c of L.slice(0, 12)) { assert.ok(c.leave >= from && c.arr > c.dep); if (c.hub === a) continue; const w = n.lastWay(a, c.hub, c.dep - (c.i ? HALT : EARLY)); if (w) { assert.ok(w.arr <= c.dep - (c.i ? HALT : EARLY), c.t.no); assert.ok(w.dep >= from - 240); } }
+  const k = n.lastWay(n.place('BVI'), n.place('LTT'), at(WED, 21)); assert.equal(k.legs.at(-1).type, 'walk', 'Lokmanya Tilak Terminus is reached on foot or by auto'); assert.ok(n.lastWay(n.place('CCG'), n.place('CSMT'), at(WED, 8)).arr <= at(WED, 8));
+  const back = doors(n, o, { a: null, b: a, A: ['Pune Jn'], B: [], from, until: from + 1440 }); assert.ok(back.length); for (const c of back) assert.ok(c.reach > c.arr);
+});
+
+test('other cities: every station is on a line and reachable, and trips, fares and the map hold together', () => {
+  for (const id of ['delhi', 'bengaluru']) {
+    const p = J(`data/city/${id}.json`), n = new Net(p, p); n.city = p; assert.equal(new Set(p.st.map(s => s[0])).size, p.st.length); assert.ok(p.st.every(s => s[0].startsWith(`${p.code}-`)));
+    for (const l of n.lines) { const b = l.br[0], q = l.freq; assert.equal(q.run.length, b.length - 1, l.name); assert.ok(q.run.every(m => m > .5 && m < 9), l.name); assert.ok(q.peak <= q.off && q.off <= 15 && [...q.first, ...q.last].every(t => t > 240 && t < 1440), l.name); assert.ok(l.tip, l.name); }
+    assert.ok(n.stations.every(s => s.lines.length)); const seen = new Set([0]), go = [0]; while (go.length) { const s = go.pop(); for (const x of [...n.walks[s].map(w => w[0]), ...n.stations[s].lines.flatMap(l => n.lines[l].br[0])]) if (!seen.has(x)) { seen.add(x); go.push(x); } } assert.equal(seen.size, n.stations.length, 'all joined up');
+    for (const c of [...p.pop, ...p.tries.flat(), ...Object.values(p.hubs)]) assert.ok(n.place(c), c);
+    for (const [a, b] of p.tries) { const j = n.plan(n.place(a), n.place(b), at(WED, 9), 3); assert.ok(j.length, `${a} ${b}`); assert.ok(j[0].arr - j[0].dep < 110); const f = fare(n, j[0].rides); assert.ok(f.total === null || (f.total[0] >= 10 && f.total[0] <= 90)); }
+  }
+  const p = J('data/city/delhi.json'), n = new Net(p, p), f = x => n.places.find(q => q.name === x); n.city = p; const j = n.plan(f('Pari Chowk'), f('Rajiv Chowk'), at(WED, 9), 1)[0], c = fare(n, j.rides); assert.deepEqual(c.parts.map(x => [x.name, x.price]), [['Blue Line', [43, 43]], ['Aqua Line', null]]);
+  const M = shape(n); assert.equal(M.S.length, n.stations.length); assert.ok(M.S.every(o => o.x > 0 && o.x < M.W && o.y > 0 && o.y < M.H && M.side[o.s])); assert.ok(area(n).every(Number.isInteger));
+});
+test('all of India joins the trains already here, and a city’s own stations stand for the big ones', () => {
+  const o = new Outstation(J('data/outstation.json')), before = o.trains.length, x = o.byNo.get('12951'), names = x.stops.map(s => s.n); o.add(J('data/india.json')); assert.ok(o.trains.length > before + 8000); assert.deepEqual(o.byNo.get('12951').stops.map(s => s.n), names); assert.equal(o.byNo.size, o.trains.length); assert.equal(new Set(o.names.map(k => k[0])).size, o.names.length);
+  for (const t of o.trains) { assert.ok(t.stops.length > 1 && t.stops.every((s, i) => s.n && s.dep >= s.arr && (!i || s.arr >= t.stops[i - 1].dep)), t.no); }
+  for (const [a, b] of [['Patna Jn', 'Gaya Jn'], ['Howrah Jn', 'Barddhaman'], ['Lucknow', 'Kanpur Central']]) assert.ok(o.between([a], [b], at(WED, 0), at(WED + 1, 0)).length > 9, `${a} ${b}`);
+  const p = J('data/city/delhi.json'), n = new Net(p, p), d = new Outstation(J('data/outstation.json'), p.hubs); n.city = p; d.add(J('data/india.json')); assert.equal(d.byNo.get('12951').stops.at(-1).hub, p.hubs.NDLS); assert.equal(d.byNo.get('12951').stops[0].hub, ''); const f = n.places.find(q => q.name === 'Hauz Khas'), D = doors(n, d, { a: f, b: null, A: [], B: ['Agra Cantt'], from: at(WED, 9), until: at(WED, 21) }); assert.ok(D.length > 3); assert.ok(D.every(q => q.leave < q.dep && q.hub));
 });

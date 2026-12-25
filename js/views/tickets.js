@@ -6,6 +6,7 @@ import { dayOf, dateOf } from '../engine.js';
 import { askPnr, runs, refreshRun, ago } from '../live.js';
 import { share, farLink, download } from '../share.js';
 import { missing } from './pages.js';
+import { toStation, reachable } from './door.js';
 import { look, india, postcard, windowHtml, follow } from '../world/window.js';
 
 export const ticketOf = (no, day) => store.tickets.find(t => t.no === no && t.day === day);
@@ -86,13 +87,15 @@ export function ticketView(ctx, [id]) {
   const change = c => { put({ ...get(), ...c }); };
   /* The live answer has today's times. Put them on the ticket when they differ from the older timetable. */
   function times() { const t = get(), r = runs.get(t.no)?.run; if (!r) return; const i = r.stops.findIndex(s => s.c && s.c === t.from.c), j = r.stops.findIndex((s, k) => k > i && s.c && s.c === t.to.c); if (i < 0 || j < 0) return; const date = dayOf(t.dep), day = date - dayOf(r.stops[i].dep), dep = day * 1440 + r.stops[i].dep, arr = day * 1440 + r.stops[j].arr; if (dep !== t.dep || arr !== t.arr || !t.timed) { change({ day, dep, arr, timed: true, name: t.name || r.name }); if (get().remind) remind(get(), now()).catch(() => {}); } }
+  /* The stops of this ticket in the app's own timetable, when one end is in Mumbai. */
+  function ends(t) { const S = ctx.out?.byNo.get(t.no)?.stops; if (!S) return null; const i = S.findIndex(s => s.c && s.c === t.from.c), j = S.findIndex(s => s.c && s.c === t.to.c); return j > i && i >= 0 && reachable(ctx.net, ctx.out, t.no, i, j) ? { i, j, out: !!S[i].hub } : null; }
   function draw() {
     const t = get(), n = now(), s = state(t), over = t.arr < n, r = runs.get(t.no)?.run, live = r && r.day === t.day && !over ? r : null, native = !!bell();
     set(el, '[data-main]', `<article class="ticket"><div class="tkh"><span><b>${esc(t.name || 'Train')}</b><small>Train ${esc(t.no)}${t.cls ? `, class ${esc(t.cls)}` : ''}</small></span>${s ? `<span class="stat ${s[0]}">${s[1]}</span>` : ''}</div>
       <div class="tkr"><span><small>${dateShort(dayOf(t.dep))}</small><b>${t.timed ? T(t.dep) : '?'}</b><span>${esc(t.from.n)}</span></span><i aria-hidden="true">${t.timed ? mins(t.arr - t.dep) : ''}</i><span class="r"><small>${t.timed ? dateShort(dayOf(t.arr)) : ''}</small><b>${t.timed ? T(t.arr) : '?'}</b><span>${esc(t.to.n)}</span></span></div>
       <div class="tks">${t.seats.length ? t.seats.map((x, i) => `<span><small>${t.seats.length > 1 ? `Passenger ${i + 1}` : 'Seat'}</small><b>${esc(seat(x))}</b></span>`).join('') : '<span><small>Seat</small><b>Not added</b></span>'}${t.pnr ? `<button data-act="copypnr" aria-label="Copy PNR ${esc(t.pnr)}"><small>PNR, tap to copy</small><b>${esc(t.pnr)}</b></button>` : ''}</div></article>
       <p class="say">${over ? 'This trip is over.' : t.dep > n ? `Leaves in ${until(t.dep, n)}.` : live ? 'On the way.' : 'On the way, by timetable.'}${live && live.late !== null ? live.late > 0 ? ` <b class="late">${mins(live.late)} late</b>` : ' <b class="ok">On time</b>' : ''}</p>${t.pnr && !over ? `<p class="src">${t.seen ? `Status checked ${ago(t.seen, n)}. ${t.chart ? 'The chart is ready.' : 'The chart is not ready yet.'}` : 'Status not checked yet.'}</p>` : ''}
-      ${over ? '' : `<div class="acts"><a class="btn main" href="#/o/${esc(t.no)}/${t.day}${t.from.c && t.to.c ? `/${esc(t.from.c)}/${esc(t.to.c)}` : ''}">${icon('far')}Where is my train</a>${t.timed ? `<button class="btn" data-act="family">${icon('send')}Tell my family</button>` : ''}</div>`}
+      ${over ? '' : `<div class="acts"><a class="btn main" href="#/o/${esc(t.no)}/${t.day}${t.from.c && t.to.c ? `/${esc(t.from.c)}/${esc(t.to.c)}` : ''}">${icon('far')}Where is my train</a>${t.timed ? `<button class="btn" data-act="family">${icon('send')}Tell my family</button>` : ''}${ends(t) ? `<button class="btn" data-act="door">${icon('route')}${ends(t).out ? `How to get to ${esc(t.from.n)}` : `Onward from ${esc(t.to.n)}`}</button>` : ''}</div>`}
       <div class="rows opts">${over || !t.timed ? '' : native ? `<label class="set"><span><b>Remind me</b><p>${plan(t).filter(x => x[0] > n).map(x => `${dayName(dayOf(x[0]))} ${TT(x[0])}`).join(', ')}</p></span><input class="switch" type="checkbox" data-act="remind" ${t.remind ? 'checked' : ''}></label>` : `<button class="pick" data-act="remind"><span><b>Put it in my calendar</b><span class="small muted" style="display:block">With reminders the evening before, 3 hours before, and before you arrive</span></span>${icon('cal')}</button>`}
       ${t.pnr && !over ? `<button class="pick" data-act="check" ${busy ? 'disabled' : ''}><span><b>${busy ? 'Checking' : 'Check status again'}</b><span class="small muted" style="display:block">Seat, coach and chart</span></span>${icon('ticket')}</button>` : ''}
       <button class="pick" data-act="remove"><span><b>Remove this ticket</b></span>${icon('x')}</button></div>
@@ -104,12 +107,12 @@ export function ticketView(ctx, [id]) {
   return {
     title: 'My ticket', tab: 'out', up: '#/out',
     mount(e) {
-      el = e; const t = get(); el.innerHTML = `<div class="sky">${header('My ticket', `${esc(t.from.n)} to ${esc(t.to.n)}`)}</div><div class="page"><div class="pad narrow"><div class="stack" data-main></div>${windowHtml()}</div></div>`; look(india()); follow(el, now); draw(); ctx.settle?.();
+      el = e; const t = get(); el.innerHTML = `<div class="sky">${header('My ticket', `${esc(t.from.n)} to ${esc(t.to.n)}`)}</div><div class="page"><div class="pad narrow"><div class="stack" data-main></div>${windowHtml()}</div></div>`; look(india()); follow(el, now); draw(); ctx.settle?.(); if (!ctx.out) ctx.loadOut().then(() => { if (el.isConnected && get()) draw(); }, () => {});
       if (t.pnr && store.liveData && t.arr > now() && t.dep - now() < 2880 && now() - t.seen > 180 && !t.chart) check(true);
     },
     tick() { const t = get(); if (!t) return; if (!asked && t.arr > now() && t.dep - now() < 720) { asked = true; refreshRun(t.no, now(), t.day).then(() => { if (el.isConnected && get()) { times(); draw(); } }); } if (Math.floor(now()) !== this.m) { this.m = Math.floor(now()); draw(); } },
     act(a, b) {
-      const t = get(); if (!t) return; if (a === 'postcard') postcard(now()); if (a === 'check') check();
+      const t = get(); if (!t) return; if (a === 'postcard') postcard(now()); if (a === 'check') check(); if (a === 'door') { const e = ends(t); if (e) toStation(ctx, { no: t.no, day: t.day, ...e }); }
       if (a === 'copypnr') navigator.clipboard?.writeText(t.pnr).then(() => toast('PNR copied'), () => {});
       if (a === 'remind') { if (!bell()) { remind(t, now()); return; } if (!b.checked) { forget(t); change({ remind: false }); } else remind(t, now()).then(ok => { change({ remind: ok }); b.checked = ok; if (ok) toast('Reminders are on'); }, () => { b.checked = false; toast('Could not set the reminders.'); }); }
       if (a === 'family') { const n = now(), r = runs.get(t.no)?.run, live = r && r.day === t.day ? r : null, going = n >= t.dep && n < t.arr, late = live?.late || 0; share({ kind: 'blue', title: t.name || `Train ${t.no}`, sub: `Train ${t.no}`, from: t.from.n, to: t.to.n, dep: t.dep, arr: t.arr + late, going, f: going ? Math.max(0, Math.min(1, (n - late - t.dep) / (t.arr - t.dep || 1))) : 0, pos: going ? live?.near ? `Near ${live.near}` : 'On my way' : `Leaving ${dateLine(dayOf(t.dep))}`, note: live ? late > 0 ? `${mins(late)} late` : 'On time' : 'By timetable', link: farLink(t.no, t.day, t.from.c, t.to.c) }, n); }

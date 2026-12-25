@@ -43,3 +43,13 @@ Since 6.0.0, asked for by the owner:
 - Shared pictures are drawn on the phone in `js/share.js`. Links use stations and time (`#/w/FROM/TO/minute`), not train ids, because ids change with the timetable.
 - Western trains new since 1 September 2026 come from news reports: only their first and last times were published, so `tools/build_data.py` fills the stops from a like train and the app says so. Replace them when the official timetable is at hand.
 - `native/android/.../PhonePlugin.java`: location switch, settings screens and picture sharing. The iPhone app uses the browser's own ways.
+
+6.3.0:
+- The app remembers the last lateness it heard, also without internet (`known` in `js/live.js`), and says how old it is. Late trains stand in a strip above "Coming next".
+- `js/views/door.js` is the whole trip: local part, change, outstation train, or the other way round. 30 minutes in hand where a train starts, 20 where it calls.
+- Cities: `js/cities.js` lists them, `data/city/<id>.json` holds one each, in the shape of `local.json` plus its own fares, first stations and `hubs` (which of its stations stands for which big railway station). Built by `tools/build_cities.py`. To add one: a pack, a line in `CITIES`, its name in the checks in `js/store.js`. Changing city loads the app again. Codes start with the city's letters, so a link opens the right city.
+- Only Mumbai has local trains, live times, buses and platform plans. A city says how old its times are (`short`, `note`, `tip`). Never leave that out: the Delhi times are from early 2024.
+- The map of another city is worked out from the real places of the stations (`auto` in `js/netmap.js`).
+- `data/india.json` (640 KB zipped) holds every other train of India. It is fetched once, when somebody first looks for a far station, and kept by `sw.js` (`EXTRA`).
+- `proxy/backup.js` is the second live supplier. It turns answers into the first one's shape. Off until its key is set. Its field names come from the supplier's documents; it has not been tried with a real key.
+- Kolkata and Chennai suburban trains: no open timetable was found. Do not fill the gap with guesses.

@@ -1,6 +1,6 @@
 # TrainTrack
 
-Mumbai locals, metro, ferries, buses and outstation trains in one light app that works offline.
+Mumbai locals, metro, ferries and buses, the metros of Delhi NCR and Bengaluru, and trains between any two stations in India, in one light app that works offline.
 
 Open it at https://oshwetank.github.io/TrainTrack/ or install the APK from this repository. On an iPhone, iPad, Windows or Mac computer, open the address and choose Add to Home Screen or Install.
 

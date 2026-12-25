@@ -170,3 +170,43 @@ test('one address cannot try many ticket numbers', async () => {
   try { const ask = i => worker.fetch(new Request(`https://p/proxy/pnr/${2000000000 + i}`, { headers: { Origin: 'http://localhost:3737', 'CF-Connecting-IP': '9.9.9.9' } }), { RAILRADAR_API_KEY: 'k' }); const r = []; for (let i = 0; i < 8; i++) r.push(await ask(i));
     assert.equal(r[0].headers.get('Cache-Control'), 'no-store'); assert.deepEqual(r.map(x => x.status), [200, 200, 200, 200, 200, 429, 429, 429]); } finally { globalThis.fetch = old; }
 });
+
+/* ── The second source ─────────────────────────────────────────────────── */
+import { readBoard, readFar, readRun, askPnr } from '../js/live.js';
+const T = t => `2026-12-23T${t}:00+05:30`, OTHER = {
+  '/stations/BVI/live': { station_code: 'BVI', trains: [
+    { train_number: '90892', train_name: 'VR CCG LOCAL', source_station_code: 'VR', destination_station_code: 'CCG', scheduled_departure: T('20:40'), estimated_departure: T('20:52'), departure_delay_minutes: 12, timing_basis: 'live', platform_number: '5', start_date: '2026-12-23', status: 'ON_ROUTE' },
+    { train_number: '12951', train_name: 'MMCT NDLS RAJ', source_station_code: 'MMCT', destination_station_code: 'NDLS', scheduled_departure: T('17:22'), estimated_departure: T('17:22'), departure_delay_minutes: 0, timing_basis: 'scheduled', start_date: '2026-12-23', status: 'NOT_STARTED' }] },
+  '/trains/12951/live': { train_number: '12951', train_name: 'Mumbai Rajdhani', journey_date: '2026-12-23', status: 'RUNNING', delay_minutes: 7, last_reported_at: T('17:40'), current_station_code: 'BVI', current_station_name: 'Borivali', distance_covered_km: 30, stations: [
+    { sequence: 1, station_code: 'MMCT', station_name: 'Mumbai Central', stop_type: 'ORIGIN', scheduled_departure: T('17:00'), actual_departure: T('17:05'), has_departed: true, distance_km: 0, platform_number: '1' },
+    { sequence: 2, station_code: 'DDR', station_name: 'Dadar', stop_type: 'PASSING', is_stopping: false, scheduled_arrival: T('17:09'), distance_km: 6 },
+    { sequence: 3, station_code: 'BVI', station_name: 'Borivali', stop_type: 'HALT', scheduled_arrival: T('17:22'), scheduled_departure: T('17:24'), actual_departure: T('17:31'), has_departed: true, distance_km: 30 },
+    { sequence: 4, station_code: 'NDLS', station_name: 'New Delhi', stop_type: 'DESTINATION', scheduled_arrival: '2026-12-24T08:32:00+05:30', distance_km: 1384 }] },
+  '/pnr/1234567890': { train_number: '12951', train_name: 'Mumbai Rajdhani', journey_date: '2026-12-23', class_code: '3A', chart_prepared: true, from_station: { station_code: 'BVI', station_name: 'Borivali' }, to_station: { station_code: 'NDLS', station_name: 'New Delhi' }, passengers: [{ booking_status: 'WL/4', current_status: 'CNF', state: 'CONFIRMED', coach: 'B2', berth_number: 21, berth_type: 'LB' }] },
+};
+function two(first, more = {}) {
+  const calls = [], put = new Map(); let t = more.t || 0;
+  const fetchImpl = async (u, o) => { const b = u.startsWith('https://ir.railcore.tech/v1'); calls.push([b ? 'second' : 'first', o.headers]); if (!b) { const r = first(); if (r === 'dead') throw new TypeError('network'); return new Response(r === 200 ? '{"data":{"from":1}}' : null, { status: r }); } if (more.second) return new Response(null, { status: more.second }); const d = OTHER[new URL(u).pathname.replace('/v1', '')]; return new Response(d ? JSON.stringify({ success: true, data: d }) : null, { status: d ? 200 : 404 }); };
+  const storage = { get: async k => put.get(k), put: async (k, v) => { put.set(k, structuredClone(v)); } };
+  return { calls, who: () => calls.map(c => c[0]).join(), at: x => { t = x; }, gate: createGate({ fetchImpl, apiKey: 'one', backupKey: more.key ?? 'two', backupLimit: more.limit ?? 90, now: () => t, storage }) };
+}
+test('second source: silent while the first works, and for "not found"', async () => {
+  for (const s of [200, 404]) { const w = two(() => s); assert.equal((await w.gate.get('u', '/stations/BVI/live')).status, s); assert.equal(w.who(), 'first'); }
+});
+test('second source: steps in when the first is down, blocked or refusing, and each key goes only to its owner', async () => {
+  for (const s of [429, 500, 503, 401, 403, 'dead']) {
+    const w = two(() => s), a = await w.gate.get('u', '/stations/BVI/live'); assert.equal(a.status, 200, s); assert.equal(w.who(), 'first,second'); assert.equal(w.calls[0][1].Authorization, 'Bearer one'); assert.equal(JSON.stringify(w.calls[1][1]).includes('one'), false); assert.equal(w.calls[1][1]['X-RailCore-Key'], 'two');
+    assert.equal((await w.gate.get('u', '/stations/BVI/live')).cache, 'HIT'); await w.gate.get('u', '/trains/12951/live'); assert.equal(w.who(), 'first,second,second', 'does not knock on a closed door');
+  }
+});
+test('second source: when the first recovers it is used again; when both fail the first’s answer is given', async () => {
+  let s = 503; const w = two(() => s); await w.gate.get('u', '/stations/BVI/live'); s = 200; w.at(301_000); assert.match((await w.gate.get('u', '/trains/12951/live')).body, /from/); assert.equal(w.who(), 'first,second,first');
+  const x = two(() => 429, { second: 402 }), a = await x.gate.get('u', '/stations/BVI/live'); assert.equal(a.status, 429); assert.ok(a.retryAfter > 0); await x.gate.get('u', '/trains/12951/live'); assert.equal(x.who(), 'first,second', 'an empty second source is left alone');
+  const n = two(() => 503, { key: '' }); assert.equal((await n.gate.get('u', '/stations/BVI/live')).status, 503); assert.equal(n.who(), 'first'); const l = two(() => 429, { limit: 1 }); await l.gate.get('u', '/stations/BVI/live'); assert.equal((await l.gate.get('u', '/trains/12951/live')).status, 429);
+});
+test('second source: the app reads its board, train and ticket like the first one’s', async () => {
+  const w = two(() => 503), get = async k => JSON.parse((await w.gate.get('u', k)).body), b = await get('/stations/BVI/live'), L = readBoard(b), F = readFar(b);
+  assert.deepEqual([L[0].no, L[0].src, L[0].dst, L[0].sched, L[0].delay, L[0].platform], ['90892', 'VR', 'CCG', 1240, 12, '5']); assert.equal(F[0].no, '12951'); assert.equal(F[0].delay, null, 'a timetable time is never called on time');
+  const r = readRun(await get('/trains/12951/live'), 0); assert.deepEqual(r.stops.map(s => s.c), ['MMCT', 'BVI', 'NDLS']); assert.equal(r.late, 7); assert.equal(r.i, 1); assert.equal(r.running, true); assert.equal(r.stops[1].left, 1051); assert.equal(r.stops[2].arr, 1440 + 512);
+  const real = globalThis.fetch, p = await get('/pnr/1234567890'); globalThis.fetch = async () => new Response(JSON.stringify(p)); try { assert.deepEqual(await askPnr('1234567890'), { no: '12951', name: 'Mumbai Rajdhani', from: { c: 'BVI', n: 'Borivali' }, to: { c: 'NDLS', n: 'New Delhi' }, date: '2026-12-23', cls: '3A', chart: true, seats: [{ s: 'CNF', c: 'B2', b: '21', t: 'LB', ok: 1 }] }); } finally { globalThis.fetch = real; }
+});

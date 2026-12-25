@@ -11,7 +11,7 @@ const back = p => p.click('[data-act=back]');
 const cards = '.cards.next > li';
 const checks = {
   async 'uses the real time in India when no time is given'(p) {
-    for (const q of ['?', '?at=', '?at=rubbish']) { await open(p, q); const f = (ms, o) => new Date(ms).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', ...o }), t = Date.now(), text = await p.innerText('main .sky'); assert.ok(text.includes(f(t, { day: 'numeric', month: 'long' })), text); assert.ok([-1, 0, 1].some(k => text.includes(f(t + k * 6e4, { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/^0:/, '12:'))), text); }
+    for (const q of ['?', '?at=', '?at=rubbish']) { await open(p, q); const f = (ms, o) => new Date(ms).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', ...o }), t = Date.now(), text = await p.innerText('main .sky'); assert.ok(text.includes(f(t, { day: 'numeric', month: 'long' }).replace(/^(\d+ \w{3}).*/, '$1')), text); assert.ok([-1, 0, 1].some(k => text.includes(f(t + k * 6e4, { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/^0:/, '12:'))), text); }
   },
   async 'choose A and B, choose a train, take it, and come all the way back'(p) {
     await open(p, PM); await p.click('[data-act=from].stn'); await p.fill('dialog input', 'borivli'); await p.keyboard.press('Enter');
@@ -189,6 +189,44 @@ const checks = {
     await c.setGeolocation({ latitude: 15.27, longitude: 73.96 }); await p.reload(); await p.waitForFunction(() => /Madgaon/.test(document.querySelector('[data-words]')?.textContent));
   },
   async 'the window follows the train: a new place after it moves on'(p) { await open(p, AM, '#/go/BVI/CCG'); const h = await p.evaluate(async () => { const { Net } = await import('./js/engine.js'); const g = async f => (await fetch(f)).json(), n = new Net(await g('data/local.json'), await g('data/geo.json')), l = n.departures(n.place('BVI').members, 20810 * 1440 + 470, 20810 * 1440 + 500, n.place('CCG').members)[0]; return `#/t/${l.tr.id}/20810/${l.a}/${l.b}`; }), at = async t => { await p.goto('about:blank'); await open(p, `?at=2026-12-23T${t}`, h); await p.waitForTimeout(400); return p.innerText('[data-words] b'); }; assert.notEqual(await at('08:05'), await at('08:25')); },
+  async 'late trains: a strip of the ones still to come, and it is remembered without internet'(p, c) {
+    await open(p, PM, '#/s/BVI'); await p.waitForSelector('.ltile'); const s = await p.innerText('[data-late]'); assert.match(s, /Late, but still to come/); assert.match(s, /In \d+ min|Due now/); assert.match(s, /42 min late/);
+    await c.unroute('**workers.dev/**'); await c.route('**workers.dev/**', r => r.abort()); await p.goto('about:blank'); await open(p, '?at=2026-12-23T21:14', '#/s/BVI'); await p.waitForSelector('.ltile'); assert.match(await p.innerText('main'), /seen \d+ min ago/); assert.doesNotMatch(await p.innerText('main'), /Live, checked/);
+    await p.click('.ltile'); await p.waitForSelector('.stops'); assert.match(await p.innerText('main'), /seen \d+ min ago/);
+  },
+  async 'location is off: one tap turns it on; if refused, it says why'(p) {
+    await p.addInitScript(() => {
+      const S = window.S = { on: false, yes: false, asks: 0 }, ok = () => ({ coords: { latitude: 19.1, longitude: 72.84, accuracy: 10 }, timestamp: Date.now() }), geo = navigator.geolocation; if (!geo) return;
+      geo.getCurrentPosition = (a, e) => S.on ? a(ok()) : e({ code: 2 }); geo.watchPosition = a => { if (S.on) a(ok()); return 5; }; geo.clearWatch = () => {}; const say = async () => ({ on: S.on, allowed: true });
+      window.Capacitor = { ...window.Capacitor, Plugins: { Phone: { location: say, turnOnLocation: async () => { S.asks++; S.on = S.yes; return say(); }, openLocation: async () => {} } } };
+    });
+    await open(p, AM, '#/go/BVI/CCG'); await p.waitForSelector(cards); await p.click('.cards.past > li:last-child a.tcard'); await p.click('[data-act=take]'); await p.waitForSelector('[data-act=ride-gps]', { state: 'attached' }); if (!await p.evaluate(() => S.asks)) await p.locator('[data-act=ride-gps]').click();
+    await p.waitForSelector('.gpswhy [data-act=ride-check]'); assert.ok(await p.evaluate(() => S.asks) >= 1); assert.equal(await p.locator('[data-act=ride-gps]').isChecked(), false); assert.match(await p.innerText('.gpswhy'), /off/i);
+    await p.evaluate(() => { S.yes = true; }); await p.click('[data-act=ride-check]'); await p.waitForFunction(() => document.querySelector('[data-act=ride-gps]')?.checked && !document.querySelector('.gpswhy'));
+  },
+  async 'the whole trip: Borivali to Goa, with the local, the change and the outstation train'(p) {
+    await p.addInitScript(() => { if (location.protocol !== 'about:') localStorage.traintrack2 = '{"world":"calm","farFrom":"@BVI","farTo":"*Goa"}'; }); await open(p, '?at=2026-12-23T16:10', '#/out'); await p.waitForSelector('.doorrow'); assert.match(await p.innerText('main'), /Gets there first/); await p.click('.doorrow'); await p.waitForSelector('.dlist li');
+    const s = await p.innerText('main'); assert.match(s, /door to door/); assert.match(s, /min before it leaves/); assert.match(s, /Outstation train/); assert.match(s, /By road instead/); assert.doesNotMatch(s, /NaN|undefined/); await p.click('[data-act=fare] >> nth=0'); assert.match(await p.innerText('dialog'), /₹/); await p.click('dialog [data-close]'); await back(p); await p.waitForSelector('.doorrow');
+    for (const h of ['#/door/12951/20810/0/7/CCG/-', '#/door/12951/20810/0/7/MMCT/-', '#/door/12939/20810/0/1/-/KILE', '#/door/00000/20810/0/1/BVI/-', '#/door/12951/20810/5/99/BVI/-', '#/door/12951/20810/0/7/ZZZ/-']) { await p.goto('about:blank'); await open(p, '?at=2026-12-23T16:10', h); await p.waitForSelector('.dlist li, .empty'); assert.doesNotMatch(await p.innerText('main'), /NaN|undefined/, h); }
+  },
+  async 'another city: the metro of Delhi, and back to Mumbai with the old trip still there'(p) {
+    await p.addInitScript(() => { if (location.protocol !== 'about:' && !localStorage.seen) { localStorage.seen = 1; localStorage.traintrack2 = '{"world":"calm","from":"BVI","to":"CCG"}'; } }); await open(p, AM); const city = async (id, name) => { await p.click('[data-act=city]'); await p.click(`dialog [data-city=${id}]`); await p.waitForFunction(n => document.querySelector('.citybtn b')?.textContent === n, name); };
+    await city('delhi', 'Delhi NCR'); await p.click('[data-act=from].stn'); assert.doesNotMatch(await p.innerText('dialog'), /Churchgate/); await p.fill('dialog input', 'pari chowk'); await p.keyboard.press('Enter'); await p.fill('dialog input', 'rajiv'); await p.keyboard.press('Enter'); await p.waitForSelector('[data-legs] .rd');
+    const s = await p.innerText('main'); assert.match(s, /Aqua Line/); assert.match(s, /Blue Line/); assert.match(s, /₹/); assert.match(s, /2024 timetable/); assert.doesNotMatch(s, /NaN|undefined|live running|BEST/); await p.click('[data-act=fare]'); assert.match(await p.innerText('dialog'), /Aqua Line\s*Own ticket/); await p.click('dialog [data-close]');
+    const trip = await p.evaluate(() => location.hash); for (const h of ['#/map', '#/search', '#/l/BN', '#/settings', trip.replace('/go/', '/s/').replace(/\/[^/]+$/, '')]) { await p.evaluate(h => { location.hash = h; }, h); await p.waitForTimeout(250); const t = await p.innerText('main'); assert.doesNotMatch(t, /NaN|undefined|went wrong|not in this app/, h); }
+    await p.goto('about:blank'); await open(p, AM); await city('mumbai', 'Mumbai'); assert.match(await p.innerText('.board'), /Borivali[^]*Churchgate/); await city('delhi', 'Delhi NCR'); assert.match(await p.innerText('.board'), /Pari Chowk[^]*Rajiv Chowk/);
+    await p.goto('about:blank'); await open(p, AM, '#/go/BVI/CCG'); await p.waitForSelector(cards); await p.evaluate(h => { location.hash = h; }, trip); await p.waitForSelector('[data-legs] .rd');   // a link opens the city it is about
+  },
+  async 'all of India: a passenger train in Bihar, found by its stations and by its number'(p) {
+    await open(p, AM, '#/out'); await p.click('[data-act=ffrom]'); await p.waitForSelector('dialog [data-all]', { state: 'detached' }); await p.fill('dialog input', 'patna'); await p.click('dialog [data-key="*Patna"]'); await p.click('[data-act=fto]'); await p.fill('dialog input', 'gaya'); await p.click('dialog [data-key="Gaya Jn"]');
+    await p.waitForFunction(() => /MEMU/.test(document.querySelector('[data-r]')?.innerText)); await p.click('[data-act=tab][data-k=no]'); await p.fill('[data-q]', '63247'); await p.waitForSelector('[data-r] a'); await p.click('[data-r] a'); await p.waitForFunction(() => /Gaya/.test(document.querySelector('main')?.innerText)); assert.doesNotMatch(await p.innerText('main'), /NaN|undefined/);
+  },
+  async 'a city and the trains of India still work without internet'(p, c) {
+    await p.addInitScript(() => { if (location.protocol !== 'about:' && !localStorage.seen) { localStorage.seen = 1; localStorage.traintrack2 = '{"world":"calm"}'; } }); await open(p, AM); await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForFunction(() => navigator.serviceWorker.controller); await p.click('[data-act=city]'); await p.click('dialog [data-city=delhi]'); await p.waitForFunction(() => /Delhi/.test(document.querySelector('.citybtn b')?.textContent));
+    await p.evaluate(() => { location.hash = '#/out'; }); await p.click('[data-act=fto]'); await p.waitForSelector('dialog [data-all]', { state: 'detached' }); await p.waitForFunction(async () => (await caches.match('data/india.json')) && (await caches.match('data/city/delhi.json')));
+    await c.setOffline(true); await p.goto('about:blank'); await open(p, AM); assert.match(await p.innerText('.citybtn'), /Delhi NCR/); await p.goto('about:blank'); await open(p, AM, '#/o/63247'); await p.waitForFunction(() => /Gaya/.test(document.querySelector('main')?.innerText));
+    await p.goto('about:blank'); await open(p, AM, '#/go/BVI/CCG'); await p.waitForSelector(cards); assert.match(await p.innerText('[data-src]'), /No internet/); await c.setOffline(false);
+  },
   async 'damaged saved data does not stop the app'(p) { await p.addInitScript(() => location.protocol !== 'about:' && localStorage.setItem('traintrack2', '{"saved":5,"ride":{"id":999999},"from":"??","trips":[["BVI"]]}')); await open(p, AM); await p.click('[data-act=enter]'); assert.ok(await p.isVisible('.board .stn')); },
 };
 (async () => {
