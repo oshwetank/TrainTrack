@@ -4,5 +4,5 @@
   "private": true,
   "description": "The Android and iPhone apps around the TrainTrack web app",
   "scripts": { "android": "sh web.sh && cap sync android", "ios": "sh web.sh && cap sync ios" },
-  "dependencies": { "@capacitor/android": "8.7.2", "@capacitor/app": "8.1.3", "@capacitor/cli": "8.7.2", "@capacitor/core": "8.7.2", "@capacitor/ios": "8.7.2", "@capacitor/local-notifications": "8.3.2" }
+  "dependencies": { "@capacitor/android": "8.7.2", "@capacitor/app": "9.0.3", "@capacitor/cli": "8.7.2", "@capacitor/core": "8.7.2", "@capacitor/ios": "8.7.2", "@capacitor/local-notifications": "8.3.2" }
 }
