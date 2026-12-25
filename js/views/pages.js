@@ -9,7 +9,9 @@ import { live, liveText, platform, refreshBoard, off } from '../live.js';
 import { split, boards } from './trains.js';
 import { allTrains } from './all.js';
 import { busRow } from './change.js';
-import { findMe } from '../where.js';
+import { findMe, prompt } from '../where.js';
+import * as P from '../people.js';
+const { saw } = P;
 import { planSvg } from '../plan.js';
 import { farPick, farRow, farWarn } from './out.js';
 import { look, tour, here, india, lineTour, placeOf, atPlatform, aboardFar, follow, windowHtml, postcard, worldPicker, sizePicker, turnDial } from '../world/window.js';
@@ -51,7 +53,7 @@ const ends = (net, l) => { const a = net.stations[l.br[0][0]].name, z = [...new 
 // ── station ─────────────────────────────────────────────────────────────
 let stTab = 'local', stDir = '', stPf = '';
 export function stationView(ctx, [code]) {
-  const { net, now } = ctx, p = net.place(code); if (!p) return missing('That station is not in this app');
+  const { net, now } = ctx, p = net.place(code); if (!p) return missing('That station is not in this app'); saw(ctx, 'station', p.code);
   let el, minute = -1, more = 15, early = 2, feed = [], pfs = ''; stPf = ''; if (!p.lines.length) stTab = 'far'; else if (!p.rail) stTab = 'metro'; else if (stTab === 'metro') stTab = 'local';
   /* Which way a train goes: towards the start or the end of its line. */
   const side = l => net.side(l.tr, l.a);
@@ -138,16 +140,30 @@ export function lineView(ctx, [id, br = '0']) {
   };
 }
 
+function sheetShare(after) {
+  const d = sheet('Share the routes you look up?', '<p>We get the route or station, the hour, your city and the station nearest to you, under a random number. Your exact position never leaves this phone. It helps us fix the right trains first.</p><button class="btn main" data-ok>Yes, I am 18 or older</button><button class="btn quiet" data-close>No thanks</button>', true); d.addEventListener('close', after); $('[data-ok]', d).onclick = () => { P.share(true); d.close(); prompt(); };
+}
+export const privacy = () => fetch('privacy.html').then(r => r.text()).then(h => { const d = sheet('Privacy', '<div class="prose"></div>'), m = new DOMParser().parseFromString(h, 'text/html').querySelector('main'); m.querySelector('h1').remove(); $('.prose', d).append(...m.childNodes); }).catch(() => toast('The privacy page did not load. Try again.'));
+/* Asks first, then deletes on the server too. Without internet nothing is claimed to be gone. */
+function account(ctx, what, after) {
+  const [title, text, yes, fn] = what === 'leave' ? ['Delete your account?', 'Your email and mobile number are deleted from our server at once. The app keeps working.', 'Delete my account', P.leave] : ['Stop sharing?', 'The routes you shared are deleted from our server too.', 'Stop and delete', P.unshare];
+  const d = sheet(title, `<p>${text}</p><button class="btn main" data-ok>${yes}</button><button class="btn quiet" data-close>Keep it</button>`, true), b = $('[data-ok]', d);
+  b.onclick = () => { b.disabled = true; fn().then(() => { d.close(); toast('Deleted'); }, () => { d.close(); toast(what === 'leave' ? 'Not deleted yet. This needs internet.' : 'Sharing is off. Deleting the old routes needs internet, so try again later.'); }).finally(after); };
+}
+
 // ── settings ────────────────────────────────────────────────────────────
 export function settingsView(ctx) {
   const { net, now } = ctx; let el; const today = dayOf(now()), auto = !!HOLIDAYS[new Date(today * 864e5).toISOString().slice(5, 10)];
   const sw = (k, t, on = store[k]) => `<label class="set"><b>${t}</b><input class="switch" type="checkbox" data-act="sw" data-k="${k}" ${on ? 'checked' : ''}></label>`;
+  /* Shown only when the server has these switched on, or holds something of this person. */
+  const you = () => { const m = P.me, u = m.on?.use; return m.on?.join || m.me || u || m.who ? `<div class="section"><h2>You</h2><div class="rows">${m.me ? `<div class="set"><span><b>${esc(m.me.email)}</b><p>${m.me.phone ? `${esc(m.me.phone)}, ${m.me.ok ? 'confirmed' : 'not confirmed'}` : 'Signed in'}</p></span><button class="link" data-act="leave">Delete</button></div>${m.on?.sms && m.me.phone && !m.me.ok ? '<div class="set"><b>Confirm your number</b><button class="link" data-act="join">Send a code</button></div>' : ''}` : m.on?.join ? '<div class="set"><b>Sign in with your email</b><button class="link" data-act="join">Sign in</button></div>' : ''}${u || m.share ? `<label class="set"><span><b>Share the routes I look up</b><p>With the nearest station, never your exact place</p></span><input class="switch" type="checkbox" data-act="share" ${m.share ? 'checked' : ''}></label>` : ''}${!m.share && m.who ? '<div class="set"><b>Routes shared before are still stored</b><button class="link" data-act="forget">Delete</button></div>' : ''}${u ? `<label class="set"><span><b>Count me</b><p>One “opened” a day, with no name or number</p></span><input class="switch" type="checkbox" data-act="count" ${m.count ? 'checked' : ''}></label>` : ''}</div></div>` : ''; };
+  const draw = () => { const b = el && $('[data-you]', el); if (b) b.innerHTML = you(); };
   return {
     title: 'Settings', tab: 'set', up: '#/',
     mount(e) {
       el = e; el.innerHTML = `<div class="sky">${header('Settings', '', soundBtn())}</div><div class="page"><div class="pad"><div class="section" style="margin-top:4px"><h2>Style</h2>${worldPicker()}</div><div class="setcols"><div class="section"><h2>Text size</h2>${sizePicker()}</div>
         <div class="section"><h2>Your trip</h2><div class="rows"><div class="set"><b>City</b><button class="btn" data-act="city" style="width:auto;margin:0">${esc(net.city.name)}</button></div><div class="set"><b>Walk to the station</b><span class="step"><button data-act="walk" data-d="-1" aria-label="One minute less">−</button><output>${store.walk} min</output><button data-act="walk" data-d="1" aria-label="One minute more">+</button></span></div>${sw('flip', 'Turn saved routes around after 2 pm')}${sw('holiday', 'Holiday timetable today', net.holiday(today))}${sw('liveData', 'Live trains')}</div></div>
-        <div class="section"><h2>Display</h2><div class="rows"><label class="set"><b>Light or dark</b><select class="input" data-k="theme">${[['auto', 'Dark after sunset'], ['light', 'Light'], ['dark', 'Dark']].map(([v, n]) => `<option value="${v}" ${store.theme === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>${sw('marathi', 'Marathi station names')}${sw('h24', '24-hour clock')}${sw('here', 'Show the place I am in')}${sw('still', 'Less movement')}${navigator.vibrate ? sw('touch', 'Vibrate on tap') : ''}</div></div></div>
+        <div class="section"><h2>Display</h2><div class="rows"><label class="set"><b>Light or dark</b><select class="input" data-k="theme">${[['auto', 'Dark after sunset'], ['light', 'Light'], ['dark', 'Dark']].map(([v, n]) => `<option value="${v}" ${store.theme === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>${sw('marathi', 'Marathi station names')}${sw('h24', '24-hour clock')}${sw('here', 'Show the place I am in')}${sw('still', 'Less movement')}${navigator.vibrate ? sw('touch', 'Vibrate on tap') : ''}</div></div><div data-you>${you()}</div></div>
         <div class="foot"><button class="link" data-act="privacy">Privacy</button><button class="link" data-act="legal">Legal</button><button class="link" data-act="wipe">Erase my data</button><p class="small muted">TrainTrack ${VERSION}. Not an official railway app.</p></div></div></div>`;
       turnDial(el, today, () => { ctx.theme(); ctx.settle(); });
       el.addEventListener('change', x => { if (x.target.name === 'size') { save({ size: +x.target.value }); ctx.theme(); } });
@@ -156,9 +172,11 @@ export function settingsView(ctx) {
     act(a, b) {
       if (a === 'walk') { save({ walk: Math.max(0, Math.min(45, store.walk + +b.dataset.d)) }); $('output', el).textContent = `${store.walk} min`; }
       if (a === 'sw') { const k = b.dataset.k; if (k === 'holiday') save({ holiday: b.checked === auto ? null : { day: today, on: b.checked } }); else save({ [k]: b.checked }); ctx.theme(); if (k === 'liveData' && !b.checked) off(net); }
-      if (a === 'privacy') fetch('privacy.html').then(r => r.text()).then(h => { const d = sheet('Privacy', '<div class="prose"></div>'), m = new DOMParser().parseFromString(h, 'text/html').querySelector('main'); m.querySelector('h1').remove(); $('.prose', d).append(...m.childNodes); }).catch(() => toast('The privacy page did not load. Try again.'));
+      if (a === 'privacy') privacy(); if (a === 'join') location.hash = '#/join/set'; if (a === 'leave') account(ctx, 'leave', () => draw()); if (a === 'forget') account(ctx, 'forget', () => draw());
+      if (a === 'count') P.count(b.checked);
+      if (a === 'share') { if (b.checked) sheetShare(draw); else { b.checked = true; account(ctx, 'forget', draw); } }
       if (a === 'legal') sheet('Legal', '<div class="prose small"><p>TrainTrack is not an official railway app and is not linked to Indian Railways, Mumbai Metro, BEST or any government body. Times and fares can change. Check before you travel.</p><p>Contains data adapted from Mumbai Data Atlas (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>) and © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL). Sounds include recordings by sankalp and chhavi (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, shortened).</p></div>', true);
-      if (a === 'wipe') { const d = sheet('Erase everything?', '<p>This removes your saved routes, recent stations and settings from this phone. It cannot be undone.</p><button class="btn main" data-ok>Erase my data</button><button class="btn quiet" data-close>Keep it</button>', true); $('[data-ok]', d).onclick = () => { wipe(); location.hash = '#/'; location.reload(); }; }
+      if (a === 'wipe') { const d = sheet('Erase everything?', `<p>This removes your saved routes, recent stations and settings from this phone${P.me.me || P.me.who ? ', and your account and shared routes from our server' : ''}. It cannot be undone.</p><button class="btn main" data-ok>Erase my data</button><button class="btn quiet" data-close>Keep it</button>`, true); $('[data-ok]', d).onclick = async x => { x.target.disabled = true; try { await P.eraseAll(); } catch { d.close(); toast('Not finished. Deleting what our server holds needs internet.'); return; } wipe(); location.hash = '#/'; location.reload(); }; }
     },
   };
 }

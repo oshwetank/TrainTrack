@@ -153,11 +153,14 @@ function compose(net, now) {
   for (const [k, v] of live.known) if (!net.delays.has(k) && now - v.at <= (v.gone ? KEEP : HOLD)) { net.delays.set(k, v.late); live.old.add(k); }
   if (JSON.stringify([...net.delays]) !== was) live.v += 1;                 // someone's lateness changed: plans must be made again
 }
+/* A real answer is under 200 KB; stop reading anything absurd instead of choking the phone. */
+export async function readJson(r, most = 3e6) {
+  const from = r.body.getReader(), parts = []; let size = 0; for (;;) { const { done, value } = await from.read(); if (done) break; size += value.length; if (size > most) { from.cancel(); throw new Error('too big'); } parts.push(value); }
+  return JSON.parse(await new Blob(parts).text());
+}
 async function ask(path) {
   const r = await fetch(`${LIVE_URL}${path}`, { signal: AbortSignal.timeout?.(9000) }); if (!r.ok) { const e = new Error(r.status); e.status = r.status; e.body = await r.text().then(t => t.slice(0, 200), () => ''); throw e; }
-  // a real answer is under 200 KB; stop reading anything absurd instead of choking the phone
-  const from = r.body.getReader(), parts = []; let size = 0; for (;;) { const { done, value } = await from.read(); if (done) break; size += value.length; if (size > 3e6) { from.cancel(); throw new Error('too big'); } parts.push(value); }
-  return JSON.parse(await new Blob(parts).text());
+  return readJson(r);
 }
 const fail = (e, now) => { live.state = e.status === 429 ? 'limit' : 'fail'; live.next = now + (e.status === 429 ? 30 : 2); };
 export function off(net) { live.info = new Map(); live.extra = []; live.far = []; live.usual = new Map(); live.gone.clear(); live.known.clear(); live.old.clear(); live.trains.clear(); live.board = null; live.state = 'off'; try { localStorage.removeItem(MEMORY); } catch { /* nothing stored */ } net.delays.clear(); }

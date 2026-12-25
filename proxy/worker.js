@@ -38,6 +38,9 @@
  */
 
 import { askBackup } from './backup.js';
+import { people } from './people.js';
+import { ownerPage } from './owner.js';
+export { People, Usage } from './people.js';
 
 const ALLOWED_ORIGINS = [
   'https://oshwetank.github.io',
@@ -289,7 +292,7 @@ function corsHeaders(origin) {
   if (!ALLOWED_ORIGINS.includes(origin)) return { 'Vary': 'Origin' };   /* never echo a stranger's address */
   return {
     'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Expose-Headers': 'X-TrainTrack-Cache, X-RateLimit-Remaining-Month, Retry-After',
     'Access-Control-Max-Age': '86400',
@@ -352,8 +355,10 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
 
-    // Only allow GET
-    if (request.method !== 'GET') {
+    // The owner's own page: a password, not an app address, opens it
+    if (url.pathname === '/owner' || url.pathname.startsWith('/owner/')) return ownerPage(request, env, url);
+
+    if (request.method !== 'GET' && request.method !== 'POST') {
       return errorResponse(405, 'Method not allowed', origin);
     }
 
@@ -364,6 +369,15 @@ export default {
 
     // Only the endpoints the app uses and known stations; parameters are ours
     const path = url.pathname.replace(/^\/proxy/, '');
+    const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+    if (/^\/(join|use)(\/|$)/.test(path)) {
+      if (isRateLimited(ip)) return errorResponse(429, 'Too many requests', origin, { 'Retry-After': '60' });
+      try {
+        const a = await people(request, env, path, ip); if (!a) return errorResponse(404, 'Unknown endpoint', origin);
+        return new Response(JSON.stringify(a), { status: a.status, headers: { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', ...corsHeaders(origin) } });
+      } catch { return errorResponse(502, 'Not available now', origin); }
+    }
+    if (request.method !== 'GET') return errorResponse(405, 'Method not allowed', origin);
     const found = matchRoute(path);
     if (!found) {
       return errorResponse(404, 'Unknown endpoint', origin);
@@ -373,7 +387,6 @@ export default {
     const upstreamUrl = `${RAILRADAR_BASE}${upstreamPath}${route.query}`;
 
     // Rate limiting by IP
-    const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
     if (isRateLimited(ip)) {
       return errorResponse(429, 'Rate limit exceeded. Max 60 requests per minute.', origin, { 'Retry-After': '60' });
     }

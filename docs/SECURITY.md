@@ -1,4 +1,4 @@
-# Security check, 24 December 2026 (version 5.0.0, checked again for 6.0.0, 6.1.0, 6.2.0 and 6.3.0)
+# Security check, 24 December 2026 (version 5.0.0, checked again for 6.0.0, 6.1.0, 6.2.0, 6.3.0 and 6.4.0)
 
 Looked at: every place the app writes to the screen, saved data, addresses, the live answers, the server, the Android and iPhone projects, their packages, and all 88 past commits for leaked keys. This was a review by the app's builder, not by an outside firm.
 
@@ -25,8 +25,8 @@ Looked at: every place the app writes to the screen, saved data, addresses, the 
 
 - No key or password in the files or in any past commit.
 - Attack code in station names, train names, platforms, searches, links and saved data shows as plain text and does not run. The page also forbids code from anywhere else.
-- No trackers, adverts or outside code. The app talks only to its own files and the live server.
-- Location is asked for only when the user turns a feature on, and is not sent.
+- No adverts or outside code. The app talks only to its own files and the live server.
+- Location is asked for only when the user turns a feature on, and is not sent (since 6.4.0 the name of the nearest station is, after a yes).
 - Android: only the opening screen can be started by other apps. No inspection of the app's pages.
 
 ## New in 6.2.0
@@ -59,3 +59,11 @@ This is good practice for a company product. It is not a certificate: ISO 27001,
 - City files and the trains of all India come from the app's own address. The content rules of the page did not change.
 - The last delays heard are kept on the phone for a short time (`traintrack2-late`). "Erase my data" and switching live trains off remove them.
 - On Android, Google Play services shows the question that switches location on. The app gets back only yes or no.
+
+## New in 6.4.0
+- **Sign-in codes.** Six digits from the system's secure random source, stored only as a salted hash, good for 10 minutes, one use and five tries, which are counted before the check so that many at once do not help. One code a minute and five a day per address, 20 per internet address in 10 minutes, 250 emails and 50 SMS a day in all. Indian mobile numbers only, so nobody can run up a bill with messages abroad.
+- **The answer is the same** whether an email is known or not.
+- **Sign-in tokens** are 256 random bits. The server keeps only their hash.
+- **Routes and people are apart:** two stores with no shared field. A leak of one does not reveal the other. A person's exact place never reaches the server.
+- **The owner's page** needs a password of 16 letters or more, compared in constant time, with ten tries in 10 minutes. It runs only its own code. Text from riders is shown as plain text, and the downloaded list cannot carry spreadsheet formulas.
+- **Known limits:** a program can pretend to be the app and send false counts, or use up the day's emails. The daily limits keep the cost at zero, not the numbers perfect. Limits per internet address live in memory and start again when the server restarts.

@@ -19,6 +19,8 @@ import { searchView, stationView, lineView, settingsView, missing } from './view
 import { outView, farView } from './views/out.js';
 import { doorView } from './views/door.js';
 import { ticketView, listen } from './views/tickets.js';
+import { joinView } from './views/join.js';
+import { due, report } from './people.js';
 
 // ?at=2026-12-23T08:20 shows another time, for tests on this computer only: a shared link must never show wrong train times. Checked strictly: Chrome reads "null:00Z" as the year 2000.
 const want = ['localhost', '127.0.0.1'].includes(location.hostname) && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.exec(new URLSearchParams(location.search).get('at') || ''), at = want ? Date.parse(`${want[0]}:00Z`) / 60000 : NaN, shift = Number.isFinite(at) ? at - absNow() : 0;
@@ -29,7 +31,7 @@ const ctx = { now, out: null, net: null, theme, settle: () => settle(), replace(
   loadOut: () => ctx.pending ||= json('data/outstation.json').then(d => { ctx.out = new Outstation(d, ctx.net.city.hubs); return store.city === 'mumbai' ? ctx.out : ctx.loadIndia().catch(() => ctx.out); }).catch(e => { ctx.pending = null; throw e; }),
   /* Every other train in India: a bigger file, fetched once, when somebody first looks for a place outside. */
   loadIndia: () => ctx.whole ||= (ctx.out ? Promise.resolve() : ctx.loadOut()).then(() => json('data/india.json')).then(d => { ctx.out.add(d); ctx.all = true; if (!store.india) save({ india: true }); return ctx.out; }).catch(e => { ctx.whole = null; throw e; }) };
-const ROUTES = [[/^$/, c => store.met ? homeView(c) : welcomeView(c)], [/^go\/([^/]+)\/([^/]+)(?:\/via\/([^/]+)\/(\d+))?$/, tripView], [/^t\/(\d+)\/(\d+)(?:\/(\d+)\/(\d+))?$/, trainView], [/^search(?:\/(.*))?$/, searchView], [/^s\/([^/]+)$/, stationView], [/^p\/([^/]+)(?:\/([^/]+))?$/, platformView], [/^l\/([^/]+)(?:\/(\d+))?$/, lineView], [/^map(?:\/([^/]+))?$/, mapView], [/^out$/, outView], [/^o\/(\d+)(?:\/(\d+)(?:\/([\w-]+)\/([\w-]+))?)?$/, farView], [/^door\/(\d{5})\/(\d+)\/(\d+)\/(\d+)\/([\w-]+)\/([\w-]+)$/, doorView], [/^ticket\/([\w-]+)$/, ticketView], [/^w\/([^/]+)\/([^/]+)\/(\d+)$/, sharedView], [/^settings$/, settingsView]];
+const ROUTES = [[/^$/, c => !store.met ? welcomeView(c) : due() ? joinView(c) : homeView(c)], [/^join(?:\/(set))?$/, joinView], [/^go\/([^/]+)\/([^/]+)(?:\/via\/([^/]+)\/(\d+))?$/, tripView], [/^t\/(\d+)\/(\d+)(?:\/(\d+)\/(\d+))?$/, trainView], [/^search(?:\/(.*))?$/, searchView], [/^s\/([^/]+)$/, stationView], [/^p\/([^/]+)(?:\/([^/]+))?$/, platformView], [/^l\/([^/]+)(?:\/(\d+))?$/, lineView], [/^map(?:\/([^/]+))?$/, mapView], [/^out$/, outView], [/^o\/(\d+)(?:\/(\d+)(?:\/([\w-]+)\/([\w-]+))?)?$/, farView], [/^door\/(\d{5})\/(\d+)\/(\d+)\/(\d+)\/([\w-]+)\/([\w-]+)$/, doorView], [/^ticket\/([\w-]+)$/, ticketView], [/^w\/([^/]+)\/([^/]+)\/(\d+)$/, sharedView], [/^settings$/, settingsView]];
 /* A shared local train: the one that leaves this station for that one at this minute. */
 function sharedView(c, [a, b, at]) { const f = c.net.place(a), t = c.net.place(b), l = f && t && c.net.departures(f.members, +at, +at + 1, t.members)[0]; return l ? trainView(c, [l.tr.id, l.day, l.a, l.b]) : tripView(c, [a, b]); }
 let view, bars, step = 0; const main = $('main'), scrolls = [];
@@ -68,7 +70,7 @@ addEventListener('scroll', () => { scrolls[step] = scrollY; }, { passive: true }
 addEventListener('hashchange', () => { if (!ctx.net) return; const c = cityOf(location.hash); if (c && c !== store.city) { keepCity(c); location.reload(); return; } const i = history.state?.i; if (Number.isInteger(i)) { step = i; go(scrolls[i] || 0); } else { step += 1; scrolls.length = step; history.replaceState({ i: step }, ''); go(); } });
 /* The internet went or came back: say so, and ask for live times at once. */
 addEventListener('online', () => { live.next = 0; if (ctx.net) tick(); }); addEventListener('offline', () => { if (ctx.net) tick(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx.net) { wake(); resumeGps(ctx); tick(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && ctx.net) report(now(), true); if (!document.hidden && ctx.net) { wake(); resumeGps(ctx); tick(); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 let lit = 0;
 function tick() { safely(() => { rideWatch(ctx); view?.tick?.(); }); if (++lit % 60 === 0) theme(); else if (lit < 5) icons(); }
@@ -86,7 +88,7 @@ async function start() {
     // links from the app icon and from the old version: ?from=BVI&to=CCG
     const q = new URLSearchParams(location.search), a = net.place(q.get('from')), b = net.place(q.get('to')); let hash = location.hash; if (a && b && a !== b && /^#?\/?$/.test(hash)) hash = `#/go/${a.code}/${b.code}`; for (const k of ['from', 'to', 'line']) q.delete(k);
     step = history.state?.i || 0; history.replaceState({ i: step }, '', `${location.pathname}${q.size ? `?${q}` : ''}${hash}`); if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-    recall(net, now()); rideWatch(ctx); resumeGps(ctx); go(0, true); setInterval(tick, 1000); androidBack(); listen(); document.documentElement.dataset.ready = '1'; doors();
+    recall(net, now()); rideWatch(ctx); resumeGps(ctx); go(0, true); report(now()); setInterval(tick, 1000); androidBack(); listen(); document.documentElement.dataset.ready = '1'; doors();
   } catch (e) { console.error(e); doors(); main.innerHTML = `<div class="page empty" style="min-height:70dvh;align-content:center"><h2>The timetable did not load</h2><p>It needs internet the first time. After that it works offline.</p><button class="btn main" id="again">Try again</button>${store.city === 'mumbai' ? '' : '<button class="btn" id="mumbai">Open Mumbai instead</button>'}</div>`; const m = $('#mumbai'); if (m) m.onclick = () => { keepCity('mumbai'); history.replaceState(null, '', location.pathname); location.reload(); }; $('#again').onclick = () => location.reload(); return; }
   // The Android app already carries every file, so it does not need the offline copy.
   if (window.Capacitor || / wv\)/.test(navigator.userAgent)) { navigator.serviceWorker?.getRegistrations().then(l => l.forEach(r => r.unregister()), () => {}); return; }

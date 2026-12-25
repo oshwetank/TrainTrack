@@ -44,7 +44,7 @@ Everything that can be prepared without your accounts is in this repository. Rul
 > • Fares before you travel
 > • Works without internet
 > • Eleven styles: Rajasthani miniature, truck art, comic heroes of Mumbai's own (Dabba Dash, Signal Didi and Patang), and three clean ones with no pictures
-> • No account, no adverts, no tracking
+> • No adverts. Works without an account
 >
 > TrainTrack is independent. It is not made by, or linked to, Indian Railways, any metro company or any government body. Timetables come from published railway documents. Check station boards before you travel.
 
@@ -52,22 +52,23 @@ Everything that can be prepared without your accounts is in this repository. Rul
 
 **Privacy policy:** https://oshwetank.github.io/TrainTrack/privacy.html  **Support:** https://github.com/oshwetank/TrainTrack/issues
 
-**Review notes:** No sign-in is needed. Choose Borivali and Churchgate, tap Show trains, then tap a train. The timetable is inside the app, so it works in aeroplane mode. Location is optional and never leaves the phone. All characters and pictures are original.
+**Review notes:** No sign-in is needed: tap Skip if the sign-in shows. Choose Borivali and Churchgate, tap Show trains, then tap a train. The timetable is inside the app, so it works in aeroplane mode. Location is optional, and the exact position never leaves the phone. An account can be deleted in Settings, next to the email. All characters and pictures are original.
 
 ## Answers for the forms
 
 | Question | Answer |
 |---|---|
-| Data collected or shared (Play Data safety, Apple App Privacy) | One item: the PNR, only when the user asks for its status. Play: "Other info", optional, for app functionality, processed for a short time, shared with a data supplier at the user's request. Apple: "Other data", app functionality, not linked to the user, not for tracking. Nothing else: location is used on the phone only, and a station code or train number is not linked to a person or kept |
+| Data collected or shared (Play Data safety, Apple App Privacy) | **Email and phone number:** optional, for account management and, if ticked, developer messages; linked to the user; not shared; can be deleted. **App activity (routes looked up) and approximate location (nearest station, city):** optional, after a clear yes, for analytics; not linked to the user's identity; kept 90 days; can be deleted. **App opened, once a day:** analytics, totals only, no identifier. None of it is for tracking or adverts. **The PNR,** only when the user asks for its status. Play: "Other info", optional, for app functionality, processed for a short time, shared with a data supplier at the user's request. Apple: "Other data", app functionality, not linked to the user, not for tracking. The exact location is used on the phone only |
 | Notifications | Only reminders for a ticket, after the user turns them on |
 | Data encrypted in transit | Yes |
-| Can users delete their data | Yes, in Settings |
-| Adverts, purchases, accounts, chat, user content | No |
+| Can users delete their data | Yes, in Settings. Play also asks for a web link: the same Settings screen on the website, https://oshwetank.github.io/TrainTrack/#/settings |
+| Accounts | Yes, optional: email with a code. Not needed to use the app |
+| Adverts, purchases, chat, user content | No |
 | Government app | No. Mention the timetable sources if asked |
 | Background location | No. Only while the app is open |
 | Encryption (Apple) | Standard HTTPS only. Already declared in the app |
 | Age rating | No violence, gambling, or adult content: lowest rating |
-| Target age (Play) | 13 and over, which avoids the extra children's rules |
+| Target age (Play) | 18 and over is the safe answer now that routes and emails can be collected. 13 and over needs a lawyer's view first: India's data law limits following the behaviour of people under 18 |
 
 These answers describe the app in this repository. Check them again if you add adverts, statistics or accounts.
 

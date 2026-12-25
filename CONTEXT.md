@@ -10,7 +10,7 @@
 - `js/platforms.js` holds platforms seen on saved live boards. They show as "usually".
 - `data/*.json` comes only from `tools/` (`ferry.json` is kept by hand). Fix the source or the script, not the output.
 - Change `VERSION` (js/config.js), `CACHE` (sw.js) and the versions in `native/` together.
-- Before a release run `tests/stress.cjs`, never against the real live server. The store answers in `store/README.md` and `privacy.html` must stay true: no trackers, no location sent.
+- Before a release run `tests/stress.cjs`, never against the real live server. The store answers in `store/README.md` and `privacy.html` must stay true: no exact location sent, no route tied to an email or phone number, nothing collected before a yes except the daily count.
 - `js/engine.js` has no screen code, so it can be tested alone.
 - Colours come from the tokens at the top of `css/app.css`. Line colours come from the data. Train liveries are in `css/app.css` and `js/coaches.js`.
 - All text from data goes through `esc()`.
@@ -54,3 +54,11 @@ Since 6.0.0, asked for by the owner:
 - `proxy/backup.js` is the second live supplier. It turns answers into the first one's shape. Off until its key is set. Its field names come from the supplier's documents; it has not been tried with a real key.
 - Kolkata and Chennai suburban trains: no open timetable was found. Do not fill the gap with guesses.
 - 6.3.1: on a first visit the city file arrives before `sw.js` can keep it, so `js/app.js` asks for it once more when the worker takes over.
+
+6.4.0:
+- Signing in and usage, asked for by the owner. `js/people.js` and `js/views/join.js` in the app, `proxy/people.js` and `proxy/owner.js` on the server. The owner chose: asked on the first open with a Skip, routes kept apart from the email, email first and SMS ready.
+- Two Durable Objects, `People` and `Usage`. No field may join them, and no request may carry both. A test checks this.
+- The app asks the server (`GET /join`) what is switched on. Without the secrets nothing is asked, sent or shown, so the app can go live before the server.
+- The sign-in shows only on the home screen, once. A link to a train always opens the train. The app never waits for the server.
+- Usage is sent when the app opens and when it is put away, not at each tap. All writes have daily limits far below the free plan's 100,000, because going over it would stop the live trains too.
+- Tests: `tests/people.test.mjs` (server) and `tests/people.e2e.cjs` (the app against the real server code).
