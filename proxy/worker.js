@@ -5,6 +5,9 @@
  *
  * Environment variables (set via Cloudflare dashboard, never in code):
  *   RAILRADAR_API_KEY  — your live data key
+ *   RAILCORE_API_KEY   — optional: a second supplier, asked only when the first
+ *                        cannot answer (see backup.js). BACKUP_DAILY_LIMIT changes
+ *                        its daily limit
  *
  * Quota protection — the key's plan has a small monthly quota that every
  * TrainTrack user shares, so the proxy:
@@ -33,6 +36,8 @@
  *     programs, which can send any Origin: the limits above are the real guard
  *   - API key never exposed to client
  */
+
+import { askBackup } from './backup.js';
 
 const ALLOWED_ORIGINS = [
   'https://oshwetank.github.io',
@@ -78,6 +83,8 @@ const NEGATIVE_TTL_S  = 600;   /* remember 400/404 answers for 10 minutes */
 const QUOTA_BACKOFF_S = 1800;  /* after a 429 with no Retry-After */
 const DAILY_LIMIT     = 150;   /* questions to the live source per day, UTC */
 const PNR_DAILY_LIMIT = 30;    /* of those, at most this many about tickets */
+const BACKUP_DAILY = 90;       /* questions to the second source per day */
+const DOWN_S = 300;            /* after a failure of the first, go straight to the second for 5 minutes */
 const PNR_TTL_S       = 600;   /* a ticket's answer, in memory only */
 const PNR_PER_PERSON  = 5;     /* ticket checks per address per 10 minutes: no guessing of numbers */
 const MAX_ENTRIES     = 500;   /* bound for every in-memory map */
@@ -130,19 +137,22 @@ export function matchRoute(path) {
  * runs exactly one instance of it for the whole deployment.
  * get() resolves to { status, body?, retryAfter?, cache, quota }.
  */
-export function createGate({ fetchImpl, apiKey, now = () => Date.now(), storage = null, dailyLimit = DAILY_LIMIT }) {
+export function createGate({ fetchImpl, apiKey, now = () => Date.now(), storage = null, dailyLimit = DAILY_LIMIT, backupKey = '', backupLimit = BACKUP_DAILY }) {
   const answers  = createTtlCache(MAX_ENTRIES);
   const inflight = new Map();
   let blockedUntil = 0;
   let quota = null;
   let spent = { day: 0, n: 0, tickets: 0 };
   let loading = null;
+  let spare = { day: 0, n: 0 }, spareUntil = 0, downUntil = 0;   /* the second source's own limits */
 
   /* Everyone waits for the same load, so nobody slips past a saved backoff. */
   const load = () => loading ??= storage ? restore() : Promise.resolve();
   async function restore() {
     spent = (await storage.get('spent')) ?? spent;
     blockedUntil = (await storage.get('blockedUntil')) ?? 0;
+    spare = (await storage.get('spare')) ?? spare;
+    spareUntil = (await storage.get('spareUntil')) ?? 0;
     quota = (await storage.get('quota')) ?? null;
   }
 
@@ -163,7 +173,7 @@ export function createGate({ fetchImpl, apiKey, now = () => Date.now(), storage 
           'Accept': 'application/json',
           'User-Agent': 'TrainTrack-PWA/1.9',
         },
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(backupKey ? 4500 : 8000)   /* the app waits 9 seconds in all */,
       });
     } catch (err) {
       return { status: err?.name === 'TimeoutError' ? 504 : 502 };
@@ -188,16 +198,37 @@ export function createGate({ fetchImpl, apiKey, now = () => Date.now(), storage 
     return answer;
   }
 
+  /* The second source, within its own limits. Null when it is off or cannot help. */
+  async function second(key) {
+    const day = Math.floor(now() / 86_400_000), ticket = key.startsWith('/pnr/');
+    if (!backupKey || now() < spareUntil) return null;
+    if (spare.day !== day) spare = { day, n: 0 };
+    if (spare.n >= backupLimit) return null;
+    spare.n++;
+    await storage?.put('spare', spare);
+    const a = await askBackup(fetchImpl, backupKey, key);
+    if ([401, 402, 429].includes(a.status)) { spareUntil = now() + (a.status === 429 && a.retryAfter ? Math.min(a.retryAfter, 86_400) : QUOTA_BACKOFF_S) * 1000; await storage?.put('spareUntil', spareUntil); }
+    if (a.status !== 200) return null;
+    answers.set(key, a, (ticket ? PNR_TTL_S : CACHE_TTL_S) * 1000, now());
+    return a;
+  }
+  /* First source, then the second if the first is blocked, down or refusing. "Not found" is an answer, not a failure. */
+  async function either(url, key) {
+    const blocked = now() < blockedUntil && { status: 429, retryAfter: Math.ceil((blockedUntil - now()) / 1000), cache: 'BLOCKED' };
+    if (blocked || now() < downUntil) { const b = await second(key); if (b) return b; if (blocked) return blocked; }
+    const a = await upstream(url, key);
+    if ([200, 400, 404].includes(a.status)) { downUntil = 0; return a; }
+    if (a.status !== 429) downUntil = now() + DOWN_S * 1000;
+    return await second(key) || a;
+  }
+
   return {
     async get(url, key) {
       await load();
       const hit = answers.get(key, now());
       if (hit) return { ...hit, cache: 'HIT', quota };
-      if (now() < blockedUntil) {
-        return { status: 429, retryAfter: Math.ceil((blockedUntil - now()) / 1000), cache: 'BLOCKED', quota };
-      }
-      const answer = await coalesce(inflight, key, () => upstream(url, key));
-      return { ...answer, cache: 'MISS', quota };
+      const answer = await coalesce(inflight, key, () => either(url, key));
+      return { cache: 'MISS', ...answer, quota };
     },
   };
 }
@@ -210,6 +241,8 @@ export class RailRadarGate {
       apiKey: env.RAILRADAR_API_KEY,
       storage: ctx.storage,
       dailyLimit: Number(env.DAILY_LIMIT) || DAILY_LIMIT,
+      backupKey: env.RAILCORE_API_KEY,
+      backupLimit: Number(env.BACKUP_DAILY_LIMIT) || BACKUP_DAILY,
     });
   }
 
@@ -228,7 +261,7 @@ async function askGate(env, url, key) {
     const res = await stub.fetch('https://gate.invalid/', { method: 'POST', body: JSON.stringify({ url, key }) });
     return res.json();
   }
-  _localGate ??= createGate({ fetchImpl: (u, o) => fetch(u, o), apiKey: env.RAILRADAR_API_KEY });
+  _localGate ??= createGate({ fetchImpl: (u, o) => fetch(u, o), apiKey: env.RAILRADAR_API_KEY, backupKey: env.RAILCORE_API_KEY });
   return _localGate.get(url, key);
 }
 

@@ -63,11 +63,11 @@ def by_distance(l, drop=()):                                               # the
     b = l['br'][0] = [x for k, x in enumerate(l['br'][0]) if x not in drop]; l['freq']['run'] = [mins(x, y) for x, y in zip(b, b[1:])]
 mins = lambda a, b: round(km(st[a][3:5], st[b][3:5]) * 1.08 / 42 * 60 + .75, 2)
 AS_OF = 'Times are from an early 2024 timetable.'
-L = [line('RD', 'Red Line', '#d6232c', ['RED_Rithala to Shaheed Sthal (New Bus Adda)']), line('YL', 'Yellow Line', '#a87800', ['YELLOW_Samaypur Badli to Huda City Centre']),
+L = [line('RD', 'Red Line', '#d6232c', ['RED_Rithala to Shaheed Sthal (New Bus Adda)']), line('YL', 'Yellow Line', '#8a6200', ['YELLOW_Samaypur Badli to Huda City Centre']),
  line('BN', 'Blue Line', '#1b62b5', ['BLUE_Dwarka Sector - 21 to Noida Electronic City'], full='Dwarka to Noida'), line('BV', 'Blue Line to Vaishali', '#1b62b5', ['BLUE_Dwarka Sector - 21 to Vaishali']),
- line('GI', 'Green Line', '#2f8a43', ['GREEN_Inderlok to Brigadier Hoshiyar Singh'], full='Inderlok to Bahadurgarh'), line('GK', 'Green Line to Kirti Nagar', '#2f8a43', ['GREEN_Kirti Nagar to Brigadier Hoshiyar Singh']),
- line('VT', 'Violet Line', '#6b4696', ['VIOLET_Kashmere Gate to Raja Nahar Singh']), line('PK', 'Pink Line', '#c2508a', ['PINK_Majlis Park to Shiv Vihar']), line('MG', 'Magenta Line', '#9c1f63', ['MAGENTA_Janak Puri West to Botanical Garden']),
- line('GY', 'Grey Line', '#6d747c', ['GRAY_Dwarka to Dhansa Bus Stand']), line('AX', 'Airport Express', '#c4500c', ['ORANGE/AIRPORT_New Delhi to Dwarka Sector - 21'], own=1),
+ line('GI', 'Green Line', '#27783a', ['GREEN_Inderlok to Brigadier Hoshiyar Singh'], full='Inderlok to Bahadurgarh'), line('GK', 'Green Line to Kirti Nagar', '#27783a', ['GREEN_Kirti Nagar to Brigadier Hoshiyar Singh']),
+ line('VT', 'Violet Line', '#6b4696', ['VIOLET_Kashmere Gate to Raja Nahar Singh']), line('PK', 'Pink Line', '#b03a76', ['PINK_Majlis Park to Shiv Vihar']), line('MG', 'Magenta Line', '#9c1f63', ['MAGENTA_Janak Puri West to Botanical Garden']),
+ line('GY', 'Grey Line', '#6d747c', ['GRAY_Dwarka to Dhansa Bus Stand']), line('AX', 'Airport Express', '#b3460a', ['ORANGE/AIRPORT_New Delhi to Dwarka Sector - 21'], own=1),
  line('AQ', 'Aqua Line', '#0f7f8c', ['AQUA_Noida Sector 51 to Noida Sector 142', 'AQUA_Noida Sector 142 to Depot Station'], full='Noida to Greater Noida', own=1), line('RM', 'Rapid Metro', '#3b6f9e', ['RAPID_Sector 55-56 (Rapid Metro) to Phase 3 (Rapid Metro)'], full='Gurugram', own=1)]
 for l in L: l['tip'] = AS_OF
 rm = L[-1]; ys = L[1]['br'][0]; by_distance(rm, [x for x in rm['br'][0] if x in ys]); rm['tip'] += ' Running times are estimates.'
@@ -101,7 +101,7 @@ for r in N:
     if r['station_code'] not in at: at[r['station_code']] = len(st); st.append([f"BL-{r['station_code']}", (lambda n: SHORT.get(n, n))(re.sub(r'\s*\(.*\)$', '', r['station_name'])), '', round(float(r['latitude']), 5), round(float(r['longitude']), 5)])
     by[r['line']].append(r)
 SV = {'Purple Line': ('PU', '#7a2bbf', [300, 300], [1380, 1380], 8, 10, 'Gaps and first and last times are approximate.'), 'Green Line': ('GR', '#1a7f45', [300, 300], [1380, 1380], 8, 10, 'Gaps and first and last times are approximate.'),
-      'Yellow Line': ('YE', '#8f6f00', [390, 390], [1375, 1375], 13, 15, 'Gaps and the last train are approximate.'), 'Pink Line': ('PI', '#c23b78', [360, 360], [1370, 1374], 8, 10, 'Opened on 14 November 2026.')}
+      'Yellow Line': ('YE', '#7f6200', [390, 390], [1375, 1375], 13, 15, 'Gaps and the last train are approximate.'), 'Pink Line': ('PI', '#b03470', [360, 360], [1370, 1374], 8, 10, 'Opened on 14 November 2026.')}
 L = []
 for n, rows in by.items():
     rows.sort(key=lambda r: int(r['sequence'])); i, c, a, z, p, o, tip = SV[n]
