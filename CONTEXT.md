@@ -62,3 +62,4 @@ Since 6.0.0, asked for by the owner:
 - The sign-in shows only on the home screen, once. A link to a train always opens the train. The app never waits for the server.
 - Usage is sent when the app opens and when it is put away, not at each tap. All writes have daily limits far below the free plan's 100,000, because going over it would stop the live trains too.
 - Tests: `tests/people.test.mjs` (server) and `tests/people.e2e.cjs` (the app against the real server code).
+- 6.4.1: leaving Settings reset the style to the first one, because the dial has no width once it is off the screen (`lay` in `js/world/window.js`). The dial now never chooses without a width. The last metro of the night has a published time (`sailEnd`, `lastSail` in `js/engine.js`): offer it, never a time after it, and count it to the evening before once it is past midnight.

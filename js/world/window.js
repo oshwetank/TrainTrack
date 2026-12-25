@@ -87,16 +87,19 @@ export const sizePicker = () => `<div class="sizes" role="radiogroup" aria-label
 export function turnDial(el, day, done) {
   const dial = $('.dial', el), plate = $('.plate i', el), real = [...dial.children], N = real.length; paintPicker(el, day);
   const copy = h => { const c = document.createElement('div'), s = document.createElement('span'), k = document.createElement('canvas'), o = h.querySelector('canvas'); c.className = 'hole copy'; c.setAttribute('aria-hidden', 'true'); k.width = o.width; k.height = o.height; k.getContext('2d').drawImage(o, 0, 0); s.append(k); c.append(s); return c; };
-  dial.prepend(...real.map(copy)); dial.append(...real.map(copy)); const H = [...dial.children], hub = H.map(h => h.querySelector('span')); let R = 620, at = -1, timer, rest, raf = 0, ready = false;
-  const step = () => H[1].offsetLeft - H[0].offsetLeft, where = i => H[i].offsetLeft + H[i].offsetWidth / 2 - dial.clientWidth / 2, to = (i, smooth) => dial.scrollTo({ left: where(i), behavior: smooth && !reduced() ? 'smooth' : 'auto' });
+  dial.prepend(...real.map(copy)); dial.append(...real.map(copy)); const H = [...dial.children], hub = H.map(h => h.querySelector('span')); let R = 620, at = -1, timer, rest, raf = 0, ready = false, aim = '', due = '';
+  const step = () => H[1].offsetLeft - H[0].offsetLeft, where = i => H[i].offsetLeft + H[i].offsetWidth / 2 - dial.clientWidth / 2, to = (i, smooth) => { if (smooth) aim = DIAL[i % N]; dial.scrollTo({ left: where(i), behavior: smooth && !reduced() ? 'smooth' : 'auto' }); };
   const name = k => { const n = $('.dialname', el), i = DIAL.indexOf(k); n.firstChild.textContent = info(k).name; n.lastChild.textContent = i < 4 ? `Our pick. ${kindOf(k)}` : kindOf(k); };
   const home = () => { if (dial.classList.contains('drag') || at < 0) return; const i = N + at % N; if (i !== at) { dial.style.scrollSnapType = 'none'; dial.scrollLeft += where(i) - where(at); at = i; lay(); requestAnimationFrame(() => { dial.style.scrollSnapType = ''; }); } };
+  /* Taken off the screen, the dial has no width and its middle means nothing: never choose a style from it.
+     A style that was tapped but still on its way to the middle is kept. */
   function lay() {
-    raf = 0; R = plate.parentNode.offsetWidth / 2; const mid = dial.scrollLeft + dial.clientWidth / 2; let best = 0, near = 1e9;
+    raf = 0; if (!dial.isConnected) { eye.disconnect(); clearTimeout(timer); const k = aim || due; if (ready && k && k !== store.world) { save({ world: k }); dispatchEvent(new Event('style')); } return; } if (!dial.clientWidth) return; R = plate.parentNode.offsetWidth / 2; const mid = dial.scrollLeft + dial.clientWidth / 2; let best = 0, near = 1e9;
     H.forEach((h, i) => { const x = h.offsetLeft + h.offsetWidth / 2 - mid, c = Math.max(-R * .9, Math.min(R * .9, x)), a = Math.asin(c / R), d = Math.abs(x); if (d < near) { near = d; best = i; } if (d < dial.clientWidth) hub[i].style.transform = `translateY(${(R - Math.sqrt(R * R - c * c)).toFixed(1)}px) rotate(${a.toFixed(3)}rad) scale(${(1.16 - Math.min(1, d / step()) * .28).toFixed(3)})`; });
     plate.style.transform = `rotate(${(-dial.scrollLeft / R).toFixed(4)}rad)`; if (best === at) return;
-    const first = at < 0, old = DIAL[at % N]; at = best; H.forEach((h, i) => h.classList.toggle('on', i === at)); const k = DIAL[at % N]; name(k); if (first || !ready || k === old) return; notch(); real[at % N].firstChild.checked = true; clearTimeout(timer); timer = setTimeout(() => { if (k !== store.world) change(k, done); }, 110);
+    const first = at < 0, old = DIAL[at % N]; at = best; H.forEach((h, i) => h.classList.toggle('on', i === at)); const k = DIAL[at % N]; name(k); if (first || !ready || k === old) return; notch(); real[at % N].firstChild.checked = true; due = k; clearTimeout(timer); timer = setTimeout(() => { if (k !== store.world) change(k, done); due = ''; if (k === aim) aim = ''; }, 110);
   }
+  dial.addEventListener('pointerdown', () => { aim = ''; }, { capture: true });      // a hand on the dial decides from here
   dial.addEventListener('scroll', () => { raf ||= requestAnimationFrame(lay); clearTimeout(rest); rest = setTimeout(home, 260); }, { passive: true });
   dial.addEventListener('change', x => { x.stopPropagation(); to(N + DIAL.indexOf(x.target.value), true); });
   dial.addEventListener('click', e => { const c = e.target.closest('.copy'); if (c) to(H.indexOf(c), true); });
@@ -105,7 +108,7 @@ export function turnDial(el, day, done) {
   dial.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); if (!dial.held) { dial.held = true; setTimeout(() => { dial.held = false; }, 170); turn(Math.sign(e.deltaY)); } } }, { passive: false });
   // a mouse can take hold of the dial and turn it, as a finger does
   dial.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button) return; const x0 = e.clientX, s0 = dial.scrollLeft; let moved = false; const move = m => { if (Math.abs(m.clientX - x0) > 4 && !moved) { moved = true; dial.classList.add('drag'); } if (moved) dial.scrollLeft = s0 - (m.clientX - x0); }, up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); if (moved) { dial.classList.remove('drag'); to(at, true); const stop = c => { c.preventDefault(); c.stopPropagation(); }; dial.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => dial.removeEventListener('click', stop, { capture: true }), 60); } }; addEventListener('pointermove', move); addEventListener('pointerup', up); });
-  new ResizeObserver(() => { if (at >= 0) to(at); lay(); }).observe(dial); to(N + DIAL.indexOf(world())); lay(); ready = true;
+  const eye = new ResizeObserver(() => { if (at >= 0 && dial.clientWidth) to(at); lay(); }); eye.observe(dial); to(N + DIAL.indexOf(world())); lay(); ready = true;
 }
 /* The old picture stays for a moment and opens like a shutter onto the new one. */
 function change(k, done) {
