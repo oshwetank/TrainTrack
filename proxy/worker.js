@@ -57,7 +57,7 @@ export const KNOWN_STATIONS = new Set([
   'BVI', 'BVS', 'BY', 'BYR', 'CCG', 'CHBTI', 'CHF', 'CHG', 'CLA', 'CMBR', 'CRD', 'CRY', 'CSMT', 'CTGN', 'CYR',
   'DDR', 'DI', 'DIC', 'DIGH', 'DIVA', 'DKRD', 'DLV', 'DR', 'DRD', 'DRGI', 'DTVL', 'DVA', 'GAVN', 'GC', 'GMN',
   'GNSL', 'GTB', 'GTBN', 'GTR', 'GV', 'GVHN', 'JNJ', 'JOS', 'KARP', 'KC', 'KCE', 'KDV', 'KE', 'KHAG', 'KHAP',
-  'KHAR', 'KHPI', 'KILE', 'KJMG', 'KJT', 'KLV', 'KLVA', 'KLY', 'KNDS', 'KOPR', 'KPHN', 'KPKK', 'KSRA', 'KYN', 'LWJ',
+  'KHAR', 'KHPI', 'KILE', 'KJMG', 'KJRD', 'KJT', 'KLV', 'KLVA', 'KLY', 'KNDS', 'KOPR', 'KPHN', 'KPKK', 'KSRA', 'KYN', 'LWJ',
   'MANR', 'MBQ', 'MDD', 'MEL', 'MIRA', 'MLND', 'MM', 'MMCT', 'MNKD', 'MNSV', 'MRU', 'MSD', 'MTG', 'MTN', 'MX',
   'NESA', 'NEU', 'NHU', 'NIG', 'NIIJ', 'NRL', 'NSP', 'OMB', 'PBHD', 'PDI', 'PL', 'PLG', 'PNVL', 'PR', 'RABE',
   'RMAR', 'RRD', 'SAH', 'SEMK', 'SHAD', 'SHLU', 'SIN', 'SION', 'SNCR', 'SNPD', 'SNRD', 'STC', 'SVE', 'SWDK', 'SWDV',

@@ -1,7 +1,7 @@
 /* The engine against the real data files. Run: node --test tests/*.test.mjs */
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 import { Net, Outstation, MODE, clock, dowOf, dayOf } from '../js/engine.js';
-import { readBoard, readFar, readTrain, applyBoard, applyTrain, platform, progress, unseen, isLive, live, off, recall, lastKnown } from '../js/live.js';
+import { readBoard, readFar, readTrain, applyBoard, applyTrain, platform, progress, unseen, isLive, live, off, recall, lastKnown, ASK, refreshBoard } from '../js/live.js'; import { store } from '../js/store.js';
 import { doors, EARLY, HALT } from '../js/views/door.js';
 import { useNet, stopsLine, route, trainCard } from '../js/ui.js';
 import { split } from '../js/views/trains.js';
@@ -74,6 +74,34 @@ test('live: a train the board leaves out stays in the list while others are late
 test('live: a local reported 10 minutes early is not believed', () => {
   const n = fresh(), THU = DAY(2026, 12, 24), now = at(THU, 10, 52), t = n.trains.find(x => x.no === '90358'), g = readTrain(n, t, THU, J('tests/fixtures/train-90358-early.json'), now); off(n);
   assert.equal(g.delay, null); assert.equal(g.odd, true); assert.equal(g.seen, null); assert.equal(g.platforms.get('BVI'), '4'); applyTrain(n, t, THU, g, now); assert.equal(n.delay(t, THU), 0); assert.ok(!isLive(n, t, THU)); assert.deepEqual(platform(n, t, THU, P('BVI').i), { n: '4', now: true }); off(n);
+});
+/* 28 December 2026: the 14:45 Churchgate to Virar came to Mumbai Central, platform 3, at 14:42 and left. The app said it was still coming. */
+test('live: a train that really runs early is shown early, and gone as soon as it has left', () => {
+  const n = fresh(), D = DAY(2026, 12, 28), t = n.trains.find(x => x.no === '90541' && n.runs(x, D)), json = J('tests/fixtures/train-90541-early.json'), l = n.departures(P('MMCT').members, at(D, 14), at(D, 15), P('VR').members).find(x => x.tr === t); off(n); useNet(n); assert.equal(l.dep, at(D, 14, 45));
+  // before it came: the report of 14:40, from the station before
+  const before = structuredClone(json), R = before.data.route, m = R.findIndex(r => r.stationCode === 'MMCT'); R.slice(m).forEach(r => { r.provenance = 'predicted'; r.status = 'upcoming'; });
+  const g = readTrain(n, t, D, before, at(D, 14, 40)); assert.equal(g.delay, -3); assert.ok(!g.passed.has('MMCT') && g.passed.has('GTR')); applyTrain(n, t, D, g, at(D, 14, 40)); assert.equal(l.dep + n.delay(t, D), at(D, 14, 42)); assert.equal(progress(n, l, at(D, 14, 41)), 'ahead'); assert.equal(progress(n, l, at(D, 14, 44)), 'due', 'a forecast alone does not take it away before its time'); assert.match(trainCard(l, at(D, 14, 41), { state: 'ahead' }).html, /3 min early/);
+  const h = readTrain(n, t, D, json, at(D, 14, 43)); assert.equal(h.seen.name, 'Mumbai Central'); applyTrain(n, t, D, h, at(D, 14, 43)); assert.equal(progress(n, l, at(D, 14, 43)), 'left'); assert.match(trainCard(l, at(D, 14, 44), { state: 'left' }).html.replace(/<[^>]+>/g, ''), /Left 3 min early/); assert.equal(platform(n, t, D, l.from).n, '3');
+  assert.equal(progress(n, n.departures(P('DDR').members, at(D, 14), at(D, 15, 5), P('VR').members).find(x => x.tr === t), at(D, 14, 43)), 'ahead', 'still to come at Dadar'); off(n);
+});
+test('live: boards may say a few minutes early, but not at a train\'s first station', () => {
+  const n = fresh(), D = DAY(2026, 12, 24), now = at(D, 10, 52), rows = v => readBoard(J('tests/fixtures/board-BVI-gaps.json')).map(r => ({ ...r })).map(r => ({ ...r, delay: v })); off(n); applyBoard(n, rows(-3), now, 'BVI'); let first = 0, on = 0;
+  for (const [k, r] of live.info) { const tr = n.trains[+k.split('|')[0]], start = P('BVI').members.includes(tr.pat.stops[0]); start ? first++ : on++; assert.equal(r.delay, start ? 0 : -3); } assert.ok(first > 5 && on > 5); off(n);
+});
+/* 28 December 2026: at Mumbai Central every card said "Platform ?" because its live board did not load. */
+test('platforms: known without a live board at nearly every station, and from the fast or slow side', () => {
+  const n = fresh(), D = DAY(2026, 12, 28); off(n); let all = 0, got = 0; const none = [], at0 = (c, side, skips) => { const s = P(c).members.map(m => n.stations[m]).find(x => x.calls.length), S = new Set(); for (const [id, k] of s.calls) { const t = n.trains[id]; if (k && k < t.pat.stops.length - 1 && n.side(t, k) === side && (t.pat.full.length > t.pat.stops.length) === skips) S.add(platform(n, t, D, t.pat.stops[k])?.n); } return [...S].join(); };
+  for (const s of n.stations) { let a = 0, g = 0; for (const [id, k] of s.calls) { const t = n.trains[id]; if (k && k < t.pat.stops.length - 1) { a++; const p = platform(n, t, D, t.pat.stops[k]); if (p) { g++; assert.equal(p.now, false, 'never as live'); } } } all += a; got += g; if (a > 20 && !g) none.push(s.code); }
+  assert.ok(got / all > .85, `${got} of ${all}`); assert.ok(none.length < 9, none.join());
+  assert.deepEqual(['0d', '0u'].flatMap(w => [false, true].map(f => at0('MMCT', w, f))), ['1', '3', '2', '4']);
+});
+test('live: stations the live source calls something else are still found', async () => {
+  const w = fs.readFileSync(new URL('../proxy/worker.js', import.meta.url), 'utf8'), n = fresh(), asked = []; off(n);
+  for (const [ours, theirs] of Object.entries(ASK)) { assert.ok(P(ours), ours); assert.match(w, new RegExp(`'${theirs}'`)); }
+  for (const s of n.stations) if (s.calls.length && n.lines[s.line ?? 0] && /^[A-Z]{2,5}$/.test(s.code)) assert.match(w, new RegExp(`'${ASK[s.code] || s.code}'`), s.code);
+  const f = globalThis.fetch, d = globalThis.document; globalThis.document = { hidden: false }; globalThis.fetch = async u => { asked.push(String(u)); return new Response('{"data":{"trains":[]}}'); };
+  try { store.liveData = true; live.next = 0; live.want = ''; await refreshBoard(n, ['SION'], at(DAY(2026, 12, 28), 15)); } finally { globalThis.fetch = f; globalThis.document = d; off(n); }
+  assert.match(asked[0], /stations\/SIN\/live/);
 });
 test('live: outstation trains and unknown locals on the board are kept, with platform and delay', () => {
   const n = fresh(), now = at(DAY(2026, 12, 24), 10, 52), j = J('tests/fixtures/board-BVI-gaps.json'), far = readFar(j); off(n); applyBoard(n, readBoard(j), now, 'BVI', far); assert.equal(far.length, 12);
