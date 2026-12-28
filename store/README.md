@@ -34,7 +34,7 @@ Everything that can be prepared without your accounts is in this repository. Rul
 
 > Pick two stations and see every train between them: platform, fast or slow, AC or non-AC, how late it is and where it is now.
 >
-> • AC trains in blue and ladies’ trains in pink, so you never board the wrong one
+> • AC trains in blue and ladies’ trains in pink, easy to tell from the rest
 > • Trips with a change made clear: five next trains for each part, and the minutes you have to spare
 > • Tap a platform to see its next trains, with a plan of the station
 > • Mumbai locals on the Western, Central, Harbour, Trans-Harbour and Uran lines, metro and ferries, bus numbers near stations, and outstation trains
