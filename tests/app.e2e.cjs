@@ -210,6 +210,12 @@ const checks = {
     await open(p, AM); assert.equal(await p.evaluate(() => said.at(-1)), 'DARK');
     await p.evaluate(() => document.documentElement.style.setProperty('--safe-t', '24px')); await p.waitForFunction(() => said.at(-1) === 'LIGHT', null, { timeout: 5000 });
   },
+  async 'terms open from Settings, official sources are linked, and the store pages say what they must'(p) {
+    await open(p, AM, '#/settings'); await p.click('[data-act=terms]'); await p.waitForSelector('dialog .prose h2'); assert.match(await p.innerText('dialog'), /not made by, or linked to, Indian Railways/); await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+    await p.click('[data-act=legal]'); await p.waitForSelector('dialog a[href="https://wr.indianrailways.gov.in"]'); await p.waitForSelector('dialog a[href="https://cr.indianrailways.gov.in"]');
+    for (const f of ['terms', 'delete', 'privacy']) { await p.goto(`${http.replace(/\?.*$/, '')}${f}.html`); assert.match(await p.innerText('h1'), /TrainTrack/); await p.setViewportSize({ width: 320, height: 600 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+    await p.goto(`${http}delete.html`); assert.match(await p.innerText('main'), /press Delete next to your email/);
+  },
   async 'the privacy policy opens from Settings'(p) { await open(p, AM, '#/settings'); await p.click('[data-act=privacy]'); await p.waitForSelector('dialog .prose h2'); assert.match(await p.innerText('dialog'), /not sent to us/); },
   async 'the place I am at: Bandra, then Goa'(p, c) {
     await c.grantPermissions(['geolocation']); await c.setGeolocation({ latitude: 19.0545, longitude: 72.8406 }); await open(p, AM); await p.click('[data-act=place]'); await p.waitForFunction(() => /Bandra/.test(document.querySelector('[data-words]')?.textContent)); await p.click('[data-act=postcard]'); assert.match(await p.innerText('dialog'), /1864/); await p.click('dialog [data-close]');

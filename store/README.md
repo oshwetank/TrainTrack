@@ -1,19 +1,21 @@
 # Putting TrainTrack in the stores
 
-Everything that can be prepared without your accounts is in this repository. Rules checked on 24 December 2026.
+Everything that can be prepared without your accounts is in this repository. Rules checked on 28 December 2026.
 
 ## What only you can do
 
 1. **Decide on the live data plan.** The free plan is 500 requests a month for all users together, for non-commercial use. A store app would use that up on its first day, and the app would then show the timetable only. Ask the supplier for a paid plan, and to confirm in writing that keeping answers for a few minutes is allowed.
-2. **Deploy the server** in `proxy/` (`npx wrangler deploy`). It has the security fixes, and without it the iPhone app gets no live trains. If you buy a bigger plan, set `DAILY_LIMIT` (now 150 a day).
-3. **Merge to `main`**, so that the privacy page is public: https://oshwetank.github.io/TrainTrack/privacy.html
+2. **Choose a support email.** Google Play shows it to everyone, and the privacy, terms and delete pages send people to it. Use a separate address, not your private one.
+3. **Deploy the server** in `proxy/` (`npx wrangler deploy`). It has the security fixes, and without it the iPhone app gets no live trains. If you buy a bigger plan, set `DAILY_LIMIT` (now 150 a day).
+4. **Merge to `main`**, so that these pages are public: https://oshwetank.github.io/TrainTrack/privacy.html, `terms.html` and `delete.html` beside it
 
 ### Google Play
-1. Open a developer account ($25, once) and verify who you are.
+1. Open a developer account ($25, once) and verify who you are. Trader status: trader, because the app is meant to earn money later. Your address and phone number are then shown on Google Play.
+   Publish it as a **free** app. A free app can never become a paid download, so later earnings come from an upgrade inside the app.
 2. Keep the upload key and its password file safe, in two places. They are not in this repository and must never be.
 3. Create the app, upload the `.aab`, and accept Play App Signing. Google then holds the final key, and a lost upload key can be replaced.
 4. Paste the texts below. Add `play/icon-512.png`, `play/feature-1024x500.jpg` and the pictures in `play/phone` and `play/tablet`.
-5. Personal accounts opened after 13 November 2023 must run a closed test with at least 12 people for 14 days in a row before going public.
+5. Personal accounts opened after 13 November 2023 must run a closed test with at least 12 people for 14 days in a row before going public. Then ask for production access; Google usually answers within 7 days.
 6. Remove the test APK from your phone before installing from Play. The two are signed with different keys.
 
 ### Apple App Store
@@ -32,6 +34,7 @@ Everything that can be prepared without your accounts is in this repository. Rul
 
 > Pick two stations and see every train between them: platform, fast or slow, AC or non-AC, how late it is and where it is now.
 >
+> • AC trains in blue and ladies’ trains in pink, easy to tell from the rest
 > • Trips with a change made clear: five next trains for each part, and the minutes you have to spare
 > • Tap a platform to see its next trains, with a plan of the station
 > • Mumbai locals on the Western, Central, Harbour, Trans-Harbour and Uran lines, metro and ferries, bus numbers near stations, and outstation trains
@@ -46,11 +49,15 @@ Everything that can be prepared without your accounts is in this repository. Rul
 > • Eleven styles: Rajasthani miniature, truck art, comic heroes of Mumbai's own (Dabba Dash, Signal Didi and Patang), and three clean ones with no pictures
 > • No adverts. Works without an account
 >
-> TrainTrack is independent. It is not made by, or linked to, Indian Railways, any metro company or any government body. Timetables come from published railway documents. Check station boards before you travel.
+> TrainTrack is independent. It is not made by, or linked to, Indian Railways, any metro company or any government body. Check station boards before you travel.
+>
+> Official information: Western Railway https://wr.indianrailways.gov.in, Central Railway https://cr.indianrailways.gov.in, Indian Railways https://indianrailways.gov.in, Mumbai Metro line 3 https://www.mmrcl.com and line 1 https://www.reliancemumbaimetro.com, Delhi Metro https://www.delhimetrorail.com, Bengaluru Metro https://english.bmrc.co.in
 
 **Category:** Maps & Navigation (Play), Navigation (Apple). **Keywords (Apple):** mumbai,local,train,metro,timetable,western,central,harbour,railway,platform,live,offline
 
-**Privacy policy:** https://oshwetank.github.io/TrainTrack/privacy.html  **Support:** https://github.com/oshwetank/TrainTrack/issues
+**What’s new (Play release notes):** First release: Mumbai locals, metro, ferries and outstation trains in one app, with platforms, live delays where reported, and everything else offline.
+
+**Privacy policy:** https://oshwetank.github.io/TrainTrack/privacy.html  **Terms of use (Play asks traders for it):** https://oshwetank.github.io/TrainTrack/terms.html  **Support:** https://github.com/oshwetank/TrainTrack/issues
 
 **Review notes:** No sign-in is needed: tap Skip if the sign-in shows. Choose Borivali and Churchgate, tap Show trains, then tap a train. The timetable is inside the app, so it works in aeroplane mode. Location is optional, and the exact position never leaves the phone. An account can be deleted in Settings, next to the email. All characters and pictures are original.
 
@@ -61,10 +68,11 @@ Everything that can be prepared without your accounts is in this repository. Rul
 | Data collected or shared (Play Data safety, Apple App Privacy) | **Email and phone number:** optional, for account management and, if ticked, developer messages; linked to the user; not shared; can be deleted. **App activity (routes looked up) and approximate location (nearest station, city):** optional, after a clear yes, for analytics; not linked to the user's identity; kept 90 days; can be deleted. **App opened, once a day:** analytics, totals only, no identifier. None of it is for tracking or adverts. **The PNR,** only when the user asks for its status. Play: "Other info", optional, for app functionality, processed for a short time, shared with a data supplier at the user's request. Apple: "Other data", app functionality, not linked to the user, not for tracking. The exact location is used on the phone only |
 | Notifications | Only reminders for a ticket, after the user turns them on |
 | Data encrypted in transit | Yes |
-| Can users delete their data | Yes, in Settings. Play also asks for a web link: the same Settings screen on the website, https://oshwetank.github.io/TrainTrack/#/settings |
+| Can users delete their data | Yes, in Settings. Play also asks for a web link: https://oshwetank.github.io/TrainTrack/delete.html |
 | Accounts | Yes, optional: email with a code. Not needed to use the app |
 | Adverts, purchases, chat, user content | No |
-| Government app | No. Mention the timetable sources if asked |
+| Government app | No. The description says so and links the official sources |
+| Sign-in details for the reviewer | All of the app works without signing in |
 | Background location | No. Only while the app is open |
 | Encryption (Apple) | Standard HTTPS only. Already declared in the app |
 | Age rating | No violence, gambling, or adult content: lowest rating |
