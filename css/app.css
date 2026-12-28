@@ -518,11 +518,13 @@ select.input { width: auto; min-height: 48px; font-size: 16px; }
 .k-ac { --surface: var(--ac-bg); --surface-2: var(--ac-2); --ink: var(--ac-ink); --muted: var(--ac-muted); --rule: var(--ac-2); --full: var(--ac-full); --on-full: var(--ac-on); }
 .k-ladies { --surface: var(--la-bg); --surface-2: var(--la-2); --ink: var(--la-ink); --muted: var(--la-muted); --rule: var(--la-2); --full: var(--la-full); --on-full: var(--la-on); }
 .k-ac, .k-ladies { --line-text: var(--ink); --good: var(--ink); --warn: var(--ink); color: var(--ink); }
-:root :is(.tcard, .lrow, .ltile, .chip:not([aria-pressed=true])):is(.k-ac, .k-ladies) { background: var(--surface); }
-:root .lrow.on:is(.k-ac, .k-ladies) { box-shadow: inset 0 0 0 3px var(--full); } :root .chip[aria-pressed=true].k-ac, :root .mine:is(.k-ac, .k-ladies) { background: var(--full); color: var(--on-full); }
+:root :is(.tcard, .lrow, .ltile):is(.k-ac, .k-ladies) { background: var(--surface); }
+:root .lrow.on:is(.k-ac, .k-ladies) { box-shadow: inset 0 0 0 3px var(--full); } :root .mine:is(.k-ac, .k-ladies) { background: var(--full); color: var(--on-full); }
 :root .tcard.left:is(.k-ac, .k-ladies) { background: color-mix(in srgb, var(--surface) 72%, var(--ground)); }
 :root[data-world=grid] .tcard:is(.k-ac, .k-ladies) { margin-inline: -10px; padding-inline: 10px; }
 .rl:is(.k-ac, .k-ladies) { background: var(--surface); margin: -3px -6px; padding: 3px 6px; border-radius: var(--r1); }
 .kpage { --ground: var(--ac-page); --board: var(--full); --on-board: var(--on-full); --board-muted: var(--on-full); --board-rule: var(--on-full); --board-edge: var(--full); } .kpage.k-ladies { --ground: var(--la-page); }
 .kbar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; margin: 0 auto 14px; width: calc(100% - 32px); padding: 10px 14px; border-radius: var(--r2); background: var(--full); color: var(--on-full); font-size: 16px; line-height: 1.3; } .kbar b { font-size: 19px; } .kbar .i { width: 24px; height: 24px; } @media (min-width: 900px) { .kbar { width: calc(100% - var(--gut) * 2); max-width: var(--col); } }
 [data-world=grid] .kpage :is(.now, .track, .coachbox) { padding-inline: 12px; }
+/* The AC button is plain until it is pressed. A blue one looked switched on. */
+:root .chip[aria-pressed=true].ac { background: var(--ac-full); color: var(--ac-on); }

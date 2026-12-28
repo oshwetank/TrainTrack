@@ -12,7 +12,8 @@ const GAP = 3, FRESH = 8;                                                  // mi
 const EARLY = -5, PROVEN = -20;                                            // reported earlier than this: not believed, or only if it was seen on the way
 const str = v => (typeof v === 'string' && v) || typeof v === 'number' ? String(v).slice(0, 48) : null;   // whatever the feed sends, screens get short text or nothing
 const lateness = (v, most = EARLY) => Number.isFinite(v) && Math.abs(v) < 180 ? { delay: v < most ? null : v, odd: v < most } : { delay: null, odd: false };
-const ALIAS = { EPR: 'PBHD', BCL: 'MMCT', SIN: 'SION', MTG: 'MTN', CRY: 'CRD', WDL: 'VDLR', GTB: 'GTBN', SWDV: 'SWDK' };
+const ALIAS = { EPR: 'PBHD', BCL: 'MMCT', SIN: 'SION', MTG: 'MTN', CRY: 'CRD', WDL: 'VDLR', GTB: 'GTBN', SWDV: 'SWDK', KJRD: 'KJMG' };
+export const ASK = { SION: 'SIN', SWDK: 'SWDV', KJMG: 'KJRD' };                // stations the live source knows by another code
 const rowsOf = json => Array.isArray(json?.data?.trains) ? json.data.trains.slice(0, 400) : [];
 const minute = iso => { const t = Date.parse(str(iso)) / 60000 + 330; return Number.isFinite(t) ? t : null; };          // to India-time absolute minutes
 const hhmm = s => { const m = /(?:^|T)(\d{1,2}):(\d{2})/.exec(str(s) || ''); return m ? m[1] * 60 + +m[2] : null; };
@@ -75,8 +76,8 @@ export function matching(net, rows, code) {
 }
 export function applyBoard(net, rows, now, code, far = []) {
   const M = matching(net, rows, code), place = net.place(code), seen = []; for (const [r, tr] of M) if (r.delay < 0 && place.members.includes(tr.pat.stops[0])) r.delay = 0;      // no train leaves its first station early
-  for (const [k, v] of live.info) if (v.place === place || now - v.at > FRESH) live.info.delete(k);   // boards of your other stations stay until they are old
-  for (const [r, tr] of M) { live.info.set(net.key(tr, r.day), { ...r, at: now, place }); live.numbers.set(net.key(tr, r.day), r.no); if (r.delay !== null) hear(net.key(tr, r.day), r.delay, now, r.type === 'departed' ? place.code : ''); if (r.platform) seen.push([`${place.code}|${tr.no}`, r.platform]); }
+  for (const [k, v] of live.info) if (v.code === code || now - v.at > FRESH) live.info.delete(k);   // boards of your other stations stay until they are old
+  for (const [r, tr] of M) { live.info.set(net.key(tr, r.day), { ...r, at: now, place, code }); live.numbers.set(net.key(tr, r.day), r.no); if (r.delay !== null) hear(net.key(tr, r.day), r.delay, now, r.type === 'departed' ? place.code : ''); if (r.platform) seen.push([`${place.code}|${tr.no}`, r.platform]); }
   if (seen.length) savePlatforms(seen); live.board = { at: now, place };
   // rows with a clock time only: put them on the day nearest to now
   const when = r => { const d = now - ((now % 1440) - r.sched), t = d - now > 720 ? d - 1440 : now - d > 720 ? d + 1440 : r.type === 'departed' && d > now + 5 ? d - 1440 : d; return { ...r, dep: t, exp: t + (r.delay || 0), place }; };
@@ -174,7 +175,7 @@ export async function refreshBoard(net, codes, now) {
   const had = live.board; compose(net, now); const dropped = had && !live.board, code = codes.find(c => c && !live.bad.has(c)); if (!code || document.hidden || live.busy) return dropped;
   const same = live.want === code; if (same ? now < live.next : live.state === 'limit' && now < live.next) return dropped;
   live.want = code; live.next = now + GAP; live.busy = true;
-  try { const j = await ask(`/stations/${encodeURIComponent(code)}/live?hours=2`); live.state = applyBoard(net, readBoard(j), now, code, readFar(j)) ? 'on' : 'empty'; }
+  try { const j = await ask(`/stations/${encodeURIComponent(ASK[code] || code)}/live?hours=2`); live.state = applyBoard(net, readBoard(j), now, code, readFar(j)) ? 'on' : 'empty'; }
   catch (e) { if (e.status === 400 || e.status === 404) { live.bad.add(code); live.next = 0; } else fail(e, now); }
   finally { live.busy = false; }
   return true;
@@ -197,7 +198,8 @@ export function platform(net, tr, day, station) {
   const p = net.stations[station].place, k = net.key(tr, day), a = live.trains.get(k)?.platforms.get(p.code), b = live.info.get(k); if (a) return { n: a, now: true };
   if (b?.platform && b.place === p) return { n: b.platform, now: true }; const u = usualPlatform(`${p.code}|${tr.no}`); if (u) return { n: u, now: false }; const g = likely(net, tr, p); return g ? { n: g, now: false, guess: true } : null;
 }
-/* Not seen yet for this train: but when nearly all trains going the same way at the same pace use one platform, say so. */
+/* Not seen yet for this train: but when nearly all trains going the same way, all of them slow or all of them fast, use one platform, say so.
+   Two are enough where trains only pass through. Trains that start here use any platform, so that takes six. */
 const tally = new Map();
 function likely(net, tr, p) {
   let t = tally.get(p.code); if (!t || t.v !== store.pfv) {
@@ -205,9 +207,10 @@ function likely(net, tr, p) {
     for (const s of p.members) for (const [id, k] of net.stations[s].calls) { const o = net.trains[id], n = usualPlatform(`${p.code}|${o.no}`), w = group(net, o, k); if (!n || !w) continue; if (!t.m.has(w)) t.m.set(w, new Map()); const c = t.m.get(w); c.set(n, (c.get(n) || 0) + 1); }
   }
   const k = tr.pat.stops.findIndex(s => p.members.includes(s)), c = k >= 0 && t.m.get(group(net, tr, k)); if (!c) return null; let all = 0, top = null; for (const [n, x] of c) { all += x; if (!top || x > top[1]) top = [n, x]; }
-  return all >= 6 && top[1] / all >= .85 ? top[0] : null;
+  return (all >= 6 && top[1] / all >= .85) || (k > 0 && all >= 2 && top[1] === all) ? top[0] : null;
 }
-const group = (net, tr, k) => k < tr.pat.stops.length - 1 ? `${net.side(tr, k)}|${net.pace(tr, k, tr.pat.stops.length - 1)}|${k === 0}` : null;
+/* What counts is whether the train skips stations anywhere on its run: an up fast that stops everywhere after Mumbai Central still uses the fast platform there. */
+const group = (net, tr, k) => k < tr.pat.stops.length - 1 ? `${net.side(tr, k)}|${tr.pat.full.length > tr.pat.stops.length}|${k === 0}` : null;
 /* ahead: still to come · due: should be here, not reported gone · left */
 export function progress(net, l, now) {
   const k = net.key(l.tr, l.day), exp = l.dep + net.delay(l.tr, l.day), r = live.info.get(k); if (net.place(live.known.get(k)?.gone)?.members.includes(l.from) || (r?.type === 'departed' && r.place.members.includes(l.from))) return 'left';

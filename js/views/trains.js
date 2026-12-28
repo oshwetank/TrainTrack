@@ -30,7 +30,7 @@ export function tripView(ctx, [a, b, hub, at]) {
   function note() {
     const d = dayOf(start()), md = dateOf(d).toISOString().slice(5, 10); if (net.holiday(d)) return `${HOLIDAYS[md] || 'Holiday'}: fewer trains today.`; return dowOf(d) === 0 ? 'Sunday timetable. Some weekday trains do not run.' : '';
   }
-  const chip = (act, k, on, txt) => `<button class="chip${k === 'ac' ? ' k-ac' : ''}" data-act="${act}" data-k="${k}" aria-pressed="${on}">${txt}</button>`;
+  const chip = (act, k, on, txt) => `<button class="chip${k === 'ac' ? ' ac' : ''}" data-act="${act}" data-k="${k}" aria-pressed="${on}">${txt}</button>`;
   const chips = () => `<button class="chip" data-act="when" aria-pressed="${leaveAt !== null}">${icon('clock')}${leaveAt === null ? 'Now' : `${dayOf(leaveAt) === dayOf(now()) ? '' : `${dateShort(dayOf(leaveAt)).slice(0, 3)} `}${TT(leaveAt)}`}</button>${direct ? chip('pace', 'fast', picked.pace === 'fast', 'Fast') + chip('pace', 'slow', picked.pace === 'slow', 'Slow') + chip('kind', 'ac', picked.kind === 'ac', `${icon('snow')}AC`) + chip('kind', 'non', picked.kind === 'non', 'Non-AC') : ''}`;
   function draw() {
     const n = note();

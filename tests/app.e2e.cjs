@@ -135,6 +135,10 @@ const checks = {
     assert.match(one, /10:36/); assert.match(one, /Borivali\s*→\s*(to\s*)?Churchgate/); assert.match(one, /All stops to Andheri, then Bandra, Dadar, then every stop from Mumbai Central/); assert.match(one, /Others are about 1\d min late/); assert.match(one, /4/); assert.ok(!/90358/.test(one)); await p.click('[data-act=more]'); await p.click('[data-act=more]'); assert.match(await p.innerText('.cards.next'), /11:47[\s\S]*Only on the live board/);
     await p.click(cards + ' >> nth=0 >> a'); await p.waitForFunction(() => /looks wrong/.test(document.querySelector('[data-src]')?.textContent)); assert.match(await p.innerText('main'), /Due now/i); assert.ok(!/90358/.test(await p.innerText('main'))); assert.match(await p.innerText('h1'), /Borivali.*Churchgate/s);
   },
+  async 'platforms show when the station has no live board, and the AC button is plain until pressed'(p, c) {
+    await c.unrouteAll(); await server(c, 404); await open(p, '?at=2026-12-28T15:23', '#/go/MMCT/BVI'); await p.waitForSelector(cards); const n = await p.locator('.tcard .pf').count(); assert.ok(n > 6); assert.equal(await p.locator('.tcard .pf.none').count(), 0);
+    const chip = k => p.$eval(`[data-act=kind][data-k=${k}]`, e => getComputedStyle(e).backgroundColor), plain = await chip('non'); assert.equal(await chip('ac'), plain); await p.click('[data-act=kind][data-k=ac]'); await p.waitForTimeout(400); assert.notEqual(await chip('ac'), plain); assert.equal(await p.locator('.next .tcard:not(.k-ac)').count(), 0);
+  },
   // 28 December: the 14:45 left Mumbai Central at 14:42, and the app still showed it coming
   async 'a train that left early is shown as gone, on its page and in the list'(p, c) {
     await c.unrouteAll(); await c.route('**workers.dev/**', r => /trains\/90541\//.test(r.request().url()) ? r.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: saved('train-90541-early.json') }) : r.fulfill({ status: 404, headers: cors, body: '{}' }));
