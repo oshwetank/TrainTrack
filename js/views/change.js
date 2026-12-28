@@ -1,6 +1,6 @@
 /* A trip with a change. One line from top to bottom: ride, change, ride. Every ride offers its
    next five trains, and every change says plainly how long you have. Lateness is counted in. */
-import { esc, icon, $, T, TT, mins, plural, lineAccent, lineVars, set, pfHref } from '../ui.js';
+import { esc, icon, $, T, TT, mins, plural, lineAccent, lineVars, set, pfHref, kindCls } from '../ui.js';
 import { row, allTrains } from './all.js';
 import { platform, refreshBoard, live } from '../live.js';
 import { fare, rupees, busFare } from '../fares.js';
@@ -54,7 +54,7 @@ export function changes(ctx, f, t, from, hub, at = 0) {
       return `<li class="rd" style="${lineAccent(L)}">${head}<a class="mrow" href="#/l/${L.id}"><span class="t"><b>${T(l.dep)}</b><small>${d.times ? '' : final(l) ? 'last train' : 'at the latest'}</small></span><span><b>Towards ${esc(net.stations[l.end].name)}</b><span class="d">${d.times ? `Reaches ${B} about ${T(l.arr)}` : final(l) ? `The last one of the night. Be there a few minutes early. Reaches ${B} by ${T(l.arr)}` : `One comes about every ${l.every} min. Reaches ${B} by ${T(l.arr)}`}</span></span>${icon('go')}</a>${ts.length > 1 ? `<p class="also">Then ${ts.slice(1).map(x => T(x)).join(', ')}</p>` : ''}${L.mode === 'ferry' ? `<p class="also">${L.tip ? `${esc(L.tip)} ` : ''}Boat times change with the sea and season. Ask at the jetty.</p>` : ''}</li>`;
     }
     const sel = id(l);
-    return `<li class="rd" style="${lineAccent(L)}">${head}<ul class="lrows opts5">${l.options.map(o => { const s = id(o) === sel; return `<li><button class="lrow${s ? ' on' : ''}" data-act="opt" data-k="${l.ride}" data-id="${id(o)}" aria-pressed="${s}" style="${lineAccent(net.lines[o.tr.line])}">${row(net, o, n, { note: `Reaches ${B} <b>${T(net.reaches(o))}</b>` })}</button></li>`; }).join('')}</ul>
+    return `<li class="rd" style="${lineAccent(L)}">${head}<ul class="lrows opts5">${l.options.map(o => { const s = id(o) === sel; return `<li><button class="lrow${s ? ' on' : ''}${kindCls(o.tr, o.day)}" data-act="opt" data-k="${l.ride}" data-id="${id(o)}" aria-pressed="${s}" style="${lineAccent(net.lines[o.tr.line])}">${row(net, o, n, { note: `Reaches ${B} <b>${T(net.reaches(o))}</b>` })}</button></li>`; }).join('')}</ul>
       <div class="ract"><a class="link" href="#/t/${l.tr.id}/${l.day}/${l.a}/${l.b}">See the ${T(l.dep + net.delay(l.tr, l.day))} train live</a><button class="btn" data-act="all" data-k="${l.ride}">See all trains</button></div></li>`;
   }
   function body() { const out = [], L = J.legs; L.forEach((l, i) => { if (l.type === 'walk') out.push(changeAt(i)); else { if (i && L[i - 1].type !== 'walk') out.push(changeAt(i)); out.push(ride(l)); } }); return `${out.join('')}<li class="fin"><span class="ci">${icon('check')}</span><div><b class="ct">Reach ${esc(t.name)}</b><span class="cw">${TT(J.arr)}, ${mins(J.arr - J.dep)} after you leave</span></div></li>`; }

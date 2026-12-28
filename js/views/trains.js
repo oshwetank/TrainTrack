@@ -1,6 +1,6 @@
 /* Trains between two stations: which platform, fast or slow, AC or not, where each one
    is, and the ones that have already gone (or should have, if they are not running late). */
-import { paceTag, lateStrip, esc, icon, $, T, TT, mins, plural, dateShort, trainCard, patch, set, sheet, toast, boardCard, header } from '../ui.js';
+import { paceTag, kindCls, kindTag, lateStrip, esc, icon, $, T, TT, mins, plural, dateShort, trainCard, patch, set, sheet, toast, boardCard, header } from '../ui.js';
 import { store, save, rememberTrip } from '../store.js';
 import { saw } from '../people.js';
 import { dayOf, dowOf, dateOf } from '../engine.js';
@@ -30,8 +30,8 @@ export function tripView(ctx, [a, b, hub, at]) {
   function note() {
     const d = dayOf(start()), md = dateOf(d).toISOString().slice(5, 10); if (net.holiday(d)) return `${HOLIDAYS[md] || 'Holiday'}: fewer trains today.`; return dowOf(d) === 0 ? 'Sunday timetable. Some weekday trains do not run.' : '';
   }
-  const chip = (act, k, on, txt) => `<button class="chip" data-act="${act}" data-k="${k}" aria-pressed="${on}">${txt}</button>`;
-  const chips = () => `<button class="chip" data-act="when" aria-pressed="${leaveAt !== null}">${icon('clock')}${leaveAt === null ? 'Now' : `${dayOf(leaveAt) === dayOf(now()) ? '' : `${dateShort(dayOf(leaveAt)).slice(0, 3)} `}${TT(leaveAt)}`}</button>${direct ? chip('pace', 'fast', picked.pace === 'fast', 'Fast') + chip('pace', 'slow', picked.pace === 'slow', 'Slow') + chip('kind', 'ac', picked.kind === 'ac', 'AC') + chip('kind', 'non', picked.kind === 'non', 'Non-AC') : ''}`;
+  const chip = (act, k, on, txt) => `<button class="chip${k === 'ac' ? ' k-ac' : ''}" data-act="${act}" data-k="${k}" aria-pressed="${on}">${txt}</button>`;
+  const chips = () => `<button class="chip" data-act="when" aria-pressed="${leaveAt !== null}">${icon('clock')}${leaveAt === null ? 'Now' : `${dayOf(leaveAt) === dayOf(now()) ? '' : `${dateShort(dayOf(leaveAt)).slice(0, 3)} `}${TT(leaveAt)}`}</button>${direct ? chip('pace', 'fast', picked.pace === 'fast', 'Fast') + chip('pace', 'slow', picked.pace === 'slow', 'Slow') + chip('kind', 'ac', picked.kind === 'ac', `${icon('snow')}AC`) + chip('kind', 'non', picked.kind === 'non', 'Non-AC') : ''}`;
   function draw() {
     const n = note();
     el.innerHTML = `<div class="sky">${header(`${esc(f.name)} <span aria-label="to">→</span> ${esc(t.name)}`, `<span data-clock></span>`, `<button class="icon" data-act="swap" aria-label="Swap direction">${icon('swap')}</button><button class="icon" data-act="save" aria-pressed="${isSaved()}" aria-label="${isSaved() ? 'Remove from your routes' : 'Save to your routes'}">${icon('star').replace('class="i"', `class="i"${isSaved() ? ' style="fill:currentColor"' : ''}`)}</button>`, 'boardy')}</div>
@@ -63,7 +63,7 @@ export function tripView(ctx, [a, b, hub, at]) {
     if (picked.pace === 'slow' || picked.kind) { set(el, '[data-quick]', ''); return; }
     const from = start() + (leaveAt === null ? store.walk : 0), name = l => net.stations[l.to].name, link = j => `#/go/${f.code}/${t.code}/via/${net.stations[j.rides[0].to].place.code}/${Math.floor(j.dep)}`;
     let L = net.relay(f, t, from).slice(0, 2); if (!L.length) { const d = net.departures(f.members, from - 90, from + 240, t.members).filter(l => net.leaves(l) >= from).reduce((m, l) => Math.min(m, net.reaches(l)), Infinity), j = net.ways(f, t, from).find(x => x.changes && x.arr <= d - 5); if (j) L = [{ ...j, gain: d - j.arr }]; }
-    const leg = l => `<span class="rl"><b>${T(net.leaves(l))}</b><span>${l.type === 'train' ? `${paceTag(net.pace(l.tr, l.a, l.b))}${net.isAC(l.tr, l.day) ? '<span class="tag ac">AC</span>' : ''}` : esc(net.lines[l.line].name)} to ${esc(name(l))}</span></span>`;
+    const leg = l => `<span class="rl${l.type === 'train' ? kindCls(l.tr, l.day) : ''}"><b>${T(net.leaves(l))}</b><span>${l.type === 'train' ? `${paceTag(net.pace(l.tr, l.a, l.b))}${kindTag(l.tr, l.day)}` : esc(net.lines[l.line].name)} to ${esc(name(l))}</span></span>`;
     set(el, '[data-quick]', L.length ? `<section class="quick"><div class="bar"><h2>Faster with a change</h2></div><ul class="rows">${L.map(j => `<li><a class="relay" href="${link(j)}"><span class="rlegs">${j.rides.map(leg).join('')}</span><span class="rr"><small>Reach</small><b>${T(j.arr)}</b><em>${Number.isFinite(j.gain) ? `${mins(j.gain)} sooner` : 'No direct train'}</em></span>${icon('go')}</a></li>`).join('')}</ul></section>` : '');
   }
   function fares() { sheet('What it costs', direct ? fareList(cost) : C.fares(), true); }

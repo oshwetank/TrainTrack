@@ -24,6 +24,9 @@
   --display: Righteous, AnekDeva, Anek, sans-serif; --dw: 400; --ds: .96; --r1: 3px; --r2: 5px; --r3: 6px;
   --card: 0 0 0 2px var(--ink);
 }
+/* AC and ladies' trains: one colour each, the same in every style. A card, row or page with .k-ac or .k-ladies takes these as its own. */
+:root { --ac-bg: #ace0f7; --ac-2: #82caea; --ac-page: #e3f4fb; --ac-ink: #06283a; --ac-muted: #234a5f; --ac-full: #075985; --ac-on: #fff; --la-bg: #ffb9d6; --la-2: #f79abf; --la-page: #ffe8f1; --la-ink: #3f0a25; --la-muted: #6b2a4a; --la-full: #a3165f; --la-on: #fff; }
+:root[data-theme=dark] { --ac-bg: #0a709e; --ac-2: #065172; --ac-page: #042c3e; --ac-ink: #ffffff; --ac-muted: #e6f6fd; --ac-full: #7dd3fc; --ac-on: #04283a; --la-bg: #82184f; --la-2: #a12a68; --la-page: #3a0a24; --la-ink: #fff0f6; --la-muted: #f8cfe0; --la-full: #ff9ccb; --la-on: #3d0827; }
 :root[data-theme=dark] {
   color-scheme: dark; --board: #f5c51c; --good: #8be0ae; --warn: #ffbd80; --focus: #ffe08a; --line-text: color-mix(in srgb, var(--line) 40%, #fff);
   --ground: #17213f; --surface: #24325c; --surface-2: #34457a; --ink: #fbf4e2; --muted: #c0cae2; --rule: #41528a; --act: #ffb52e; --on-act: #17171c; --act-edge: #060810;
@@ -293,7 +296,7 @@ svg .pn { min-width: 0; } .pn .hit { fill: transparent; } .pn rect + rect { fill
 .pace { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: var(--r1); font-size: 15px; font-weight: 800; line-height: 1; background: var(--surface); color: var(--line-text); box-shadow: inset 0 0 0 2px var(--line-text); }
 .pace.F { background: var(--line); color: var(--on-line); box-shadow: none; }
 .tag { font-size: 13px; font-weight: 600; line-height: 1; padding: 4px 6px; border-radius: var(--r1); background: var(--surface-2); color: var(--ink); white-space: nowrap; }
-.tag.ac { background: #cfe5fb; color: #0b3c6b; } .tag.ladies { background: #f8d7e8; color: #7a1249; }
+.tag.ac { background: var(--ac-full); color: var(--ac-on); } .tag.ladies { background: var(--la-full); color: var(--la-on); } .tag .i { display: inline-block; width: 13px; height: 13px; margin: -3px 3px -2px 0; stroke-width: 2.400; }
 .first { color: var(--good); font-weight: 600; }
 .legs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; }
 .leg { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 600; padding: 3px 8px; border-radius: var(--r1); background: var(--c); color: var(--o); }
@@ -314,7 +317,7 @@ svg .pn { min-width: 0; } .pn .hit { fill: transparent; } .pn rect + rect { fill
 .stop .tm { font-weight: 600; text-align: right; } .stop .tm small { display: block; color: var(--muted); font-weight: 500; font-size: 13px; }
 .stops { --g: 0px; --x: 26px; } .stops:has(.mover) { --g: 36px; } .stops:has(.mover) .stop { padding-left: calc(14px + var(--g)); } .stops:has(.mover) .stop::before { left: calc(var(--x) + var(--g)); } .stops .k { z-index: 2; }
 .mover { position: absolute; left: calc(var(--x) + var(--g) - 41px); top: 0; width: 44px; height: 40px; margin-top: -20px; z-index: 3; pointer-events: none; transition: transform 1s linear; will-change: transform; filter: drop-shadow(0 2px 2px rgb(10 16 40 / .4)); } .mover svg { display: block; overflow: visible; }
-.gone { position: absolute; left: calc(var(--x) + var(--g)); width: 6px; height: 1px; transform-origin: 0 0; z-index: 1; background: color-mix(in srgb, var(--muted) 45%, var(--surface)); pointer-events: none; transition: transform 1s linear; will-change: transform; }
+.stops .gone { position: absolute; left: calc(var(--x) + var(--g)); width: 6px; height: 1px; transform-origin: 0 0; z-index: 1; background: color-mix(in srgb, var(--muted) 45%, var(--surface)); pointer-events: none; transition: transform 1s linear; will-change: transform; }
 .stop.done .k { background: var(--muted); border-color: var(--muted); } .stop.pass.done .k { background: var(--surface); } .stop em { font-style: normal; font-size: 13px; font-weight: 700; line-height: 1; padding: 4px 7px; margin-block: 2px; border-radius: 99px; background: var(--ink); color: var(--ground); white-space: nowrap; display: inline-block; vertical-align: 1px; } .stop em:empty { display: none; }
 .track .stop { min-height: 60px; } .track .stop.pass { min-height: 40px; }
 .track .stop, .fold { font-size: 16px; } .fold { width: 100%; min-height: 44px; text-align: center; font-weight: 600; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
@@ -511,3 +514,15 @@ select.input { width: auto; min-height: 48px; font-size: 16px; }
 [data-world=grid] :is(.rd, .glance) { border-top: 3px solid var(--ink); } [data-world=grid] .glance { padding-inline: 0; } [data-world=grid] .way { box-shadow: inset 0 0 0 1px var(--rule); } [data-world=grid] .way[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--act); } [data-world=grid] .splan { padding-inline: 0; border-top: 3px solid var(--ink); } [data-world=grid] .busr { padding-inline: 0; }
 [data-clean] .intro .page { padding-top: 4px; } [data-clean] .intro .sky { justify-content: center; padding-inline: 12px; } [data-clean] .corner { position: absolute; right: 12px; top: calc(var(--safe-t) + 8px); width: auto; } [data-clean] .corner .snd { background: none; box-shadow: none; }
 @media (max-height: 600px) { .intro .page h2 { display: none; } .intro .sky { min-height: 120px; } } @media (max-height: 700px) and (max-width: 899px) { .intro .sky { min-height: 150px; } .intro .sky::after { flex-basis: 34px; } .intro .hello { margin-top: 0; } .intro .hello p { display: none; } .intro .corner { margin-bottom: -44px; z-index: 1; margin-right: 4px; } .intro .hello h1 { font-size: calc(27px * var(--ds)); max-width: 11ch; } }
+/* Last, so it wins over every style. */
+.k-ac { --surface: var(--ac-bg); --surface-2: var(--ac-2); --ink: var(--ac-ink); --muted: var(--ac-muted); --rule: var(--ac-2); --full: var(--ac-full); --on-full: var(--ac-on); }
+.k-ladies { --surface: var(--la-bg); --surface-2: var(--la-2); --ink: var(--la-ink); --muted: var(--la-muted); --rule: var(--la-2); --full: var(--la-full); --on-full: var(--la-on); }
+.k-ac, .k-ladies { --line-text: var(--ink); --good: var(--ink); --warn: var(--ink); color: var(--ink); }
+:root :is(.tcard, .lrow, .ltile, .chip:not([aria-pressed=true])):is(.k-ac, .k-ladies) { background: var(--surface); }
+:root .lrow.on:is(.k-ac, .k-ladies) { box-shadow: inset 0 0 0 3px var(--full); } :root .chip[aria-pressed=true].k-ac, :root .mine:is(.k-ac, .k-ladies) { background: var(--full); color: var(--on-full); }
+:root .tcard.left:is(.k-ac, .k-ladies) { background: color-mix(in srgb, var(--surface) 72%, var(--ground)); }
+:root[data-world=grid] .tcard:is(.k-ac, .k-ladies) { margin-inline: -10px; padding-inline: 10px; }
+.rl:is(.k-ac, .k-ladies) { background: var(--surface); margin: -3px -6px; padding: 3px 6px; border-radius: var(--r1); }
+.kpage { --ground: var(--ac-page); --board: var(--full); --on-board: var(--on-full); --board-muted: var(--on-full); --board-rule: var(--on-full); --board-edge: var(--full); } .kpage.k-ladies { --ground: var(--la-page); }
+.kbar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; margin: 0 auto 14px; width: calc(100% - 32px); padding: 10px 14px; border-radius: var(--r2); background: var(--full); color: var(--on-full); font-size: 16px; line-height: 1.3; } .kbar b { font-size: 19px; } .kbar .i { width: 24px; height: 24px; } @media (min-width: 900px) { .kbar { width: calc(100% - var(--gut) * 2); max-width: var(--col); } }
+[data-world=grid] .kpage :is(.now, .track, .coachbox) { padding-inline: 12px; }
