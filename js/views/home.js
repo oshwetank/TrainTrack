@@ -25,7 +25,7 @@ export function homeView(ctx) {
     return out.slice(0, 6);
   }
   function nextLine(a, b) {
-    const f = net.place(a), t = net.place(b), l = net.departures(f.members, now() - 60, now() + 240, t.members).find(x => progress(net, x, now()) !== 'left');
+    const f = net.place(a), t = net.place(b), l = net.departures(f.members, now() - 60, now() + 240, t.members).find(x => net.going(x) && progress(net, x, now()) !== 'left');
     if (!l) return net.hasDirect(f, t) ? 'No train in the next 4 hours' : changeLine(f, t);
     const exp = l.dep + net.delay(l.tr, l.day), p = platform(net, l.tr, l.day, l.from), left = exp - now(); return `Next ${T(exp)} ${net.pace(l.tr, l.a, l.b).toLowerCase()}${p ? `, platform ${esc(p.n.replace(',', ' or '))}` : ''}, ${left < 1 ? 'due now' : left < 60 ? `in ${Math.floor(left)} min` : 'later'}${Math.abs(exp - l.dep) >= 2 ? `, <span class="late">${Math.abs(exp - l.dep)} min ${exp < l.dep ? 'early' : 'late'}</span>` : ''}`;
   }

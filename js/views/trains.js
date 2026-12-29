@@ -49,8 +49,8 @@ export function tripView(ctx, [a, b, hub, at]) {
     if (!direct) { C.fill(el); return; } if (Math.floor(n) !== minute) { minute = Math.floor(n); faster(); }
     const all = net.departures(f.members, leaveAt === null ? n - 180 : leaveAt, start() + 240, t.members), L = all.filter(filter);
     const { left, ahead } = leaveAt === null ? split(net, L, n) : { left: [], ahead: L.map(l => ({ l, exp: l.dep + net.delay(l.tr, l.day), state: l.dep < n ? progress(net, l, n) : 'ahead' })) };
-    const reach = x => leaveAt !== null || !store.walk || x.exp >= n + store.walk, arr = x => x.l.arr + net.delay(x.l.tr, x.l.day), best = ahead.filter(reach).reduce((p, x) => !p || arr(x) < arr(p) ? x : p, null);
-    let soonest = Infinity; const beat = new Map(); for (let i = ahead.length - 1; i >= 0; i--) { if (soonest < arr(ahead[i])) beat.set(ahead[i], soonest); soonest = Math.min(soonest, arr(ahead[i])); }
+    const reach = x => leaveAt !== null || !store.walk || x.exp >= n + store.walk, arr = x => x.l.arr + net.delay(x.l.tr, x.l.day), best = ahead.filter(x => reach(x) && net.going(x.l)).reduce((p, x) => !p || arr(x) < arr(p) ? x : p, null);
+    let soonest = Infinity; const beat = new Map(); for (let i = ahead.length - 1; i >= 0; i--) { if (!net.going(ahead[i].l)) continue; if (soonest < arr(ahead[i])) beat.set(ahead[i], soonest); soonest = Math.min(soonest, arr(ahead[i])); }
     set(el, '[data-late]', leaveAt === null ? lateStrip(ahead, n) : ''); const past = $('[data-left]', el); past.hidden = !left.length; patch($('.past', el), left.slice(0, early).reverse().map(x => trainCard(x.l, n, { state: 'left' }))); $('[data-act=early]', el).hidden = left.length <= early;
     // live trains to your stop that the timetable does not have
     const plain = leaveAt === null && !picked.pace && !picked.kind && live.board?.place === f ? live.extra.filter(r => r.goal === t && r.type !== 'departed' && r.exp > n - 3) : [];

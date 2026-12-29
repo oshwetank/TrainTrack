@@ -61,6 +61,7 @@ export class Net {
     this.metro = this.lines.filter(l => l.freq).map(l => this.#metro(l)); this.#share();
     this.slow = new Map(Object.entries(local.swap?.at || {}).map(([c, m]) => [this.code.get(c).i, m])); this.swap = local.swap?.usual || 3;   // minutes to change trains, by station
     this.holiday = () => false;                                            // set by the app
+    this.dead = new Set();                                                 // trains reported cancelled: shown as such, never planned with
     this.delays = new Map();                                               // key(tr, day) → minutes late, filled by live.js
     this.manual = new Map();                                               // the same, from this phone's GPS or the rider; wins over live
     this.#places();
@@ -141,6 +142,7 @@ export class Net {
   /* Which way a train goes from its stop `k`: line number, then towards the start (u) or end (d) of the line. */
   side(tr, k) { const L = this.lines[tr.line], at = tr.pat.stopAt[k], a = tr.pat.full[at], b = tr.pat.full[at + 1]; for (const br of L.br) { const i = br.indexOf(a), j = br.indexOf(b); if (i >= 0 && j >= 0) return `${L.i}${j > i ? 'd' : 'u'}`; } return `${L.i}d`; }
   key(tr, day) { return `${tr.id}|${day}`; }
+  going(l) { return !this.dead.has(this.key(l.tr, l.day)); }
   delay(tr, day) { const k = `${tr.id}|${day}`; return this.manual.get(k) ?? this.delays.get(k) ?? 0; }
   /* When a leg really leaves and arrives: the timetable plus how late that train is running now. */
   leaves(l) { return l.type === 'train' ? l.dep + this.delay(l.tr, l.day) : l.dep; }
@@ -251,7 +253,7 @@ export class Net {
     const cand = []; const today = dayOf(t0);
     for (const tr of this.trains) for (const day of [today - 1, today, today + 1]) {
       const base = day * DAY + this.delay(tr, day);                        // a train that runs 10 minutes late is caught, or missed, 10 minutes later
-      if (base + tr.t[tr.t.length - 1] <= t0 || base + tr.t[0] > end || !this.runs(tr, day)) continue;
+      if (base + tr.t[tr.t.length - 1] <= t0 || base + tr.t[0] > end || !this.runs(tr, day) || this.dead.has(this.key(tr, day))) continue;
       cand.push([tr, base, day]);
     }
     const best = new Float64Array(N).fill(Infinity), rounds = [];
@@ -296,7 +298,7 @@ export class Net {
     for (let i = legs.length - 2; i >= 0; i--) {
       const next = legs[i + 1], l = legs[i], limit = next.type === 'metro' ? next.dep - (next.every || 0) : this.leaves(next) - (l.type === 'walk' || next.type === 'walk' ? 0 : this.change(next.from));
       if (l.type === 'train') {
-        const L = this.departures([l.from], l.dep, limit, [l.to]).filter(x => this.reaches(x) <= limit), alt = L.filter(x => this.reaches(x) <= limit - 3).pop();   // leave late, but keep 3 minutes in hand
+        const L = this.departures([l.from], l.dep, limit, [l.to]).filter(x => this.reaches(x) <= limit && this.going(x)), alt = L.filter(x => this.reaches(x) <= limit - 3).pop();   // leave late, but keep 3 minutes in hand
         if (alt && this.leaves(alt) > this.leaves(l)) legs[i] = alt;
       } else if (l.type !== 'metro' || l.every) { const d = Math.min(limit - l.arr, l.last ? l.last - l.dep : Infinity); if (d > 0) legs[i] = { ...l, dep: l.dep + d, arr: l.arr + d }; }
     }
@@ -342,14 +344,14 @@ export class Net {
   /* The same trip with one change where direct trains exist: a slow train to Dadar, say, and a fast one from there.
      Only ways that get you there at least `gain` minutes before every direct train you could still catch. */
   relay(src, dst, t0, gain = 3) {
-    const D = this.departures(src.members, t0 - 90, t0 + 240, dst.members).filter(l => this.leaves(l) >= t0), by = new Map(), out = [];
-    for (const l of this.departures(src.members, t0 - 90, t0 + 50)) {
+    const D = this.departures(src.members, t0 - 90, t0 + 240, dst.members).filter(l => this.leaves(l) >= t0 && this.going(l)), by = new Map(), out = [];
+    for (const l of this.departures(src.members, t0 - 90, t0 + 50).filter(x => this.going(x))) {
       if (this.leaves(l) < t0) continue; const S = l.tr.pat.stops, late = this.delay(l.tr, l.day);
       for (let k = l.a + 1; k < S.length && !dst.members.includes(S[k]); k++) { if (src.members.includes(S[k])) break; const x = { ...l, b: k, to: S[k], arr: l.day * DAY + l.tr.t[k] }; if (!by.has(S[k])) by.set(S[k], []); by.get(S[k]).push([x, x.arr + late]); }
     }
     for (const [hub, L] of by) {
       const from = Math.min(...L.map(x => x[1])) + 3;
-      for (const y of this.departures([hub], from - 90, from + 60, dst.members)) {
+      for (const y of this.departures([hub], from - 90, from + 60, dst.members).filter(x => this.going(x))) {
         const go = this.leaves(y); let x = null; for (const [l, at] of L) if (at + 3 <= go && l.tr !== y.tr && (!x || this.leaves(l) > this.leaves(x[0]) || (this.leaves(l) === this.leaves(x[0]) && at < x[1]))) x = [l, at]; if (!x) continue;
         const j = this.#journey([x[0], y]), best = D.filter(l => this.leaves(l) >= j.dep).reduce((m, l) => Math.min(m, this.reaches(l)), Infinity); j.gain = best - j.arr; j.spare = go - x[1]; if (j.gain >= gain) out.push(j);
       }
