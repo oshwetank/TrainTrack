@@ -3,9 +3,9 @@
 import { store, save } from './store.js';
 import { esc, icon, sheet, toast } from './ui.js';
 export const CITIES = {
-  mumbai: { id: 'mumbai', name: 'Mumbai', code: '', sub: 'Locals, metro, ferries and buses', lat: 19.07, lon: 72.88, far: '*Mumbai', pop: ['CCG', 'CSMT', 'DDR', 'ADH', 'BVI', 'TNA', 'KYN', 'VSH', 'PNVL', 'VR'], tries: [['BVI', 'CCG'], ['TNA', 'CSMT'], ['PNVL', 'CSMT'], ['KYN', 'ADH']], note: 'The monorail has been closed since September 2025, so it is not shown.' },
-  delhi: { id: 'delhi', name: 'Delhi NCR', code: 'DL', sub: 'Delhi Metro, Noida Aqua Line, Gurugram Rapid Metro', lat: 28.61, lon: 77.22 },
-  bengaluru: { id: 'bengaluru', name: 'Bengaluru', code: 'BL', sub: 'Namma Metro', lat: 12.97, lon: 77.59 },
+  mumbai: { id: 'mumbai', name: 'Mumbai', code: '', sub: 'Locals, metro, ferries and buses', lat: 19.07, lon: 72.88, far: '*Mumbai', demo: ['Borivali', 'Churchgate'], pop: ['CCG', 'CSMT', 'DDR', 'ADH', 'BVI', 'TNA', 'KYN', 'VSH', 'PNVL', 'VR'], tries: [['BVI', 'CCG'], ['TNA', 'CSMT'], ['PNVL', 'CSMT'], ['KYN', 'ADH']], note: 'The monorail has been closed since September 2025, so it is not shown.' },
+  delhi: { id: 'delhi', name: 'Delhi NCR', code: 'DL', sub: 'Delhi Metro, Noida Aqua Line, Gurugram Rapid Metro', demo: ['Rajiv Chowk', 'Noida City Centre'], lat: 28.61, lon: 77.22 },
+  bengaluru: { id: 'bengaluru', name: 'Bengaluru', code: 'BL', sub: 'Namma Metro', demo: ['Majestic', 'Whitefield'], lat: 12.97, lon: 77.59 },
 };
 export const cityFile = id => `data/city/${id}.json`;
 /* The city a link is about, from its first station code. Null when the link names no station. */

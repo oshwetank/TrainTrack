@@ -1,4 +1,5 @@
 Copyright 2010 The Bangers Project Authors (https://github.com/googlefonts/bangers)
+Copyright 2021 The Urbanist Project Authors (https://github.com/coreyhu/Urbanist)
 Copyright 2018 The Staatliches Project Authors (https://github.com/googlefonts/staatliches)
 Marquee (marquee.woff2) is a cut-down, renamed copy of a font that is Copyright (c) 2010 by Sorkin Type Co (eben@eyebytes.com) with Reserved Font Name "Limelight"
 Copyright 2021 The Shippori Mincho Project Authors (https://github.com/fontdasu/ShipporiMincho)

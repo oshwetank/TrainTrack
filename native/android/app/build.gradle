@@ -6,14 +6,14 @@ def key = new Properties()
 if (keyFile.exists()) keyFile.withInputStream { key.load(it) }
 
 android {
-    namespace = "in.oshwetank.traintrack"
+    namespace = "in.oshwetank.railvista"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "in.oshwetank.traintrack"
+        applicationId "in.oshwetank.railvista"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 60501
-        versionName "6.5.1"
+        versionCode 70000
+        versionName "7.0.0"
         aaptOptions {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }

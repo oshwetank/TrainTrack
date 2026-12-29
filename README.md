@@ -1,4 +1,4 @@
-# TrainTrack
+# RailVista
 
 Mumbai locals, metro, ferries and buses, the metros of Delhi NCR and Bengaluru, and trains between any two stations in India, in one light app that works offline.
 

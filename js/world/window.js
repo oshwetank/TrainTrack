@@ -1,6 +1,6 @@
 /* Joins the screens to the window: what each screen looks out on, and the words about it. */
 import { Scene, preview, platform, ride } from './scene.js';
-import { WORLDS, ORDER, CLEAN, STYLE_KEYS, light, css, isDark, sun } from './sky.js';
+import { WORLDS, ORDER, CLEAN, CLOTH, STYLE_KEYS, light, css, isDark, sun } from './sky.js';
 import { Pen, ART, ZONES, coach, COACH } from './art.js';
 import { STYLES, BAND, band, trim, rnd } from './styles.js';
 import { LOCAL, localPlace, alongLocal, alongFar, farPlace, nearestFar, story } from './places.js';
@@ -13,7 +13,7 @@ import { esc, icon, sheet, reduced, $ } from '../ui.js';
 export const ZOOM = [1, 1.12, 1.25];
 let scene, box, ro, heard = null; export const world = () => STYLE_KEYS.includes(store.world) ? store.world : ORDER[0];
 /* A clean style has no window at all. */
-export const clean = () => !WORLDS[world()];
+export const clean = () => !WORLDS[world()]; export const cloth = () => CLOTH[world()];
 export function open(now) {
   box = $('#scene'); scene = new Scene($('canvas', box), () => (now() - 330) * 60000); const R = document.documentElement;
   scene.onlight = L => { box.style.background = css(L.top); document.querySelector('meta[name=theme-color]').content = `#${L.top.map(x => Math.round(x).toString(16).padStart(2, '0')).join('')}`; };
@@ -23,8 +23,13 @@ export function open(now) {
 const sky = () => $('main .sky'), seen = () => { const s = sky(); if (clean()) scene.show(false); else if (s) scene.show(scrollY < s.offsetHeight * ZOOM[store.size]); };
 function fit() { const s = sky(); if (!s) return; if (clean()) { seen(); return; } box.style.transform = `translateY(${Math.round(s.getBoundingClientRect().height + 24 - scene.H)}px)`; scene.crop(scene.H - 24 - s.getBoundingClientRect().height); seen(); }
 /* Called after a screen is drawn: line the window up with its sky. */
-export function settle(el) { ro.disconnect(); const s = sky(); if (s) { ro.observe(s); fit(); } if (!scene.o) look(tour()); if (!reduced() && el && !clean()) { const a = $('.sky', el), b = $('.page', el), o = { duration: 380, easing: 'cubic-bezier(.23,1,.32,1)' }; a?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 }); b?.animate([{ transform: 'translateY(46px)' }, { transform: 'none' }], o); } }
-let banded; export const paint = () => { const w = world(); if (clean()) { banded = w; scene.show(false); document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--board').trim(); return; } if (banded !== w) { if (CLEAN[banded]) { scene.fresh(); fit(); } banded = w; const c = document.createElement('canvas'); c.width = 96; c.height = BAND * 2; const g = c.getContext('2d'); g.scale(2, 2); band[w](g); document.documentElement.style.setProperty('--band', `url(${c.toDataURL()})`); } scene.look(w, reduced()); const f = { pop: 'Dhamaka', truck: 'Horn', comic: 'Righteous' }[w]; if (f && !document.fonts.check(`20px ${f}`)) document.fonts.load(`20px ${f}`).then(() => scene.fresh(), () => {}); };   // the page wears the same border as the picture
+/* `way`: 1 when going deeper, -1 when coming back, 0 between the tabs. The page moves the way you did. */
+export function settle(el, way = 0) {
+  ro.disconnect(); const s = sky(); if (s) { ro.observe(s); fit(); } if (!scene.o) look(tour()); if (reduced() || !el) return;
+  const a = $('.sky', el), b = $('.page', el), out = 'cubic-bezier(.22,1,.36,1)'; a?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180 });
+  b?.animate([{ opacity: .2, transform: way ? `translateX(${way * 34}px)` : 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: way ? 300 : 240, easing: out });
+}
+let banded; export const paint = () => { const w = world(); if (clean()) { banded = w; const b = cloth(), R = document.documentElement.style; if (b) { R.setProperty('--weave', `url("${b.band}")`); R.setProperty('--weft', `url("${b.page}")`); R.setProperty('--wh', `${b.h}px`); } scene.show(false); document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--board').trim(); return; } if (banded !== w) { if (CLEAN[banded]) { scene.fresh(); fit(); } banded = w; const c = document.createElement('canvas'); c.width = 96; c.height = BAND * 2; const g = c.getContext('2d'); g.scale(2, 2); band[w](g); document.documentElement.style.setProperty('--band', `url(${c.toDataURL()})`); } scene.look(w, reduced()); const f = { pop: 'Dhamaka', truck: 'Horn', comic: 'Righteous' }[w]; if (f && !document.fonts.check(`20px ${f}`)) document.fonts.load(`20px ${f}`).then(() => scene.fresh(), () => {}); };   // the page wears the same border as the picture
 export const look = o => { heard = null; if (o) scene.set(o); };
 export const dark = now => isDark(now);
 
@@ -76,62 +81,49 @@ export function postcard(abs) {
   const p = shown; if (!p) return; const same = p.then === p.now, T = (h, t) => t ? `<div class="tale"><b>${h}</b><span>${esc(t)}</span></div>` : '', a = T(same ? 'Known for' : 'For those who remember', p.then), b = same ? '' : T('These days', p.now);
   const d = sheet(p.name, `<div class="postcard"><canvas></canvas><p>${esc(p.name)}${p.mr ? ` <span class="mr" lang="mr">${esc(p.mr)}</span>` : ''}</p></div>${world() === 'mewar' ? a + b : b + a}${p.code && p.stn !== false && LOCAL[p.code] ? `<a class="btn" href="#/s/${p.code}" data-close>Trains at ${esc(p.name)}</a>` : ''}`, true); picture($('canvas', d), p, abs);
 }
-/* The styles sit in the finger holes of an old telephone dial. Turn it, and the whole app changes with it.
-   First our four picks: the comic strip, truck art, a clean one, a hero. Then the rest. */
-export const DIAL = ['comic', 'truck', 'calm', 'pop', 'mewar', 'patta', 'print', 'grid', 'ops', 'ink', 'glide'];
-const info = k => WORLDS[k] || CLEAN[k], kindOf = k => CLEAN[k] ? 'Clean and professional' : WORLDS[k].hero ? `With ${WORLDS[k].hero}, our own hero` : 'Drawn by the app';
-export const worldPicker = () => `<div class="dialbox"><div class="plate" aria-hidden="true"><i></i></div><div class="dial" role="radiogroup" aria-label="Style">${DIAL.map(k => `<label class="hole"><input type="radio" name="world" value="${k}" ${world() === k ? 'checked' : ''}><span><canvas data-w="${k}"></canvas></span><b class="sr">${info(k).name}. ${kindOf(k)}</b></label>`).join('')}</div><button class="icon turn" data-turn="-1" aria-label="Previous style">${icon('back')}</button><button class="icon turn on" data-turn="1" aria-label="Next style">${icon('go')}</button></div><div class="dialname" aria-live="polite"><b></b><span></span></div>`;
+/* Choosing a style: small pictures of the app itself, each as it would really look. */
+export const GROUPS = [['Clean', ['board', 'calm', 'grid', 'ops']], ['Woven', ['deco', 'indigo', 'chikan', 'silk']], ['Painted', ['comic', 'truck', 'mewar', 'patta', 'print', 'glide', 'pop', 'ink']]];
+export const PICKS = GROUPS.flatMap(g => g[1]);
+export const info = k => WORLDS[k] || CLEAN[k];
+const tile = k => `<label class="tile"><input type="radio" name="world" value="${k}" ${world() === k ? 'checked' : ''}><span class="shot"><canvas data-w="${k}"></canvas>${icon('check')}</span><b>${info(k).name}</b></label>`;
+/* `rail`: one row that slides sideways, for the first screen. Otherwise everything at once, by kind. */
+export const worldPicker = rail => rail ? `<div class="kinds" role="group" aria-label="Kind of style">${GROUPS.map(([n]) => `<button class="chip" data-kind="${n}" aria-pressed="false">${n}</button>`).join('')}</div><div class="tiles slide" role="radiogroup" aria-label="Style">${PICKS.map(tile).join('')}</div>` : `<div role="radiogroup" aria-label="Style" class="allkinds">${GROUPS.map(([n, L]) => `<h3>${n}</h3><div class="tiles">${L.map(tile).join('')}</div>`).join('')}</div><p class="small muted" data-about aria-live="polite">${about(world())}</p>`;
+export const about = k => `<b>${info(k).name}.</b> ${info(k).line}. From: ${info(k).from}.`;
 export const sizePicker = () => `<div class="sizes" role="radiogroup" aria-label="Text size">${['Normal', 'Large', 'Largest'].map((n, i) => `<label><input type="radio" name="size" value="${i}" ${store.size === i ? 'checked' : ''}><span><i aria-hidden="true">Aa</i>${n}</span></label>`).join('')}</div>`;
-/* `done(style)` is called when the dial comes to rest on a new style. The dial has no end: the same styles stand
-   again before the first and after the last, and once it rests it moves, unseen, back to the middle set. */
-export function turnDial(el, day, done) {
-  const dial = $('.dial', el), plate = $('.plate i', el), real = [...dial.children], N = real.length; paintPicker(el, day);
-  const copy = h => { const c = document.createElement('div'), s = document.createElement('span'), k = document.createElement('canvas'), o = h.querySelector('canvas'); c.className = 'hole copy'; c.setAttribute('aria-hidden', 'true'); k.width = o.width; k.height = o.height; k.getContext('2d').drawImage(o, 0, 0); s.append(k); c.append(s); return c; };
-  dial.prepend(...real.map(copy)); dial.append(...real.map(copy)); const H = [...dial.children], hub = H.map(h => h.querySelector('span')); let R = 620, at = -1, timer, rest, raf = 0, ready = false, aim = '', due = '';
-  const step = () => H[1].offsetLeft - H[0].offsetLeft, where = i => H[i].offsetLeft + H[i].offsetWidth / 2 - dial.clientWidth / 2, to = (i, smooth) => { if (smooth) aim = DIAL[i % N]; dial.scrollTo({ left: where(i), behavior: smooth && !reduced() ? 'smooth' : 'auto' }); };
-  const name = k => { const n = $('.dialname', el), i = DIAL.indexOf(k); n.firstChild.textContent = info(k).name; n.lastChild.textContent = i < 4 ? `Our pick. ${kindOf(k)}` : kindOf(k); };
-  const home = () => { if (dial.classList.contains('drag') || at < 0) return; const i = N + at % N; if (i !== at) { dial.style.scrollSnapType = 'none'; dial.scrollLeft += where(i) - where(at); at = i; lay(); requestAnimationFrame(() => { dial.style.scrollSnapType = ''; }); } };
-  /* Taken off the screen, the dial has no width and its middle means nothing: never choose a style from it.
-     A style that was tapped but still on its way to the middle is kept. */
-  function lay() {
-    raf = 0; if (!dial.isConnected) { eye.disconnect(); clearTimeout(timer); const k = aim || due; if (ready && k && k !== store.world) { save({ world: k }); dispatchEvent(new Event('style')); } return; } if (!dial.clientWidth) return; R = plate.parentNode.offsetWidth / 2; const mid = dial.scrollLeft + dial.clientWidth / 2; let best = 0, near = 1e9;
-    H.forEach((h, i) => { const x = h.offsetLeft + h.offsetWidth / 2 - mid, c = Math.max(-R * .9, Math.min(R * .9, x)), a = Math.asin(c / R), d = Math.abs(x); if (d < near) { near = d; best = i; } if (d < dial.clientWidth) hub[i].style.transform = `translateY(${(R - Math.sqrt(R * R - c * c)).toFixed(1)}px) rotate(${a.toFixed(3)}rad) scale(${(1.16 - Math.min(1, d / step()) * .28).toFixed(3)})`; });
-    plate.style.transform = `rotate(${(-dial.scrollLeft / R).toFixed(4)}rad)`; if (best === at) return;
-    const first = at < 0, old = DIAL[at % N]; at = best; H.forEach((h, i) => h.classList.toggle('on', i === at)); const k = DIAL[at % N]; name(k); if (first || !ready || k === old) return; notch(); real[at % N].firstChild.checked = true; due = k; clearTimeout(timer); timer = setTimeout(() => { if (k !== store.world) change(k, done); due = ''; if (k === aim) aim = ''; }, 110);
-  }
-  dial.addEventListener('pointerdown', () => { aim = ''; }, { capture: true });      // a hand on the dial decides from here
-  dial.addEventListener('scroll', () => { raf ||= requestAnimationFrame(lay); clearTimeout(rest); rest = setTimeout(home, 260); }, { passive: true });
-  dial.addEventListener('change', x => { x.stopPropagation(); to(N + DIAL.indexOf(x.target.value), true); });
-  dial.addEventListener('click', e => { const c = e.target.closest('.copy'); if (c) to(H.indexOf(c), true); });
-  const turn = d => to(Math.max(0, Math.min(H.length - 1, at + d)), true);
-  el.querySelectorAll('[data-turn]').forEach(b => { b.onclick = () => turn(+b.dataset.turn); });
-  dial.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); if (!dial.held) { dial.held = true; setTimeout(() => { dial.held = false; }, 170); turn(Math.sign(e.deltaY)); } } }, { passive: false });
-  // a mouse can take hold of the dial and turn it, as a finger does
-  dial.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button) return; const x0 = e.clientX, s0 = dial.scrollLeft; let moved = false; const move = m => { if (Math.abs(m.clientX - x0) > 4 && !moved) { moved = true; dial.classList.add('drag'); } if (moved) dial.scrollLeft = s0 - (m.clientX - x0); }, up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); if (moved) { dial.classList.remove('drag'); to(at, true); const stop = c => { c.preventDefault(); c.stopPropagation(); }; dial.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => dial.removeEventListener('click', stop, { capture: true }), 60); } }; addEventListener('pointermove', move); addEventListener('pointerup', up); });
-  const eye = new ResizeObserver(() => { if (at >= 0 && dial.clientWidth) to(at); lay(); }); eye.observe(dial); to(N + DIAL.indexOf(world())); lay(); ready = true;
+/* `done(style)` is called when another style is chosen. */
+export function pickWorld(el, day, done) {
+  const box = $('.tiles', el), row = box.classList.contains('slide') ? box : null, K = [...el.querySelectorAll('[data-kind]')]; let xy = null; paintPicker(el, day);
+  el.addEventListener('pointerdown', e => { if (e.target.closest('.tile')) xy = [e.clientX, e.clientY]; }, { passive: true });
+  el.addEventListener('change', e => { if (e.target.name !== 'world') return; e.stopImmediatePropagation(); const k = e.target.value; if (k === store.world) return; notch(); change(k, done, xy); xy = null; const a = $('[data-about]', el); if (a) a.innerHTML = about(k); if (row) middle(e.target.parentNode, true); });
+  if (!row) return; const to = (x, smooth) => row.scrollTo({ left: x, behavior: smooth && !reduced() ? 'smooth' : 'auto' }), middle = (t, smooth) => to(t.offsetLeft - (row.clientWidth - t.offsetWidth) / 2, smooth), T = [...row.children];
+  const lay = () => { const mid = row.scrollLeft + row.clientWidth / 2, end = row.scrollLeft + row.clientWidth > row.scrollWidth - 8, t = row.scrollLeft < 8 ? T[0] : end ? T.at(-1) : T.reduce((p, x) => Math.abs(x.offsetLeft + x.offsetWidth / 2 - mid) < Math.abs(p.offsetLeft + p.offsetWidth / 2 - mid) ? x : p), k = t.firstChild.value; K.forEach((b, i) => b.setAttribute('aria-pressed', GROUPS[i][1].includes(k))); };
+  let raf = 0; row.addEventListener('scroll', () => { raf ||= requestAnimationFrame(() => { raf = 0; lay(); }); }, { passive: true });
+  K.forEach((b, i) => { b.onclick = () => { const t = T.find(x => x.firstChild.value === GROUPS[i][1][0]); to(i ? t.offsetLeft - 16 : 0, true); }; });
+  row.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && row.scrollWidth > row.clientWidth) { e.preventDefault(); row.scrollLeft += e.deltaY; } }, { passive: false });
+  row.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button) return; const x0 = e.clientX, s0 = row.scrollLeft; let moved = false; const move = m => { if (Math.abs(m.clientX - x0) > 5) moved = true; if (moved) row.scrollLeft = s0 - (m.clientX - x0); }, up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); if (moved) { const stop = c => { c.preventDefault(); c.stopPropagation(); }; row.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => row.removeEventListener('click', stop, { capture: true }), 60); } }; addEventListener('pointermove', move); addEventListener('pointerup', up); });
+  middle($('input:checked', row).parentNode); lay();
 }
-/* The old picture stays for a moment and opens like a shutter onto the new one. */
-function change(k, done) {
-  let old = null; if (!reduced() && !clean()) { const c = scene.el, o = document.createElement('canvas'); o.width = c.width; o.height = c.height; o.getContext('2d').drawImage(c, 0, 0); old = document.createElement('div'); old.className = 'oldscene'; old.style.cssText = `transform:${box.style.transform};left:${box.offsetLeft}px`; old.append(o); box.after(old); }
-  save({ world: k }); done(k); if (old) old.animate([{ opacity: 1, clipPath: 'circle(120% at 50% 100%)' }, { opacity: 1, clipPath: 'circle(0% at 50% 100%)' }], { duration: 520, easing: 'cubic-bezier(.77,0,.175,1)' }).finished.finally(() => old.remove());
+/* The new look opens out from the place that was touched. A browser that cannot do this just changes at once. */
+let shift = null, shiftAt = -1e4;
+function change(k, done, xy) {
+  save({ world: k }); const go = () => done(store.world), fast = performance.now() - shiftAt < 700; shiftAt = performance.now();   // tapping quickly through styles: each one at once, without the opening circle
+  if (fast || reduced() || !document.startViewTransition || document.hidden) { shift?.skipTransition(); go(); return; }
+  const R = document.documentElement, [x, y] = xy || [innerWidth / 2, innerHeight / 2], r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)), t = shift = document.startViewTransition(go), off = () => {}; R.dataset.shift = '1';
+  t.updateCallbackDone.catch(off); t.ready.then(() => R.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: 440, easing: 'cubic-bezier(.3,.7,.2,1)', pseudoElement: '::view-transition-new(root)' }), off); t.finished.catch(off).finally(() => { if (shift === t) { shift = null; delete R.dataset.shift; } });
 }
 /* Small pictures are always painted in each style's best light, so they can be made out at night too. */
 const bestLight = (day, w) => { const s = sun(day); return day * 1440 + { comic: s.noon, mewar: s.noon, patta: s.noon, truck: s.set - 40, print: s.rise + 100, pop: s.noon, ink: s.set + 120, glide: s.set - 30 }[w]; };
-export function paintPicker(el, day) { el.querySelectorAll('canvas[data-w]').forEach(c => { const k = c.dataset.w; if (CLEAN[k]) sample(c, CLEAN[k].c, k); else picture(c, LOCAL_ART[k], bestLight(day, k), k); }); }
+export function paintPicker(el, day) { el.querySelectorAll('canvas[data-w]').forEach(c => mini(c, c.dataset.w, day)); }
+const PAGE = { comic: ['#d3e5f0', '#fffdf6', '#17171c', '#c62820'], mewar: ['#f1dfb4', '#fdf5df', '#3a1510', '#ad2a1d'], patta: ['#ead6ea', '#fff8e6', '#231325', '#62297a'], truck: ['#ffd257', '#fffbee', '#1a1440', '#c01c18'], print: ['#d5dfdc', '#f6f1e2', '#1c2a3d', '#a83526'], pop: ['#ffd3e4', '#fffdf4', '#1c1236', '#c0146a'], ink: ['#dedbd2', '#fbf9f4', '#0c0c10', '#b8231c'], glide: ['#cfe4de', '#fff9ea', '#0c3038', '#0c5a66'] };
 const LOCAL_ART = { comic: { art: 'cinema', zone: 'fort' }, mewar: { art: 'csmt', zone: 'town' }, patta: { art: 'gateway', zone: 'town' }, truck: { art: 'sealink', zone: 'creek' }, print: { art: 'howrah', zone: 'creek' }, pop: { art: 'market', zone: 'town' }, ink: { art: 'csmt', zone: 'fort' }, glide: { art: 'necklace', zone: 'deco' } };
-/* The clean styles have an emblem each, drawn to sit in the middle of a round hole: a train head-on,
-   a page of the timetable, and a signal diagram. */
-function sample(c, [head, on, page, card, ink, quiet, act], k) {
-  const W = c.clientWidth || 96, d = Math.min(2, devicePixelRatio || 1), g = c.getContext('2d'), box = (x, y, w, h, f, q = 0) => { g.fillStyle = f; g.beginPath(); g.roundRect(x, y, w, h, q); g.fill(); }, dot = (x, y, r, f) => { g.fillStyle = f; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-  c.width = c.height = W * d; g.scale(d * W / 100, d * W / 100);
-  if (k === 'calm') {
-    box(0, 0, 100, 100, act); box(30, 22, 40, 48, '#fff', 11); box(35, 31, 30, 17, act, 4); g.fillStyle = '#fff'; g.fillRect(49, 31, 2, 17); box(43, 25.500, 14, 2.500, act, 1.200); dot(38.500, 58.500, 3.200, act); dot(61.500, 58.500, 3.200, act);
-    g.strokeStyle = '#fff'; g.lineWidth = 3.600; g.lineCap = 'round'; g.beginPath(); g.moveTo(39, 74); g.lineTo(33, 82); g.moveTo(61, 74); g.lineTo(67, 82); g.moveTo(37.500, 78); g.lineTo(62.500, 78); g.stroke();
-  } else if (k === 'grid') {
-    box(0, 0, 100, 100, page); box(0, 0, 100, 34, act); g.fillStyle = '#fff'; g.font = '800 19px Anek, sans-serif'; g.textAlign = 'center'; g.fillText('10:36', 50, 28);
-    for (let i = 0; i < 4; i++) { const y = 43 + i * 13; box(20, y, 17, 5.500, ink); box(43, y, [30, 24, 34, 18][i], 5.500, quiet); box(0, y + 8.800, 100, 1, ink); }
-  } else {
-    box(0, 0, 100, 100, '#0f181d'); g.lineWidth = 5; g.lineCap = g.lineJoin = 'round'; const way = (s, P) => { g.strokeStyle = s; g.beginPath(); P.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); };
-    way('#5f7680', [[-4, 36], [104, 36]]); way('#5f7680', [[-4, 64], [104, 64]]); way('#ffb52e', [[-4, 64], [32, 64], [60, 36], [104, 36]]); for (const [x, y, f] of [[22, 36, '#5f7680'], [22, 64, '#ffb52e'], [78, 36, '#ffb52e'], [78, 64, '#5f7680']]) { dot(x, y, 7, f); dot(x, y, 3.400, '#0f181d'); }
-  }
+/* The home screen in small: header or picture, the sign with two stations, the button, two trains. */
+function mini(c, k, day) {
+  const W = 104, H = 140, d = Math.min(3, Math.max(2, devicePixelRatio || 1)), g = c.getContext('2d'), C = CLEAN[k], box = (x, y, w, h, f, q = 0) => { g.fillStyle = f; g.beginPath(); g.roundRect(x, y, w, h, q); g.fill(); };
+  c.width = W * d; c.height = H * d; g.scale(d, d); const [head, on, page, card, ink, quiet, act, q] = C ? C.c : ['#ffcf1f', '#17130a', ...PAGE[k].slice(0, 3), '', PAGE[k][3], 3]; box(0, 0, W, H, page);
+  if (!C) { const o = document.createElement('canvas'); picture(o, LOCAL_ART[k], bestLight(day, k), k, { w: W, h: 62, d }); g.drawImage(o, 0, 0, W, 62); }
+  const sign = (x, y, w) => { for (const [i, n] of [[0, 44], [1, 32]]) { g.fillStyle = on; g.beginPath(); g.arc(x + 7, y + 8 + i * 13, 2.600, 0, 7); g.fill(); box(x + 15, y + 5.500 + i * 13, Math.min(n, w - 26), 5, on, 1.500); } g.globalAlpha = .5; box(x + 6.300, y + 10, 1.400, 9, on); g.globalAlpha = 1; };
+  let y; if (!C) { box(6, 40, W - 12, 30, head, 4); g.strokeStyle = on; g.lineWidth = 1; g.beginPath(); g.roundRect(7.500, 41.500, W - 15, 27, 3); g.stroke(); sign(9, 41.500, W - 18); y = 76; }
+  else { box(0, 0, W, 46, k === 'calm' ? page : head); box(8, 7, 30, 4, k === 'calm' ? ink : on, 2); if (k === 'calm') { box(6, 16, W - 12, 32, '#fff', 7); } sign(8, 17, W - 14); y = k === 'calm' ? 54 : 52; const B = CLOTH[k]; if (B) { const m = new Image(); m.onload = () => { const h = 9, w = m.width * h / m.height; for (let x = 0; x < W; x += w) g.drawImage(m, x, 44, w, h); }; m.src = B.band; y = 59; } }
+  box(6, y, W - 12, 13, act, Math.min(q, 6)); box(W / 2 - 14, y + 4.500, 28, 4, k === 'board' ? '#ffd23f' : k === 'ops' ? '#0b0f12' : '#fff', 2); y += 19;
+  const row = k === 'ops' ? 15 : 22, flat = k === 'grid'; for (; y < H; y += row + (flat ? 0 : 4)) { if (flat) box(0, y, W, 1.200, ink); else box(6, y, W - 12, row, card, Math.min(q, 5)); const t = y + row / 2 - 3.500; if (k === 'board') box(9, t - 2, 21, 11, '#17181b', 2); box(11, t, 17, 6.500, k === 'board' ? '#ffd23f' : ink, 1); box(35, t - 1, 30, 3.500, ink, 1.500); g.globalAlpha = .45; box(35, t + 5, 22, 3, ink, 1.500); g.globalAlpha = 1; box(W - 22, t - 1.500, 11, 10, C ? quiet : head, 2); }
 }

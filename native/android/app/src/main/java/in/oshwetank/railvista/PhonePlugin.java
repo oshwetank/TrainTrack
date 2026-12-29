@@ -1,4 +1,4 @@
-package in.oshwetank.traintrack;
+package in.oshwetank.railvista;
 
 import android.Manifest;
 import android.content.ClipData;

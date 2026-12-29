@@ -118,9 +118,9 @@ export function createUsage({ sql, now = () => Date.now(), dayLimit = 10_000, co
 
 /* ── Sending ─────────────────────────────────────────────────────────────── */
 export const mailer = (fetchImpl, key, from) => async (to, code) => {
-  const say = `Your TrainTrack code is ${code}. It works for 10 minutes. If you did not ask for it, ignore this email.`;
+  const say = `Your RailVista code is ${code}. It works for 10 minutes. If you did not ask for it, ignore this email.`;
   const r = await fetchImpl('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': key, 'Content-Type': 'application/json', Accept: 'application/json' }, signal: AbortSignal.timeout(8000),
-    body: JSON.stringify({ sender: { name: 'TrainTrack', email: from }, to: [{ email: to }], subject: `${code} is your TrainTrack code`, textContent: say, htmlContent: `<p style="font:18px sans-serif">Your TrainTrack code is</p><p style="font:bold 32px sans-serif;letter-spacing:4px">${code}</p><p style="font:15px sans-serif">It works for 10 minutes. If you did not ask for it, ignore this email.</p>` }) });
+    body: JSON.stringify({ sender: { name: 'RailVista', email: from }, to: [{ email: to }], subject: `${code} is your RailVista code`, textContent: say, htmlContent: `<p style="font:18px sans-serif">Your RailVista code is</p><p style="font:bold 32px sans-serif;letter-spacing:4px">${code}</p><p style="font:15px sans-serif">It works for 10 minutes. If you did not ask for it, ignore this email.</p>` }) });
   return r.ok;
 };
 export const texter = (fetchImpl, key, template) => async (phone, code) => {

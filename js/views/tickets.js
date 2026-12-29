@@ -72,7 +72,7 @@ async function remind(t, now) {
   const L = plan(t).map((r, i) => [...r, i]).filter(r => r[0] > now + 1), N = bell(); if (!L.length) { toast('This trip has no reminders left.'); return false; }
   if (!N) {
     const z = m => stamp(m).toISOString().replace(/[-:]|\.\d+/g, ''), c = s => s.replace(/[\\;,]/g, '\\$&'), ev = `BEGIN:VEVENT\r\nUID:${t.id}@traintrack\r\nDTSTAMP:${z(now)}\r\nDTSTART:${z(t.dep)}\r\nDTEND:${z(t.arr)}\r\nSUMMARY:${c(`Train ${t.no}: ${t.from.n} to ${t.to.n}`)}\r\nLOCATION:${c(`${t.from.n} station`)}\r\nDESCRIPTION:${c(`Follow it: ${farLink(t.no, t.day, t.from.c, t.to.c)}`)}\r\n${L.map(([m, h]) => `BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:${c(h)}\r\nTRIGGER;VALUE=DATE-TIME:${z(m)}\r\nEND:VALARM\r\n`).join('')}END:VEVENT\r\n`;
-    download(new Blob([`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//TrainTrack//EN\r\n${ev}END:VCALENDAR\r\n`], { type: 'text/calendar' }), `train-${t.no}.ics`); toast('Open the file to put the trip and its reminders in your calendar.'); return false;
+    download(new Blob([`BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//RailVista//EN\r\n${ev}END:VCALENDAR\r\n`], { type: 'text/calendar' }), `train-${t.no}.ics`); toast('Open the file to put the trip and its reminders in your calendar.'); return false;
   }
   const p = await N.requestPermissions(); if (p.display !== 'granted') { toast('Allow notifications for this app in your phone’s settings first.'); return false; }
   await N.schedule({ notifications: L.map(([m, title, body, i]) => ({ id: num(t) + i, title, body, schedule: { at: stamp(m), allowWhileIdle: true }, extra: { open: `#/ticket/${t.id}` } })) }); return true;

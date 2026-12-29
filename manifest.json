@@ -1,13 +1,13 @@
 {
-  "name": "TrainTrack",
-  "short_name": "TrainTrack",
+  "name": "RailVista",
+  "short_name": "RailVista",
   "description": "Mumbai locals, the metros of Mumbai, Delhi and Bengaluru, and trains across India in one light app that works offline. See your next train and where it should be now.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0b2130",
-  "theme_color": "#0b2130",
+  "background_color": "#0d0e13",
+  "theme_color": "#0d0e13",
   "lang": "en-IN",
   "categories": [
     "travel",

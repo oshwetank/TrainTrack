@@ -228,8 +228,8 @@ export function progress(net, l, now) {
 export const ago = (t, now) => now - t < 1 ? 'just now' : `${Math.floor(now - t)} min ago`;
 export function liveText(now) {
   if (live.only) return live.only;                                          // a city without live times says what its times are
-  if (!store.liveData) return 'Timetable only. Live running is off in Settings';
-  if (navigator.onLine === false) return live.known.size ? 'No internet. Timetable, and the last lateness heard' : 'No internet. Times are from the timetable';
+  if (!store.liveData) return 'Live times are off';
+  if (navigator.onLine === false) return live.known.size ? 'Offline, last reports kept' : 'Offline, by timetable';
   if (live.state === 'on' && live.board) return `Live, checked ${ago(live.board.at, now)}`;
-  return { off: 'Checking live running', limit: 'Timetable only. The live limit is used up for now', fail: 'Timetable only. Live running did not load', stale: 'Timetable only. The live report is out of date', empty: 'Timetable only. No live report for this station' }[live.state] || 'By timetable';
+  return { off: 'Checking live times', limit: 'By timetable, live is resting', fail: 'By timetable, live did not load', stale: 'By timetable, live is out of date', empty: 'By timetable, no live report here' }[live.state] || 'By timetable';
 }
