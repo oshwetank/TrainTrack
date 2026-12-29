@@ -6,7 +6,15 @@ alive() { [ "$(timeout 10 $A get-state 2>/dev/null)" = device ]; }
 fail() { echo "::error::$1"; alive || { echo "::error::the emulator itself stopped, so this says nothing about the app"; sleep 5; tail -60 /tmp/emu.log 2>/dev/null || true; free -m || true; pgrep -af qemu | cut -c1-160 || echo 'no emulator process'; sudo dmesg 2>/dev/null | grep -iE 'segfault|qemu|oom|kvm|trap|killed' | tail -20 || true; exit 1; }; timeout 30 $A exec-out screencap -p > /tmp/shots/fail.png || true; timeout 30 $A logcat -d -t 300 | grep -iE "$ID|chromium|AndroidRuntime" | tail -40 || true; exit 1; }
 see() { for i in $(seq 40); do case "$(screen)" in *"$1"*) return 0;; *"isn't responding"*) $A shell input keyevent 4;; esac; alive || { sleep 10; alive || break; }; sleep 3; done; fail "never showed: $1"; }
 # reads to the end of the screen: stopping at the first match breaks the pipe, and pipefail calls that a failure
-tap() { local b; b=$(screen | tr '>' '\n' | awk -v w="$1" 'index($0, w) && !n++' | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/'); set -- $b; $A shell input tap $((($1+$3)/2)) $((($2+$4)/2)); }
+tap() {
+  local s b i
+  for i in $(seq 12); do
+    s=$(screen); b=$(tr '>' '\n' <<< "$s" | awk -v w="$1" 'index($0, w) && !n++' | sed -nE 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/p')
+    [ -n "$b" ] && { set -- $b; $A shell input tap $((($1+$3)/2)) $((($2+$4)/2)); return 0; }
+    sleep 2
+  done
+  fail "nothing to tap called: $1. The screen reads: $(grep -oE 'text="[^"]+"' <<< "$s" | tr '\n' ' ' | cut -c1-600 || true)"
+}
 # offline from the start: random taps must never spend the live server's requests
 $A shell cmd connectivity airplane-mode enable; $A shell svc wifi disable; $A shell svc data disable; sleep 5
 $A shell ping -c1 -W3 1.1.1.1 >/dev/null 2>&1 && fail "the phone is still online"

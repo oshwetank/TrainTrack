@@ -6,7 +6,8 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
-        <item name="android:windowBackground">@color/ic_launcher_background</item>
+        <!-- the same as backgroundColor in capacitor.config.js: older phones show it behind the clock -->
+        <item name="android:windowBackground">#0D0E13</item>
     </style>
 
     <!-- The opening screen: Android draws the icon on this colour, then hands over to the app -->
