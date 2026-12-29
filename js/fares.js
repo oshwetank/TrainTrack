@@ -1,5 +1,6 @@
 /* What a journey costs. Every price is "about": where sources differ, a range is shown.
    One railway ticket covers the whole way by local, whatever the changes. */
+import { dayOf } from './engine.js';
 const step = (T, km) => (T.find(([to]) => km <= to) || T.at(-1))[1];
 const II = [[10, 5], [30, 10], [55, 15], [81, 20], [97, 25], [118, 30], [999, 35]];
 const AC = [[10, 35], [15, 50], [25.3, 70], [35, 95], [45, 100], [55, 105], [65, 115], [70, 120], [81, 125], [97, 140], [105, 145], [118, 160], [999, 165]];
@@ -13,9 +14,9 @@ const kmOf = (net, l) => l.type === 'train' ? l.tr.pat.km[l.tr.pat.stopAt[l.b]] 
 
 /* `rides`: the legs you pay for. */
 export function fare(net, rides) {
-  const F = net.city?.fare; if (F) {                                       // another city: one ticket by distance; some lines sell their own
+  const C = net.city, F = C?.fare && (C.rest && rides.length && net.sundayTimes(dayOf(rides[0].dep)) ? C.rest : C.fare); if (F) {       // another city: one ticket by distance, cheaper on Sundays and holidays in Delhi; some lines sell their own
     const L = r => net.lines[r.line], one = rides.filter(r => !L(r).own), km = one.reduce((s, r) => s + kmOf(net, r), 0), p = step(F, km), price = one.length ? [p, p] : null;
-    return { rail: null, total: price, parts: [...(price ? [{ name: [...new Set(one.map(r => L(r).name.replace(/ to .*|, new.*/, '')))].join(', '), price }] : []), ...rides.filter(r => L(r).own).map(r => ({ name: L(r).name, price: null }))] };
+    return { rail: null, total: price, parts: [...(price ? [{ name: [...new Set(one.map(r => L(r).name.replace(/ to .*|, north.*/, '')))].join(', '), price }] : []), ...rides.filter(r => L(r).own).map(r => ({ name: L(r).name, price: null, max: L(r).max }))] };
   }
   let km = 0, extra = false; const parts = [];
   for (const l of rides) {

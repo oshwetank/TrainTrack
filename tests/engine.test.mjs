@@ -186,6 +186,16 @@ test('other cities: every station is on a line and reachable, and trips, fares a
     for (const [a, b] of p.tries) { const j = n.plan(n.place(a), n.place(b), at(WED, 9), 3); assert.ok(j.length, `${a} ${b}`); assert.ok(j[0].arr - j[0].dep < 110); const f = fare(n, j[0].rides); assert.ok(f.total === null || (f.total[0] >= 10 && f.total[0] <= 90)); }
   }
   const p = J('data/city/delhi.json'), n = new Net(p, p), f = x => n.places.find(q => q.name === x); n.city = p; const j = n.plan(f('Pari Chowk'), f('Rajiv Chowk'), at(WED, 9), 1)[0], c = fare(n, j.rides); assert.deepEqual(c.parts.map(x => [x.name, x.price]), [['Blue Line', [43, 43]], ['Aqua Line', null]]);
+  // the order of the new Magenta stations, the last stop of the Airport line, and the Pink ring
+  const names = id => n.lines.find(l => l.id === id).br[0].map(s => n.stations[s].name), G = (a, b, t, k = 2) => n.plan(f(a), f(b), t, k); assert.deepEqual(names('MN').slice(2, 7), ['Uttari Pitampura - Prashant Vihar', 'Haiderpur Village', 'Haiderpur Badli Mor', 'Bhalaswa', 'Majlis Park']); assert.equal(names('AX').at(-1), 'Yashobhoomi Dwarka Sector 25');
+  const R = n.metro.flat().filter(d => d.ring); assert.equal(R.length, 2); assert.equal(new Set(names('PK')).size, 42); for (const [a, b] of [['Burari', 'Azadpur'], ['Yamuna Vihar', 'Anand Vihar'], ['Majlis Park', 'Maujpur - Babarpur']]) { const j = G(a, b, at(WED, 9))[0]; assert.equal(j.rides.length, 1, a); assert.ok(j.arr - j.dep < 40, a); } assert.equal(G('Khajuri Khas', 'Shiv Vihar', at(WED, 9))[0].rides.length, 2);
+  // two services on one track come twice as often as either; short runs count for the middle of a line only
+  const every = (a, b, t) => G(a, b, t, 1)[0].rides[0].every; assert.ok(every('Rajiv Chowk', 'Yamuna Bank', at(WED, 14)) <= 3.5); assert.ok(every('Rajiv Chowk', 'Vaishali', at(WED, 14)) >= 5.5); assert.ok(every('Rajiv Chowk', 'Hauz Khas', at(WED, 14)) <= 3); assert.ok(every('Rajiv Chowk', 'Sikanderpur', at(WED, 14)) >= 5); assert.equal(n.toward(n.lines.findIndex(l => l.id === 'BN'), 0, 25, 27).length, 2);
+  // Sundays: the newer lines open later, and tickets cost less
+  const sun = WED + 4; assert.equal(new Date(sun * 864e5).getUTCDay(), 0); const pk = n.lines.findIndex(l => l.id === 'PK'); assert.equal(n.metroAt(pk, 0, at(WED, 6, 30)).open, true); assert.equal(n.metroAt(pk, 0, at(sun, 6, 30)).open, false); assert.equal(n.metroAt(pk, 0, at(sun, 7, 5)).open, true);
+  const pay = t => fare(n, G('Rajiv Chowk', 'Hauz Khas', t, 1)[0].rides).total[0]; assert.equal(pay(at(WED, 12)), 32); assert.equal(pay(at(sun, 12)), 21); for (const c of Object.values(p.also)) assert.ok(n.place(c), c);
+  // never a ride to a stop its train does not reach, and never before the first or after the last
+  for (const d of n.metro.flat().filter(x => x.runs)) for (const r of d.runs) { assert.ok(r.a < r.b && r.b < d.full.length); for (let i = 1; i < r.t.length; i++) assert.ok(r.t[i] >= r.t[i - 1]); }
   const M = shape(n); assert.equal(M.S.length, n.stations.length); assert.ok(M.S.every(o => o.x > 0 && o.x < M.W && o.y > 0 && o.y < M.H && M.side[o.s])); assert.ok(area(n).every(Number.isInteger));
 });
 test('all of India joins the trains already here, and a city’s own stations stand for the big ones', () => {

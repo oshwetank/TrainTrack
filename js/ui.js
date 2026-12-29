@@ -134,8 +134,8 @@ export function patch(ul, cards) {
   have.forEach(li => li.remove());
 }
 export const set = (el, q, h) => { const e = $(q, el); if (e && e._h !== h) { e.innerHTML = h; e._h = h; } };
-export const metroRow = (line, to, info) => { const shut = !info.open, some = info.every; return `<li><a class="row" href="#/l/${net.lines[line].id}" style="${lineAccent(net.lines[line])}"><span class="t">${shut || !some ? `${T(info.first)}<small>first</small>` : `${String(some).replace('.5', '½')}<small>min gap</small>`}</span>
-  <span><span class="n">${badge(net.lines[line])}<span>To ${esc(to)}</span></span><span class="d" style="display:block">${info.off ? 'Not running today' : shut ? `Closed now. Runs ${TT(info.first)} to ${TT(info.last)}` : some ? `About every ${some} minutes until ${TT(info.last)}` : `Fixed times, last ${TT(info.last)}. Tap to see them`}</span></span>${icon('go')}</a></li>`; };
+export const metroRow = (line, to, info) => { const shut = !info.open, some = info.every; return `<li><a class="row" href="#/l/${net.lines[line].id}" style="${lineAccent(net.lines[line])}"><span class="t">${shut || !some ? `${T(info.first)}<small>${info.soft ? 'first by' : 'first'}</small>` : `${String(some).replace('.5', '½')}<small>min</small>`}</span>
+  <span><span class="n">${badge(net.lines[line])}<span>To ${esc(to)}</span></span><span class="d" style="display:block">${info.off ? 'Not running today' : shut ? `Closed now. ${info.soft ? 'First train by' : 'Runs'} ${TT(info.first)}${info.soft ? ', last' : ' to'} ${TT(info.last)}` : some ? `Last train ${TT(info.last)}${info.short && info.short.every < some ? `. Every ${String(info.short.every).replace('.5', '½')} min to ${esc(net.stations[info.short.to].name)}` : ''}` : `Fixed times, last ${TT(info.last)}. Tap to see them`}</span></span>${icon('go')}</a></li>`; };
 
 let toastTimer;
 export function toast(text, action, fn) {
@@ -158,13 +158,14 @@ export const still = reduced;
 const NICK = { vt: 'CSMT', cst: 'CSMT', 'victoria terminus': 'CSMT', 'chhatrapati shivaji': 'CSMT', 'mumbai cst': 'CSMT', elphinstone: 'PBHD', bct: 'MMCT', bombay: 'MMCT', belapur: 'BEPR', cbd: 'BEPR', bkc: 'M3-10', 'bandra kurla': 'M3-10', airport: 'M3-7', nsp: 'NSP', nalasopara: 'NSP', vadala: 'VDLR', seawood: 'SWDK' };
 const norm = s => s.toLowerCase().replace(/[\u200c\u200d]/g, '').replace(/[^a-z0-9\u0900-\u097f ]/g, ' ').replace(/ee/g, 'i').replace(/oo/g, 'u').replace(/w/g, 'v').replace(/([a-z])\1/g, '$1').replace(/\s+/g, ' ').trim();
 function near1(a, b) { if (Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, e = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; } else { if (++e > 1) return false; if (a.length > b.length) i++; else if (a.length < b.length) j++; else { i++; j++; } } } return e + (a.length - i) + (b.length - j) <= 1; }
+const NAMES = () => net.names ||= Object.entries(net.city?.code ? net.city.also || {} : NICK);      // short, old and everyday names
 export function findPlaces(q, max = 8) {
   const raw = q.trim().toLowerCase(), n = norm(q); if (!n) return [];
   const hits = [];
   for (const p of net.places) {
     const name = norm(p.name), codes = p.members.map(m => net.stations[m].code.toLowerCase());
     let s = 0;
-    if (codes.includes(raw)) s = 100; else if (Object.entries(NICK).some(([k, c]) => net.place(c) === p && (k === raw || (raw.length > 3 && k.startsWith(raw))))) s = 95;
+    if (codes.includes(raw)) s = 100; else if (NAMES().some(([k, c]) => net.place(c) === p && (k === raw || (raw.length > 3 && k.startsWith(raw))))) s = 95;
     else if (name === n) s = 98; else if (name.startsWith(n)) s = 80; else if (name.split(' ').some(w => w.startsWith(n))) s = 60; else if (norm(p.mr).startsWith(n)) s = 85; else if (n.length > 2 && name.includes(n)) s = 40;
     else if (n.length > 3 && near1(n, name.slice(0, n.length))) s = 30;
     else if (n.length > 4 && near1(n, name)) s = 25;

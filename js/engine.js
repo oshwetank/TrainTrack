@@ -58,7 +58,8 @@ export class Net {
       pat.stops.forEach((s, k) => this.stations[s].calls.push([id, k]));
       return { id, no: String(no), line: pat.line, pat, t, fl };
     });
-    this.metro = this.lines.filter(l => l.freq).map(l => this.#metro(l));
+    this.metro = this.lines.filter(l => l.freq).map(l => this.#metro(l)); this.#share();
+    this.slow = new Map(Object.entries(local.swap?.at || {}).map(([c, m]) => [this.code.get(c).i, m])); this.swap = local.swap?.usual || 3;   // minutes to change trains, by station
     this.holiday = () => false;                                            // set by the app
     this.delays = new Map();                                               // key(tr, day) → minutes late, filled by live.js
     this.manual = new Map();                                               // the same, from this phone's GPS or the rider; wins over live
@@ -83,11 +84,28 @@ export class Net {
     return { line, full, stopAt, stops, km, ord: new Map(stops.map((s, k) => [s, k])), skips: full.length - stops.length };
   }
   #metro(l) {
-    const st = l.br[0], cum = [0]; l.freq.run.forEach(r => cum.push(cum[cum.length - 1] + r));
-    const km = [0]; for (let i = 1; i < st.length; i++) km.push(km[i - 1] + this.shape(st[i - 1], st[i]).km);
-    const total = cum[cum.length - 1], rev = [...st].reverse();
-    return [ { line: l.i, dir: 0, full: st, cum, km, total, first: l.freq.first[0], last: l.freq.last[0], times: l.freq.times?.[0] },
-             { line: l.i, dir: 1, full: rev, cum: [...cum].reverse().map(c => total - c), km: [...km].reverse().map(k => km[km.length - 1] - k), total, first: l.freq.first[1], last: l.freq.last[1], times: l.freq.times?.[1] } ];
+    let st = l.br[0], run = l.freq.run; const n = st.length - 1; if (l.ring) { st = [...st, ...st.slice(1)]; run = [...run, ...run]; }      // a ring: twice round, so every ride is one stretch
+    const cum = [0], km = [0]; run.forEach(r => cum.push(cum[cum.length - 1] + r)); for (let i = 1; i < st.length; i++) km.push(km[i - 1] + this.shape(st[i - 1], st[i]).km);
+    const total = cum[cum.length - 1], F = l.freq, one = (dir, full, c, k) => ({ line: l.i, dir, full, cum: c, km: k, total, n: l.ring ? n : full.length - 1, ring: !!l.ring, first: F.first[dir], last: F.last[dir], sun: F.sun || 0, times: F.times?.[dir], memo: new Map(),
+      runs: F.trips?.[dir].map(([a, b, ...t]) => { for (let i = 1; i < t.length; i++) t[i] += t[i - 1]; return { a, b, t: t.map(x => x - c[a]) }; }) });
+    return [one(0, st, cum, km), one(1, [...st].reverse(), [...cum].reverse().map(c => total - c), [...km].reverse().map(k => km[km.length - 1] - k))];
+  }
+  /* Two services on one track, such as Blue to Noida and Blue to Vaishali: on the part they share, either will do. */
+  #share() {
+    const add = []; for (const pair of this.metro) for (const id of this.lines[pair[0].line].kin || []) { const other = this.metro.find(x => this.lines[x[0].line].id === id); pair.forEach((d, q) => { const o = other[q], at = o.full.map(s => d.full.indexOf(s)), x = at.findIndex(i => i >= 0); let y = x; while (at[y + 1] === at[y] + 1) y++; if (y > x) add.push([d, o.runs.map(r => ({ a: Math.max(r.a, x), b: Math.min(r.b, y), t: r.t })).filter(r => r.a < r.b).map(r => ({ a: r.a - x + at[x], b: r.b - x + at[x], t: r.t.map(t => t + o.cum[x] - d.cum[at[x]]) }))]); }); }
+    for (const [d, L] of add) d.runs = [...d.runs, ...L];
+  }
+  /* Every train of the day that carries you from stop i to stop j, as minutes at the first stop of the line. */
+  #serve(d, i, j) {
+    let mask = 0; for (let k = 0; k < d.runs.length; k++) if (d.runs[k].a <= i && d.runs[k].b >= j) mask |= 1 << k; let m = d.memo.get(mask);
+    if (!m) d.memo.set(mask, m = { t: d.runs.filter((_, k) => mask >> k & 1).flatMap(r => r.t).sort((a, b) => a - b), gap: new Map() }); return m;
+  }
+  #off(d, i) { return d.ring ? 0 : d.cum[i]; }
+  /* About how many minutes between trains from stop i that go as far as j. The timetable is for working days: at a weekend, never better than its quiet hours. */
+  gap(d, i, j, abs) {
+    if (!d.runs) return this.headway(d.line, abs); const S = this.#serve(d, i, j); if (S.t.length < 2) return 30;
+    const m = Math.floor((((abs - this.#off(d, i)) % DAY + DAY) % DAY) / 20) * 20 + 10, end = [0, 6].includes(dowOf(dayOf(abs))), near = at => { if (!S.gap.has(at)) { const x = S.t.filter(t => Math.abs(t - at) <= 40); S.gap.set(at, x.length > 2 ? Math.min(30, Math.ceil((x[x.length - 1] - x[0]) / (x.length - 1) * 2 - .2) / 2) : 20); } return S.gap.get(at); };
+    const v = near(m < S.t[0] && m + DAY <= S.t[S.t.length - 1] ? m + DAY : m); return end ? Math.max(v, near(850)) : v;
   }
   /* A "place" is what a passenger calls one station: Dadar is one place although
      Western, Central and the metro each have their own station code there. */
@@ -194,28 +212,42 @@ export class Net {
     return weekday && ((m >= 480 && m < 660) || (m >= 1020 && m < 1260)) ? f.peak : f.off;
   }
   #rests(line, day) { const F = this.lines[line].freq; return !!(F.offDays?.includes(dowOf(day)) || F.offMonths?.includes(dateOf(day).getUTCMonth() + 1)); }
-  /* At station `s`, or where the line starts. The last train passes the later stations after midnight: that still belongs to the evening before. */
+  /* At station `s`, or where the line starts, for trains to the end of the line. The last train passes the later stations after midnight: that still
+     belongs to the evening before. `short`: more trains, or later ones, that stop before the end of the line. */
   metroAt(line, dir, abs, s = -1) {
-    const d = this.metro.find(x => x[0].line === line)[dir], c = d.cum[d.full.indexOf(s)] || 0, day = dayOf(abs), m = abs - day * DAY, first = d.first + c, last = d.last + c;
-    const off = this.#rests(line, day), night = m + DAY <= last && !this.#rests(line, day - 1);
-    return { off: off && !night, open: night || (!off && m >= first && m <= last), first, last, every: this.headway(line, abs) };
+    const d = this.metro.find(x => x[0].line === line)[dir], i = Math.max(0, d.full.indexOf(s)), day = dayOf(abs), m = abs - day * DAY, end = d.full.length - 1; let j = d.ring ? i + 1 : end;
+    if (d.runs && i < end) while (j > i + 1 && !this.#serve(d, i, j).t.length) j--;
+    const [first, last] = this.#open(d, i, Math.min(j, end), day), off = this.#rests(line, day), yes = this.#open(d, i, Math.min(j, end), day - 1), night = m + DAY <= yes[1] && !this.#rests(line, day - 1);
+    let short = null; if (d.runs && i < end) { const far = this.gap(d, i, j, abs); for (let k = j - 1; k > i; k--) { const g = this.gap(d, i, k, abs), z = this.#open(d, i, k, night ? day - 1 : day)[1]; if (g <= far * .7 || z > last + 8) { short = { to: d.full[k], every: g, last: z }; break; } } }
+    const soft = !!d.runs && this.#off(d, i) > 12;                       // trains also start part way along, which the source leaves out
+    return { soft, off: off && !night, open: night || (!off && m >= first && m <= last), first, last, every: d.runs && i < end ? this.gap(d, i, j, abs) : this.headway(line, abs), short };
   }
+  /* First and last train from stop i that goes as far as j, in minutes of that day. */
+  #open(d, i, j, day) { const c = this.#off(d, i), sun = dowOf(day) === 0 && d.sun || 0; if (!d.runs || j <= i) return [Math.max(d.first + c, sun), d.last + c]; const t = this.#serve(d, i, j).t; return t.length ? [Math.max(t[0] + c, sun), t[t.length - 1] + c] : [Infinity, -Infinity]; }
 
-  /* The next departure of a metro or ferry from stop `i`, no earlier than `r`. A ferry with a printed
-     timetable gives its real time; the others give the latest you should have to wait. */
-  sail(d, i, r) {
-    let day = dayOf(r); if (!d.times) for (const q of [day - 1, day]) { const end = this.sailEnd(d, i, q); if (r <= end && !this.#rests(d.line, q)) return Math.max(end - d.last + d.first, Math.min(r + this.headway(d.line, r), end)); }
-    if (!d.times || this.#rests(d.line, day)) return Infinity;
+  /* The next departure of a metro or ferry from stop `i` that goes as far as `j`, no earlier than `r`. A ferry with a
+     printed timetable gives its real time; the others give the latest you should have to wait. */
+  sail(d, i, r, j = i + 1) {
+    let day = dayOf(r); if (!d.times) { for (const q of [day - 1, day]) { const [a, b] = this.#open(d, i, j, q); if (b > a && r <= q * DAY + b && !this.#rests(d.line, q)) return Math.max(q * DAY + a, Math.min(r + this.gap(d, i, j, r), q * DAY + b)); } }
+    if (!d.times) { const a = this.#open(d, i, j, day + 1)[0]; return a < Infinity && !this.#rests(d.line, day + 1) ? (day + 1) * DAY + a : Infinity; }
+    if (this.#rests(d.line, day)) return Infinity;
     for (let n = 0; n < 2; n++, day++) { const t = d.times.find(x => day * DAY + x + d.cum[i] >= r); if (t !== undefined) return day * DAY + t + d.cum[i]; } return Infinity;
   }
-  /* When the last metro of that day leaves stop `i`. Its time is published, so it is never guessed past. */
-  sailEnd(d, i, day) { return day * DAY + d.last + d.cum[i]; }
+  /* What the sign on the train says at stop `i`, for a ride to `j`: the end of the line, any other end that will do as well, or on a ring the next big station. */
+  toward(line, dir, i, j = i + 1) {
+    const d = this.metro.find(x => x[0].line === line)[dir], end = d.full.length - 1; if (d.ring) { let k = i % d.n + 4; while (k < end && this.stations[d.full[k]].lines.length < 2) k++; return [d.full[k]]; }
+    const out = [d.full[end]]; for (const id of this.lines[line].kin || []) { const o = this.metro.find(x => this.lines[x[0].line].id === id)[dir], a = o.full.indexOf(d.full[i]), z = o.full[o.full.length - 1]; if (a >= 0 && o.full[a + j - i] === d.full[j] && !out.includes(z)) out.push(z); } return out;
+  }
+  /* When the last metro of that day leaves stop `i` for `j`. Its time is published, so it is never guessed past. */
+  sailEnd(d, i, day, j = i + 1) { return day * DAY + this.#open(d, i, j, day)[1]; }
   /* The last metro of the same evening as the one at `dep`. 0 for boats with printed times. */
-  lastSail(d, i, dep) { return d.times ? 0 : this.sailEnd(d, i, dayOf(dep - d.last - d.cum[i] + DAY - 1)); }
+  lastSail(d, i, dep, j = i + 1) { if (d.times) return 0; const day = dayOf(dep), y = this.sailEnd(d, i, day - 1, j); return dep <= y + .01 ? y : this.sailEnd(d, i, day, j); }
+  /* Minutes to get from one platform to another at a station. */
+  change(s) { return this.slow.get(s) ?? this.swap; }
   // ── journeys with changes ────────────────────────────────────────────
   /* Round k finds the earliest arrival everywhere using at most k rides. */
   #rounds(src, t0, maxRides, avoid) {
-    const N = this.stations.length, end = t0 + 300, CHANGE = 3;
+    const N = this.stations.length, end = t0 + 300;
     const cand = []; const today = dayOf(t0);
     for (const tr of this.trains) for (const day of [today - 1, today, today + 1]) {
       const base = day * DAY + this.delay(tr, day);                        // a train that runs 10 minutes late is caught, or missed, 10 minutes later
@@ -227,8 +259,8 @@ export class Net {
     const walk = (at, p, touched) => { for (const s of touched) { if (p[s]?.type === 'walk') continue; for (const [b, m, road] of this.walks[s]) if (at[s] + m < at[b] && at[s] + m < best[b]) { at[b] = best[b] = at[s] + m; p[b] = { type: 'walk', from: s, to: b, dep: at[s], arr: at[b], road }; } } };
     src.forEach(s => { cur[s] = best[s] = t0; }); walk(cur, par, src); rounds.push({ at: cur, par });
     for (let k = 1; k <= maxRides; k++) {
-      const prev = rounds[k - 1].at, at = new Float64Array(N).fill(Infinity), p = new Array(N), hit = new Set(), gap = k === 1 ? 0 : CHANGE;
-      const ready = s => k > 1 && avoid?.has(s) ? Infinity : prev[s] + (rounds[k - 1].par[s]?.type === 'walk' ? 0 : gap);
+      const prev = rounds[k - 1].at, at = new Float64Array(N).fill(Infinity), p = new Array(N), hit = new Set(), gap = s => k === 1 ? 0 : this.change(s);
+      const ready = s => k > 1 && avoid?.has(s) ? Infinity : prev[s] + (rounds[k - 1].par[s]?.type === 'walk' ? 0 : gap(s));
       for (const [tr, base, day] of cand) {
         const S = tr.pat.stops; let on = -1;
         for (let i = 0; i < S.length; i++) {
@@ -237,10 +269,10 @@ export class Net {
           if (ready(s) <= t) on = i;                                       // always board as late as possible
         }
       }
-      for (const pair of this.metro) for (const d of pair) for (let i = 0; i < d.full.length - 1; i++) {
-        const s = d.full[i], r = ready(s); if (r === Infinity) continue;
-        const h = this.headway(d.line, r), dep = this.sail(d, i, r); if (dep > end) continue; const last = this.lastSail(d, i, dep);
-        for (let j = i + 1; j < d.full.length; j++) {
+      for (const pair of this.metro) for (const d of pair) for (let i = 0; i < (d.ring ? d.n : d.full.length - 1); i++) {
+        const s = d.full[i], r = ready(s); if (r === Infinity) continue; let was = null, dep, last, h;
+        for (let j = i + 1; j <= (d.ring ? i + d.n - 1 : d.full.length - 1); j++) {
+          const key = d.runs ? this.#serve(d, i, j) : d; if (key !== was) { was = key; dep = this.sail(d, i, r, j); if (dep <= end) { last = this.lastSail(d, i, dep, j); h = d.times ? null : this.gap(d, i, j, r); } } if (dep > end) { if (d.runs) continue; break; }
           const t = dep + d.cum[j] - d.cum[i], z = d.full[j];
           if (t < best[z] && t < at[z]) { at[z] = t; p[z] = { type: 'metro', line: d.line, dir: d.dir, a: i, b: j, from: s, to: z, dep, arr: t, every: h, last, end: d.full[d.full.length - 1] }; hit.add(z); }
         }
@@ -262,7 +294,7 @@ export class Net {
   /* Don't leave home early just to wait on a platform: move early legs to the latest train that still connects. */
   #tighten(legs) {
     for (let i = legs.length - 2; i >= 0; i--) {
-      const next = legs[i + 1], l = legs[i], limit = next.type === 'metro' ? next.dep - (next.every || 0) : this.leaves(next) - (l.type === 'walk' || next.type === 'walk' ? 0 : 3);
+      const next = legs[i + 1], l = legs[i], limit = next.type === 'metro' ? next.dep - (next.every || 0) : this.leaves(next) - (l.type === 'walk' || next.type === 'walk' ? 0 : this.change(next.from));
       if (l.type === 'train') {
         const L = this.departures([l.from], l.dep, limit, [l.to]).filter(x => this.reaches(x) <= limit), alt = L.filter(x => this.reaches(x) <= limit - 3).pop();   // leave late, but keep 3 minutes in hand
         if (alt && this.leaves(alt) > this.leaves(l)) legs[i] = alt;
