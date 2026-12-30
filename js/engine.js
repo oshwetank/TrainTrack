@@ -361,7 +361,7 @@ export class Net {
       const from = Math.min(...L.map(x => x[1])) + 3;
       for (const y of this.departures([hub], from - 90, from + 60, dst.members).filter(x => this.going(x))) {
         const go = this.leaves(y); let x = null; for (const [l, at] of L) if (at + 3 <= go && l.tr !== y.tr && (!x || this.leaves(l) > this.leaves(x[0]) || (this.leaves(l) === this.leaves(x[0]) && at < x[1]))) x = [l, at]; if (!x) continue;
-        const j = this.#journey([x[0], y]), best = D.filter(l => this.leaves(l) >= j.dep).reduce((m, l) => Math.min(m, this.reaches(l)), Infinity); j.gain = best - j.arr; j.spare = go - x[1]; if (j.gain >= gain) out.push(j);
+        const j = this.#journey([x[0], y]), best = D.reduce((m, l) => Math.min(m, this.reaches(l)), Infinity); j.gain = best - j.arr; j.spare = go - x[1]; if (j.gain >= gain) out.push(j);
       }
     }
     // one way for each second train: leave as late as possible, then change with the most time in hand

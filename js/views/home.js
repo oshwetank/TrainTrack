@@ -4,7 +4,7 @@ import { railMap, ridesOf, area } from '../netmap.js';
 import { cityHere, goCity } from '../cities.js';
 import { store, save, remember } from '../store.js';
 import { dayOf } from '../engine.js';
-import { platform, progress, isLive } from '../live.js';
+import { platform, progress, isLive, perhaps } from '../live.js';
 import { rideOf } from '../ride.js';
 import { findMe, locate, allowed } from '../where.js';
 import { row } from './all.js';
@@ -27,7 +27,7 @@ export function homeView(ctx) {
     return out.slice(0, 6);
   }
   function nextLine(a, b) {
-    const f = net.place(a), t = net.place(b), l = net.departures(f.members, now() - 60, now() + 240, t.members).find(x => net.going(x) && progress(net, x, now()) !== 'left');
+    const f = net.place(a), t = net.place(b), l = net.departures(f.members, now() - 60, now() + 240, t.members).find(x => net.going(x) && progress(net, x, now()) !== 'left' && !perhaps(net, x, now()));
     if (!l) return net.hasDirect(f, t) ? 'No train in the next 4 hours' : changeLine(f, t);
     const exp = l.dep + net.delay(l.tr, l.day), p = platform(net, l.tr, l.day, l.from), left = exp - now(); return `Next ${T(exp)} ${net.pace(l.tr, l.a, l.b).toLowerCase()}${p ? `, platform ${esc(p.n.replace(',', ' or '))}` : ''}, ${left < 1 ? 'due now' : left < 60 ? `in ${Math.floor(left)} min` : 'later'}${Math.abs(exp - l.dep) >= 2 ? `, <span class="late">${Math.abs(exp - l.dep)} min ${exp < l.dep ? 'early' : 'late'}</span>` : ''}`;
   }
@@ -56,7 +56,7 @@ export function homeView(ctx) {
     set(el, '[data-next]', net.plan(f, t, n - .99 + store.walk, 7).slice(0, 3).map(j => `<li><a class="pick jrow" href="${tripHref(f.code, t.code)}"><span><b>${T(j.dep)} → ${T(j.arr)}</b><span class="small muted">${mins(Math.round(j.arr - j.dep))}. Change at ${esc(j.rides.slice(1).map(l => net.stations[l.from].name).join(', then ') || 'no station')}</span><span class="jbar" aria-hidden="true">${j.rides.map(l => { const L = net.lines[l.line ?? l.tr?.line]; return `<i style="background:${L?.color || 'var(--muted)'}"></i>`; }).join('')}</span></span>${icon('go')}</a></li>`).join(''));
   }
   const tracked = () => { const h = trackHtml(now()); return h && `<div class="section"><h2>Pick up where you left off</h2>${h}</div>`; };
-  function near() { const f = P('from'), t = P('to'), n = now(); approach($('[data-near]', el), net, f && t && !rode && net.hasDirect(f, t) ? net.departures(f.members, n - 45, n + 60, t.members).filter(l => net.going(l) && progress(net, l, n) !== 'left').sort((a, b) => net.leaves(a) - net.leaves(b))[0] : null, n); }
+  function near() { const f = P('from'), t = P('to'), n = now(); approach($('[data-near]', el), net, f && t && !rode && net.hasDirect(f, t) ? net.departures(f.members, n - 45, n + 60, t.members).filter(l => net.going(l) && progress(net, l, n) !== 'left' && !perhaps(net, l, n)).sort((a, b) => net.leaves(a) - net.leaves(b))[0] : null, n); }
   /* What the window shows: your train if you are on one, else where you are, else the way ahead. */
   let spot = null;
   function outside() { const f = P('from'), t = P('to'), r = rideOf(net, now()); look(r ? aboard(r.tr, r.day, now()) : spot ? here(spot) : f && t ? way(f, t, now()) : tour()); follow(el, now, spot && !r ? spot : null); }

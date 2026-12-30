@@ -5,7 +5,7 @@ import { store, save, rememberTrip } from '../store.js';
 import { saw } from '../people.js';
 import { dayOf, dowOf, dateOf } from '../engine.js';
 import { planSvg } from '../plan.js';
-import { live, liveText, refreshBoard, progress, leftAt } from '../live.js';
+import { live, liveText, refreshBoard, progress, perhaps, leftAt } from '../live.js';
 import { changes, buses } from './change.js';
 import { allTrains } from './all.js';
 import { fare, rupees } from '../fares.js';
@@ -49,9 +49,9 @@ export function tripView(ctx, [a, b, hub, at]) {
     if (!direct) { C.fill(el); return; } if (Math.floor(n) !== minute) { minute = Math.floor(n); faster(); }
     const all = net.departures(f.members, leaveAt === null ? n - 180 : leaveAt, start() + 240, t.members), L = all.filter(filter);
     const { left, ahead } = leaveAt === null ? split(net, L, n) : { left: [], ahead: L.map(l => ({ l, exp: l.dep + net.delay(l.tr, l.day), state: l.dep < n ? progress(net, l, n) : 'ahead' })) };
-    const reach = x => leaveAt !== null || !store.walk || x.exp >= n + store.walk, arr = x => x.l.arr + net.delay(x.l.tr, x.l.day), best = ahead.filter(x => reach(x) && net.going(x.l)).reduce((p, x) => !p || arr(x) < arr(p) ? x : p, null);
+    const reach = x => leaveAt !== null || !store.walk || x.exp >= n + store.walk, arr = x => x.l.arr + net.delay(x.l.tr, x.l.day), best = ahead.filter(x => reach(x) && net.going(x.l) && !perhaps(net, x.l, n)).reduce((p, x) => !p || arr(x) < arr(p) ? x : p, null);
     let soonest = Infinity; const beat = new Map(); for (let i = ahead.length - 1; i >= 0; i--) { if (!net.going(ahead[i].l)) continue; if (soonest < arr(ahead[i])) beat.set(ahead[i], soonest); soonest = Math.min(soonest, arr(ahead[i])); }
-    set(el, '[data-late]', leaveAt === null ? lateStrip(ahead, n) : ''); const past = $('[data-left]', el), pb = $('[data-act=past]', el); past.hidden = !left.length || !open; pb.hidden = !left.length; pb.setAttribute('aria-expanded', open); approach($('[data-near]', el), net, leaveAt === null ? ahead.find(x => net.going(x.l) && x.state !== 'left')?.l : null, n); patch($('.past', el), (open ? left.slice(0, early) : []).map(x => trainCard(x.l, n, { state: 'left' }))); $('[data-act=early]', el).hidden = left.length <= early;
+    set(el, '[data-late]', leaveAt === null ? lateStrip(ahead, n) : ''); const past = $('[data-left]', el), pb = $('[data-act=past]', el); past.hidden = !left.length || !open; pb.hidden = !left.length; pb.setAttribute('aria-expanded', open); approach($('[data-near]', el), net, leaveAt === null ? ahead.find(x => !perhaps(net, x.l, n) && net.going(x.l) && x.state !== 'left')?.l : null, n); patch($('.past', el), (open ? left.slice(0, early) : []).map(x => trainCard(x.l, n, { state: 'left' }))); $('[data-act=early]', el).hidden = left.length <= early;
     // live trains to your stop that the timetable does not have
     const plain = leaveAt === null && !picked.pace && !picked.kind && live.board?.place === f ? live.extra.filter(r => r.goal === t && r.type !== 'departed' && r.exp > n - 3) : [];
     const cards = [...ahead.map(x => [x.exp, () => trainCard(x.l, n, { state: x.state, first: x === best, beaten: beat.get(x), soon: !reach(x) })]), ...plain.map(r => [r.exp, () => boardCard(r, n)])].sort((x, y) => x[0] - y[0]);

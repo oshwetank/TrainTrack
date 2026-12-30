@@ -3,7 +3,7 @@
 import { esc, icon, $, $$, T, TT, plural, lineAccent, tags, kindOf, pfLink, paceTag, set, describe, dateLine, dayName, toast, header, startOf, endOf, route, soundBtn } from '../ui.js';
 import { store } from '../store.js';
 import { dayOf } from '../engine.js';
-import { live, liveText, refreshBoard, refreshTrain, report, platform, progress, isLive, lastKnown, unseen, ago, wentAt, leftAt } from '../live.js';
+import { live, liveText, refreshBoard, refreshTrain, report, platform, progress, isLive, lastKnown, unseen, ago, wentAt, leftAt, perhaps } from '../live.js';
 import { saw } from '../people.js';
 import { startRide, endRide, rideAct, isRide, gpsState } from '../ride.js';
 import { coachHtml, turnCoaches, readyCoaches, exitLines, livery } from '../coaches.js';
@@ -66,7 +66,7 @@ export function trainView(ctx, [id, d, a, b]) {
     const t = now(), ph = phase(t), late = net.delay(tr, day), W = net.where(tr, day, hold(t)), miss = ph === 'wait' ? unseen(net, l, t) : null, rep = report(net, tr, day), known = isLive(net, tr, day), old = known ? null : lastKnown(net, tr, day), g = gpsState(), byYou = mine() && net.manual.has(net.key(tr, day)), gone = progress(net, l, t), slow = net.held(tr, day, t), there = wentAt(net, tr, day, B), was = leftAt(net, l), sure = !!(there || rep?.passed?.has(S(B).place.code) || g.on);
     const exp = ph === 'on' && was !== null ? was : l.dep + late, left = (ph === 'on' ? l.arr + late : exp) - t, big = left < 1 ? 'Now' : left < 60 ? `${Math.floor(left)}<small>min</small>` : `${Math.floor(left / 60)}<small>h</small> ${Math.floor(left % 60)}<small>min</small>`;
     set(el, '[data-lead]', { none: 'Not running today', over: `${sure ? 'Reached' : 'Should be at'} ${esc(goal)}`, on: mine() ? `Get off at ${esc(goal)}${slow?.j === B ? '' : ' in'}` : `Left ${esc(me)}`, wait: `${A === 0 ? 'Leaves' : 'Reaches'} ${esc(me)}${gone === 'due' ? '' : ' in'}` }[ph]);
-    set(el, '[data-count]', ph === 'none' ? T(l.dep) : ph === 'over' ? T(there ?? l.arr + late) : ph === 'on' && mine() && slow && slow.j === B ? 'Next stop' : ph === 'on' && !mine() ? `${Math.max(1, Math.floor(t - exp))}<small>min ago</small>` : ph === 'wait' && gone === 'due' ? 'Due now' : big);
+    set(el, '[data-count]', ph === 'none' ? T(l.dep) : ph === 'over' ? T(there ?? l.arr + late) : ph === 'on' && mine() && slow && slow.j === B ? 'Next stop' : ph === 'on' && !mine() ? `${Math.max(1, Math.floor(t - exp))}<small>min ago</small>` : ph === 'wait' && gone === 'due' ? perhaps(net, l, t) ? '<span class="nsy">Not seen yet</span>' : 'Due now' : big);
     const plan = ph === 'on' || ph === 'over' ? l.arr : l.dep, off = ph === 'over' && there !== null ? Math.floor(there) - l.arr : late;
     set(el, '[data-how]', !net.going({ tr, day }) ? '<b class="late">Reported cancelled</b>' : known || byYou || old || there !== null ? off ? `${ph === 'on' && !mine() ? `${esc(goal)}, printed` : 'Printed'} <b>${T(plan)}</b>, <b class="late">${Math.abs(off)} min ${off > 0 ? 'late' : 'early'}</b>` : `<b class="ok">On time</b>, ${T(plan)}` : ph === 'none' ? '' : `${T(plan)} by timetable`);
     set(el, '[data-pf]', ph === 'none' ? '' : pfLink(platform(net, tr, day, ph === 'wait' ? l.from : l.to), ph === 'wait' ? S(A) : S(B), true));
