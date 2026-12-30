@@ -12,7 +12,7 @@ import { tripView } from './views/trains.js';
 import { trainView } from './views/train.js';
 import { mapView } from './views/map.js';
 import { platformView } from './views/platform.js';
-import { live, recall } from './live.js';
+import { live, recall, settle as keepTime } from './live.js';
 import { CITIES, cityFile, cityOf, keepCity, chooseCity } from './cities.js';
 import { rideWatch, wake, resumeGps } from './ride.js';
 import { searchView, stationView, lineView, settingsView, missing } from './views/pages.js';
@@ -77,7 +77,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && ctx
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 addEventListener('style', theme);                 // chosen on the way out of Settings
 let lit = 0;
-function tick() { safely(() => { rideWatch(ctx); view?.tick?.(); }); if (++lit % 60 === 0) theme(); else if (lit < 5) icons(); }
+function tick() { safely(() => { keepTime(ctx.net, now()); rideWatch(ctx); view?.tick?.(); }); if (++lit % 60 === 0) theme(); else if (lit < 5) icons(); }
 const doors = () => { const d = $('#doors'); if (!d) return; requestAnimationFrame(() => d.classList.add('open')); setTimeout(() => d.remove(), 800); };
 /* Android's own Back button. */
 function androidBack() { const A = window.Capacitor?.Plugins?.App; if (!A?.addListener) return; A.addListener('backButton', () => { const home = /^#?\/?$/.test(location.hash) && !document.querySelector('dialog[open]'); if (home || !back()) (A.minimizeApp || A.exitApp).call(A); }); }

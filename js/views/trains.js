@@ -1,11 +1,11 @@
 /* Trains between two stations: which platform, fast or slow, AC or not, where each one
    is, and the ones that have already gone (or should have, if they are not running late). */
-import { reduced, paceTag, kindCls, kindTag, lateStrip, esc, icon, $, T, TT, mins, plural, dateShort, trainCard, patch, set, sheet, toast, boardCard, header } from '../ui.js';
+import { times, reduced, paceTag, kindCls, kindTag, lateStrip, esc, icon, $, T, TT, mins, plural, dateShort, trainCard, patch, set, sheet, toast, boardCard, header } from '../ui.js';
 import { store, save, rememberTrip } from '../store.js';
 import { saw } from '../people.js';
 import { dayOf, dowOf, dateOf } from '../engine.js';
 import { planSvg } from '../plan.js';
-import { live, liveText, refreshBoard, progress } from '../live.js';
+import { live, liveText, refreshBoard, progress, leftAt } from '../live.js';
 import { changes, buses } from './change.js';
 import { allTrains } from './all.js';
 import { fare, rupees } from '../fares.js';
@@ -17,7 +17,7 @@ import { look, way, atPlatform, follow, windowHtml, postcard } from '../world/wi
 const picked = { pace: null, kind: null };                                 // filters stay on while the app is open
 /* Split departures into gone and still to come, in the order they really run. */
 export function split(net, list, now) {
-  const seen = list.map(l => ({ l, exp: l.dep + net.delay(l.tr, l.day), state: progress(net, l, now) }));
+  const seen = list.map(l => { const state = progress(net, l, now); return { l, exp: (state === 'left' ? leftAt(net, l) : null) ?? l.dep + net.delay(l.tr, l.day), state }; });
   return { left: seen.filter(x => x.state === 'left' && now - x.exp < 170).sort((a, b) => b.exp - a.exp), ahead: seen.filter(x => x.state !== 'left').sort((a, b) => a.exp - b.exp) };
 }
 /* Stations to ask for a live board: yours, then others these trains pass, in case the server does not cover yours. */
@@ -63,7 +63,7 @@ export function tripView(ctx, [a, b, hub, at]) {
     if (picked.pace === 'slow' || picked.kind) { set(el, '[data-quick]', ''); return; }
     const from = start() + (leaveAt === null ? store.walk : 0), name = l => net.stations[l.to].name, link = j => `#/go/${f.code}/${t.code}/via/${net.stations[j.rides[0].to].place.code}/${Math.floor(j.dep)}`;
     let L = net.relay(f, t, from).slice(0, 2); if (!L.length) { const d = net.departures(f.members, from - 90, from + 240, t.members).filter(l => net.leaves(l) >= from).reduce((m, l) => Math.min(m, net.reaches(l)), Infinity), j = net.ways(f, t, from).find(x => x.changes && x.arr <= d - 5); if (j) L = [{ ...j, gain: d - j.arr }]; }
-    const leg = l => `<span class="rl${l.type === 'train' ? kindCls(l.tr, l.day) : ''}"><b>${T(net.leaves(l))}</b><span>${l.type === 'train' ? `${paceTag(net.pace(l.tr, l.a, l.b))}${kindTag(l.tr, l.day)}` : esc(net.lines[l.line].name)} to ${esc(name(l))}</span></span>`;
+    const leg = l => `<span class="rl${l.type === 'train' ? kindCls(l.tr, l.day) : ''}"><span class="rt">${times(l.dep, net.leaves(l))}</span><span>${l.type === 'train' ? `${paceTag(net.pace(l.tr, l.a, l.b))}${kindTag(l.tr, l.day)}` : esc(net.lines[l.line].name)} to ${esc(name(l))}</span></span>`;
     set(el, '[data-quick]', L.length ? `<section class="quick"><div class="bar"><h2>Faster with a change</h2></div><ul class="rows">${L.map(j => `<li><a class="relay" href="${link(j)}"><span class="rlegs">${j.rides.map(leg).join('')}</span><span class="rr"><small>Reach</small><b>${T(j.arr)}</b><em>${Number.isFinite(j.gain) ? `${mins(j.gain)} sooner` : 'No direct train'}</em></span>${icon('go')}</a></li>`).join('')}</ul></section>` : '');
   }
   function fares() { sheet('What it costs', direct ? fareList(cost) : C.fares(), true); }

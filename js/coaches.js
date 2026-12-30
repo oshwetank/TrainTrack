@@ -14,39 +14,35 @@ export function coachPlan(net, tr, day) {
   const note = net.isLadies(tr, day) ? 'The whole train is for women.' : ac && n === 12 ? (west ? 'This is the railway’s own layout for Western AC trains.' : 'This is the layout of Western’s AC trains. Central’s may differ, so check the signs.')
     : west && n === 12 ? 'These come from news reports. There are also Divyang, first class and more ladies coaches, but no reliable list of their positions was found. Follow the signs on the platform.'
     : `${line === 'C' ? 'Some Central trains have a senior citizen compartment in coach 6. ' : ''}No reliable list of coach positions was found for this train. Follow the signs on the platform.`;
-  return { n, at, note };
+  return { n, at, note, sure: net.isLadies(tr, day) || (ac && n === 12 && west) };
 }
 /* Is the train heading away from the city end of its line? Then the last-numbered coach leads. */
 export function outbound(net, tr) { const f = tr.pat.full; for (const b of net.lines[tr.line].br) { const i = b.indexOf(f[0]), j = b.indexOf(f[1]); if (i >= 0 && j >= 0) return j > i; } return true; }
 /* The whole train from the side, as you see it from the platform: every coach with its doors, its number, and the
    striped panel by the ladies coaches. It slides, and it can be turned round to match the side you stand on. */
-const CW = 118; let right = false;                                          // does the train leave to your right?
-function figure(kind, ac, order, at) {
-  const n = order.length, W = n * CW, up = !right, x = i => (up ? i : n - 1 - i) * CW, doors = [14, 40, 66, 92];
-  const coach = ac ? `<path class="qtb" d="M0 20q0-4 4-4h${CW - 8}q4 0 4 4v46H0Z"/><path class="qtw" d="M0 27h${CW}v17H0Z"/><path class="qts" d="M0 56h${CW}v4H0Z"/>${doors.map(d => `<path class="qtd" d="M${d - 1} 23h15v41h-15Z"/><path class="qtg" d="M${d + 1} 27h4.800v17h-4.800Zm6.200 0h4.800v17h-4.800Z"/>`).join('')}`
-    : `<path class="qtb" d="M1 20q0-4 4-4h${CW - 10}q4 0 4 4v46H1Z"/><path class="qts" d="M1 52h${CW - 2}v8H1Z"/>${doors.map(d => `<path class="qto" d="M${d} 23h11v41h-11Z"/><path class="qtr" d="M${d + 5.500} 24v39"/>`).join('')}${[4, 28, 54, 80, 106].map((w, j) => `<path class="qtw" d="M${w} 29h${j === 0 || j === 4 ? 7 : 9}v13h-${j === 0 || j === 4 ? 7 : 9}Z"/>`).join('')}`;
-  const wheels = `<path class="qtu" d="M10 66h${CW - 20}v4H10Z"/>${[20, 32, CW - 32, CW - 20].map(w => `<circle class="qtq" cx="${w}" cy="71" r="4.500"/>`).join('')}`;
-  const cab = (i, front) => { const l = up === front, a = x(i), q = v => l ? a + v : a + CW - v; return `<path class="qtb" d="M${q(12)} 16H${q(8)}Q${q(1)} 17 ${q(0)} 34V66H${q(12)}Z"/><path class="qtw" d="M${q(3)} 32L${q(5.500)} 21H${q(10.500)}V32Z"/><path class="qts" d="M${q(0)} 52H${q(12)}V60H${q(0)}Z"/><circle cx="${q(3)}" cy="47" r="2.200" fill="${front ? '#ffd34d' : '#e5484d'}"/>`; };
-  return `<svg class="bigtrain ${kind}" width="${W}" height="150" viewBox="0 0 ${W} 150" aria-hidden="true"><defs><g id="tc">${coach}${wheels}</g><pattern id="tl" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0h6v12H0Z" fill="#1d8a4c"/><path d="M6 0h6v12H6Z" fill="#ffd21f"/></pattern></defs>
-    <path class="wire" d="M0 6H${W}"/><path class="rail" d="M0 77H${W}"/>${order.map((c, i) => `<use href="#tc" x="${x(i)}"/>`).join('')}${cab(0, true)}${cab(n - 1, false)}
-    <path class="edge" d="M0 80H${W}v7H0Z"/><path class="floor" d="M0 87H${W}v63H0Z"/>${order.map((c, i) => { const k = at[c], a = x(i); return `${k === 'L' ? `<path d="M${a + 6} 17.500h${CW - 12}v4.500h-${CW - 12}Z" fill="url(#tl)"/>` : ''}${k ? `<path class="spot ${KIND[k][1]}" d="M${a + 3} 91h${CW - 6}v54h-${CW - 6}Z"/>` : ''}${i ? `<path class="tick" d="M${up ? a : a + CW} 87v63"/>` : ''}<text class="cn${k ? ' on' : ''}" x="${a + CW / 2}" y="116">${c}</text><text class="cl${k ? ' on' : ''}" x="${a + CW / 2}" y="135">${k ? { L: 'Ladies', S: 'Senior seats', D: 'Divyang' }[k] : ''}</text>`; }).join('')}</svg>`;
+const CW = 190; let right = false;                                          // does the train leave to your right?
+/* The train itself: pictures of a 3D model (tools/model), one per coach, standing at a platform. The ground in front of
+   each coach carries its number and what it is for, the way it is painted at the station. */
+function figure(kind, order, at) {
+  const n = order.length, W = n * CW, x = i => (right ? n - 1 - i : i) * CW;
+  return `<div class="bigtrain${right ? ' flip' : ''}" style="width:${W}px" aria-hidden="true"><div class="cons">${order.map((c, i) => `<img src="img/train/${kind}-${i === 0 ? 'lead' : i === n - 1 ? 'tail' : i % 3 === 1 ? 'mid2' : 'mid'}.webp" alt="" width="242" height="104" style="left:${i * CW - 26}px" decoding="async" draggable="false">`).join('')}</div><i class="edge"></i>
+    ${order.map((c, i) => { const k = at[c]; return `<span class="bay${k ? ` ${KIND[k][1]}` : ''}" style="left:${x(i)}px"><b>${c}</b>${k ? `<em>${{ L: 'Ladies', S: 'Senior seats', D: 'Divyang' }[k]}</em>` : ''}</span>`; }).join('')}</div>`;
 }
 let shown = null;
 export function coachHtml(net, tr, day, l) {
-  const { n, at, note } = coachPlan(net, tr, day), out = outbound(net, tr), order = Array.from({ length: n }, (_, i) => out ? n - i : i + 1), city = net.stations[net.lines[tr.line].br[0][0]].name, kind = livery(net, tr, day), ac = net.isAC(tr, day), end = net.stations[tr.pat.stops.at(-1)].name;
-  const by = {}; for (const [c, k] of Object.entries(at)) (by[k] ||= []).push(+c); const all = by.L?.length === n; shown = { kind, ac, order, at, end };
-  return `<div class="coaches ${kind}${ac ? ' joined' : ''}"><div class="turn2" role="group" aria-label="Facing the train, which way will it leave?"><span>Facing the train, it leaves to your</span><button class="chip" data-act="turn" data-k="0" aria-pressed="${!right}">${icon('back')}Left</button><button class="chip" data-act="turn" data-k="1" aria-pressed="${right}">Right${icon('go')}</button></div>
-    <div data-fig>${body()}</div><p class="sr">${n} coaches. ${Object.entries(by).map(([k, v]) => `${KIND[k][0]}: ${all ? 'all' : v.join(', ')}`).join('. ')}</p>
-    <ul class="key">${Object.entries(by).map(([k, v]) => `<li><span class="sw ${KIND[k][1]}"></span>${KIND[k][0]}: <b>${all ? 'every coach' : v.sort((a, b) => a - b).join(', ')}</b></li>`).join('')}</ul>
-    <div data-exits></div><p class="small muted">Coach 1 is at the ${esc(city)} end. ${note}${all ? '' : ' On the train and on the platform wall, slanted green and yellow stripes mark ladies coaches, red and yellow mark first class.'}</p></div>`;
+  const { n, at, note, sure } = coachPlan(net, tr, day), out = outbound(net, tr), order = Array.from({ length: n }, (_, i) => out ? n - i : i + 1), city = net.stations[net.lines[tr.line].br[0][0]].name, kind = livery(net, tr, day), end = net.stations[tr.pat.stops.at(-1)].name;
+  const by = {}; for (const [c, k] of Object.entries(at)) (by[k] ||= []).push(+c); const all = by.L?.length === n; shown = { kind, order, at, end };
+  return `<div class="coaches ${kind}${right ? ' flip' : ''}"><div class="turn2" role="group" aria-label="Facing the train, which way will it leave?"><span>It leaves to your</span><button class="chip" data-act="turn" data-k="0" aria-pressed="${!right}">${icon('back')}Left</button><button class="chip" data-act="turn" data-k="1" aria-pressed="${right}">Right${icon('go')}</button></div>
+    <div data-fig>${body()}</div><p class="sr">${n} coaches. Coach 1 is at the ${esc(city)} end. ${note}</p><div data-exits></div>
+    <ul class="key">${Object.entries(by).map(([k, v]) => `<li><span class="sw ${KIND[k][1]}"></span>${KIND[k][0]}: <b>${all ? 'every coach' : v.sort((a, b) => a - b).join(', ')}</b></li>`).join('')}${sure ? '' : `<li class="muted">${icon('info')}Check the platform signs</li>`}</ul></div>`;
 }
 function body() {
-  const { kind, ac, order, at, end } = shown, f = `Front, to ${esc(end)}`, L = right ? [...order].reverse() : order;
-  return `<p class="ends"><span>${right ? 'Back' : `← ${f}`}</span><span>${right ? `${f} →` : 'Back'}</span></p><div class="strip" tabindex="0" role="region" aria-label="The train from the side. Slide to see every coach.">${figure(kind, ac, order, at)}</div>
+  const { kind, order, at, end } = shown, f = `Front, to ${esc(end)}`, L = right ? [...order].reverse() : order;
+  return `<p class="ends"><span>${right ? 'Back' : `← ${f}`}</span><span>${right ? `${f} →` : 'Back'}</span></p><div class="strip" tabindex="0" role="region" aria-label="The train from the side. Slide to see every coach.">${figure(kind, order, at)}</div>
     <div class="cars" aria-hidden="true">${L.map(c => `<span class="car${at[c] ? ` ${KIND[at[c]][1]}` : ''}" data-c="${c}"><b>${c}</b></span>`).join('')}</div>`;
 }
-const slide = (el, n, smooth) => { const s = $('.strip', el), L = right ? [...shown.order].reverse() : shown.order, i = L.indexOf(n); if (s && i >= 0) s.scrollTo({ left: i * CW + CW / 2 - s.clientWidth / 2, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' }); };
-export function turnCoaches(el, b) { right = b.dataset.k === '1'; el.querySelectorAll('[data-act=turn]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('[data-fig]', el).innerHTML = body(); readyCoaches(el); }
+const slide = (el, n, smooth) => { const s = $('.strip', el), L = right ? [...shown.order].reverse() : shown.order, i = L.indexOf(n); if (s && i >= 0) s.scrollTo({ left: (right ? 8 : 26) + i * CW + CW / 2 - s.clientWidth / 2, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' }); };
+export function turnCoaches(el, b) { right = b.dataset.k === '1'; el.querySelectorAll('[data-act=turn]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('.coaches', el).classList.toggle('flip', right); $('[data-fig]', el).innerHTML = body(); readyCoaches(el); }
 /* Start at the front of the train. A tap on the small train below slides the big one there. */
 export function readyCoaches(el) { const s = $('.strip', el), c = $('.cars', el); if (!s) return; if (right) s.scrollLeft = s.scrollWidth; c.onclick = e => { const x = e.target.closest('.car'); if (x) slide(el, +x.dataset.c, true); }; }
 /* Bridges and stairs, as front, middle or back of this train. Only where the platform is mapped and is not much
@@ -57,9 +53,10 @@ export function bridges(net, tr, day, k, plan) {
   const at = new Set(); for (const f of plan.b) for (let j = 2; j < f.length; j += 2) { const x = (f[j] + f[j - 2]) / 2, a = Math.min(f[j + 1], f[j - 1]), b = Math.max(f[j + 1], f[j - 1]), dx = Math.abs(f[j] - f[j - 2]); if (b - a < 5 || dx > (b - a) * 1.4 || b < R.t - 1 || a > R.u + 1 || x < R.a - 15 || x > R.b + 15) continue; let q = (x - R.a) / (R.b - R.a); if (front === 1) q = 1 - q; at.add(q < 1 / 3 ? 0 : q < 2 / 3 ? 1 : 2); }
   return at.size ? [...at].sort() : null;
 }
+/* Under the row of coaches and as long as it is: the part of the train that stops near a bridge is lit. */
 export function exitLines(net, tr, day, l, plans) {
-  const say = (k, w) => { const st = net.stations[tr.pat.stops[k]], b = bridges(net, tr, day, k, plans[st.code]); return b ? `<li>${icon('walk')}<span>${w} <b>${esc(st.name)}</b>: ${b.length === 3 ? 'bridges all along the train' : `bridge near the <b>${b.map(x => ['front', 'middle', 'back'][x]).join('</b> and the <b>')}</b> of the train`}</span></li>` : ''; }, h = say(l.a, 'Getting on at') + say(l.b, 'Getting off at');
-  return h ? `<ul class="exits">${h}</ul><p class="small muted">Roughly, from the station map.</p>` : '';
+  const say = k => { const st = net.stations[tr.pat.stops[k]], b = bridges(net, tr, day, k, plans[st.code]); return b && b.length < 3 ? `<li><span class="exn">${icon('walk')}Bridge at <b>${esc(st.name)}</b></span><span class="ex3" role="img" aria-label="Near the ${b.map(x => ['front', 'middle', 'back'][x]).join(' and the ')} of the train">${[0, 1, 2].map(x => `<i${b.includes(x) ? ' class="on"' : ''}></i>`).join('')}</span></li>` : ''; }, h = say(l.a) + say(l.b);
+  return h ? `<ul class="exits">${h}</ul>` : '';
 }
 /* The same train from the side, small: on cards, buttons and the bottom rail. */
 export function sideTrain(kind, n = 3) {

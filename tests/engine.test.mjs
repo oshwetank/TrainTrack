@@ -1,9 +1,9 @@
 /* The engine against the real data files. Run: node --test tests/*.test.mjs */
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 import { Net, Outstation, MODE, clock, dowOf, dayOf } from '../js/engine.js';
-import { readBoard, readFar, readTrain, applyBoard, applyTrain, platform, progress, unseen, isLive, live, off, recall, lastKnown, ASK, refreshBoard, readRun } from '../js/live.js'; import { store } from '../js/store.js';
+import { readBoard, readFar, readTrain, applyBoard, applyTrain, platform, progress, unseen, isLive, live, off, recall, lastKnown, ASK, refreshBoard, readRun, settle, leftAt, wentAt } from '../js/live.js'; import { store } from '../js/store.js';
 import { doors, EARLY, HALT } from '../js/views/door.js';
-import { useNet, stopsLine, route, trainCard } from '../js/ui.js';
+import { useNet, stopsLine, route, trainCard, describe } from '../js/ui.js';
 import { split } from '../js/views/trains.js';
 import { coachPlan, outbound } from '../js/coaches.js';
 import { fare } from '../js/fares.js'; import { planSvg } from '../js/plan.js';
@@ -114,7 +114,7 @@ test('stops are said the way people say them', () => {
 });
 test('live: one train says where it was last seen, and a different train with its number is refused', () => {
   const n = fresh(), now = at(WED, 21, 3), t = n.trains.find(x => x.no === '90892'), j = J('tests/fixtures/train-90892.json'), g = readTrain(n, t, WED, j, now); off(n);
-  assert.equal(g.seen.name, 'Virar'); assert.equal(g.seen.left, true); assert.equal(clock(g.seen.at), '8:15'); assert.equal(g.platforms.get('BVI'), '5'); applyTrain(n, t, WED, g, now); assert.equal(n.delay(t, WED), g.delay);
+  assert.equal(g.seen.name, 'Virar'); assert.equal(g.seen.left, true); assert.equal(clock(g.seen.at), '8:15'); assert.equal(g.platforms.get('BVI'), '5'); applyTrain(n, t, WED, g, now); assert.ok(n.delay(t, WED) - g.delay <= 1 && n.delay(t, WED) >= g.delay, 'at least as late as reported');
   assert.equal(readTrain(n, n.trains.find(x => x.no === '94016'), WED, j, now), null); assert.equal(readTrain(n, t, WED + 1, j, now), null); assert.equal(readTrain(n, t, WED, null, now), null);
   n.manual.set(n.key(t, WED), 9); assert.equal(n.delay(t, WED), 9, 'GPS or the rider wins'); off(n);
 });
@@ -216,4 +216,25 @@ test('live: one wrong stop does not throw away the whole report; early long-dist
   const r = readRun({ data: { startDate: '2026-12-23', status: 'running', delayMinutes: 4, route: R } }, day * 1440 + 700); assert.equal(r.stops.length, 6); assert.equal(r.late, 4);
   assert.equal(readRun({ data: { startDate: '2026-12-23', route: R.map((x, i) => ({ ...x, scheduledArrival: iso(900 - i * 60), scheduledDeparture: iso(900 - i * 60) })) } }, 0), null);
   const row = v => readFar({ data: { trains: [{ train: { number: '12951', name: 'Rajdhani' }, stop: { arrival: '10:20', departure: '10:25' }, live: { startDate: '2026-12-23', delayMinutes: v, type: 'upcoming' } }] } })[0]; assert.deepEqual([row(-8).delay, row(-8).early], [0, 8]); assert.deepEqual([row(12).delay, row(12).early], [12, 0]);
+});
+/* 30 December 2026: the 10:26 fast from Borivali left Bandra 8 minutes late, then crawled and reached Dadar at 11:12.
+   The app counted on with "8 late", called it gone from Dadar at 11:04, and gave every station it had already left a new time. */
+const trip = (upto, late, status = 'running') => { const real = { BYR: '10:15', MIRA: '10:21', DIC: '10:26', BVI: '10:30', ADH: '10:45', BA: '10:58', DDR: '11:12', MMCT: '11:19', GTR: '11:22', CYR: '11:25', MEL: '11:27', CCG: '11:32' }, D = DAY(2026, 12, 30), t = train('90346'), iso = m => `2026-12-30T${clock(m, true)}:00+05:30`; let on = true;
+  return { data: { startDate: '2026-12-30', status, isLive: true, delayMinutes: late, route: t.pat.stops.map((s, i) => { const c = net.stations[s].code, r = { stationCode: c, isHalt: true, provenance: on ? 'observed' : 'predicted', scheduledArrival: i ? iso(D * 1440 + t.t[i]) : null, scheduledDeparture: iso(D * 1440 + t.t[i]) }; const w = `2026-12-30T${real[c]}:00+05:30`; if (on) { r.actualArrival = w; r.actualDeparture = w; } else { r.actualArrival = iso(D * 1440 + t.t[i] + late); } if (c === upto) on = false; return r; }) } }; };
+test('live: a train that slows down is not said to be at stations it has not reached', () => {
+  const n = fresh(), D = DAY(2026, 12, 30), t = n.trains.find(x => x.no === '90346'), at2 = (h, m) => at(D, h, m), leg = (a, b) => n.departures(P(a).members, at2(10, 0), at2(11, 10), P(b).members).find(x => x.tr === t), ride = leg('BVI', 'DDR'), next = leg('DDR', 'CCG'), hear = (c, late, now) => { const g = readTrain(n, t, D, trip(c, late), now); assert.ok(g); applyTrain(n, t, D, g, now); }; off(n); useNet(n);
+  assert.equal(clock(ride.dep), '10:26'); assert.equal(clock(ride.arr), '10:55'); hear('BA', 8, at2(10, 59));
+  assert.equal(n.where(t, D, at2(11, 0)).state, 'moving'); assert.equal(n.delay(t, D), 8);
+  for (const m of [3, 4, 5, 6, 7, 8, 9, 10, 11]) {
+    if (m % 3 === 0) hear('BA', 8, at2(11, m)); settle(n, at2(11, m)); const W = n.where(t, D, at2(11, m)); assert.equal(n.stations[t.pat.stops[W.next]].code, 'DDR', `11:${m}`); assert.equal(W.state, 'moving');
+    assert.notEqual(progress(n, next, at2(11, m)), 'left', `11:${m} still to come at Dadar`); assert.ok(ride.arr + n.delay(t, D) >= at2(11, m), 'expected time is not in the past'); assert.doesNotMatch(describe(t, D, at2(11, m)), /At Dadar|Prabhadevi|Reached/);
+  }
+  assert.match(describe(t, D, at2(11, 11)), /Between Bandra and Dadar/); hear('DDR', 17, at2(11, 13)); settle(n, at2(11, 13)); assert.equal(progress(n, next, at2(11, 13)), 'left'); assert.equal(n.delay(t, D), 17);
+  // no answer for a long time: it is not held for ever, and it is no longer called live
+  settle(n, at2(11, 40)); assert.ok(!isLive(n, t, D)); assert.equal(n.held(t, D, at2(11, 40)), null); off(n);
+});
+test('live: the time a train left a station never changes again', () => {
+  const n = fresh(), D = DAY(2026, 12, 30), t = n.trains.find(x => x.no === '90346'), l = n.departures(P('BVI').members, at(D, 10, 20), at(D, 10, 30), P('DDR').members).find(x => x.tr === t); off(n); useNet(n);
+  for (const [c, late, m] of [['BVI', 4, 632], ['BA', 8, 659], ['DDR', 17, 673], ['CCG', 17, 693]]) { applyTrain(n, t, D, readTrain(n, t, D, trip(c, late), D * 1440 + m), D * 1440 + m); assert.equal(clock(leftAt(n, l)), '10:30'); assert.match(trainCard(l, D * 1440 + m, { state: 'left' }).html, /10:30/); }
+  assert.equal(clock(wentAt(n, t, D, 5)), '10:58'); off(n); assert.equal(leftAt(n, l), null);
 });

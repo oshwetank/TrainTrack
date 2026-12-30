@@ -16,7 +16,7 @@
 - All text from data goes through `esc()`.
 - Requests to outside servers time out after 8 seconds and fall back to the timetable.
 
-- Every screen must say something the rider can act on, first. The city map with all trains was removed in 2.1.0 because the owner found it useless. Do not bring it back. A still train picture is also out.
+- Every screen must say something the rider can act on, first. The city map with all trains was removed in 2.1.0 because the owner found it useless. Do not bring it back. A still train picture is also out, except the one in "Where to stand".
 - The moving window (`js/world/`, 3.0.0) stays because the owner asked for it. It shows the real place, hour and train type of the screen on top of it. It must never slow the app, cover a control or claim to be live.
 - The clean styles (`CLEAN` in `js/world/sky.js`, end of `css/app.css`) show no picture and no train, and must never start the drawing engine. The painted eight must be different art forms, not one drawing in new colours: the owner asked for this twice. Each has its own drawing code in `js/world/styles.js` or `heroes.js`. The heroes are our own. Never copy an artwork, character or logo.
 - Small pictures and words about places live in `js/world/places.js`. Add a line only if you are sure it is true.
@@ -67,3 +67,10 @@ Since 6.0.0, asked for by the owner:
 - 6.5.1, for Google Play: `terms.html` and `delete.html` beside `privacy.html`. The service worker must let these three open as pages, not answer with the app. The store description and Settings, Legal link the official railway sites, which Google asks of apps that show government information. The owner is a trader and will add a paid upgrade later: the app goes up as free, because a free app can never become a paid download.
 - 7.0.0: renamed from TrainTrack to RailVista, with the First Light mark (`js/mark.js` small, `icons/` full). The app ID is `in.oshwetank.railvista` and can never change after the first Play upload. The website address, the server address, the storage key `traintrack2` and the cache name stay, or people lose their trips.
 - 7.0.0: train cards say one thing once: status, place, arrival and number of stops. The full list of stops is on the train's own page. Trains that have left are behind a button. `js/approach.js` shows the next train coming down the line, hollow when it is only the timetable.
+- 7.0.0, from a real trip on 30 December (the 10:26 fast, Borivali to Dadar): the last report said 8 minutes late at Bandra, the train then crawled, and the app ran it on by the clock and said it had reached Dadar 9 minutes too early. The rules since then:
+  - **A train is never past a stop that nobody has reported.** `live.js hold()` parks it before the next unreported stop and `engine.held()` makes it later by the minute, while the reports are fresh and for 45 minutes at most (12 if only a station board has seen it). `settle()` runs on every tick, before anything is drawn.
+  - **A time that has happened never changes.** Real times are kept per station in `live.times` (`mark`, `wentAt`, `leftAt`). A passed station nobody reported shows only its printed time. Never add today's lateness to a station that is behind the train.
+  - **"Reached" needs a report, GPS or a tap.** Without one it is "Should be at".
+  - A tap or a GPS reading gives way to a newer report that sees the train further on.
+  - **The printed time is the train's name** (it is what the station board shows): `ui.js times()` puts it first, large and never struck through, with "comes 10:40" beside it.
+- "Where to stand" shows pictures of a 3D model: `tools/model/train.js` is the model and `render.cjs` makes `img/train/*.webp`. Never edit the pictures by hand. This is the one place for a still train picture. No paragraphs there: colours, numbers and one short line when the coach positions are not certain.

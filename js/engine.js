@@ -63,6 +63,7 @@ export class Net {
     this.holiday = () => false;                                            // set by the app
     this.dead = new Set();                                                 // trains reported cancelled: shown as such, never planned with
     this.delays = new Map();                                               // key(tr, day) → minutes late, filled by live.js
+    this.holds = new Map(); this.t = 0;                                    // key → a point no report says it has passed yet; the time now. Both set by live.js
     this.manual = new Map();                                               // the same, from this phone's GPS or the rider; wins over live
     this.#places();
   }
@@ -143,7 +144,14 @@ export class Net {
   side(tr, k) { const L = this.lines[tr.line], at = tr.pat.stopAt[k], a = tr.pat.full[at], b = tr.pat.full[at + 1]; for (const br of L.br) { const i = br.indexOf(a), j = br.indexOf(b); if (i >= 0 && j >= 0) return `${L.i}${j > i ? 'd' : 'u'}`; } return `${L.i}d`; }
   key(tr, day) { return `${tr.id}|${day}`; }
   going(l) { return !this.dead.has(this.key(l.tr, l.day)); }
-  delay(tr, day) { const k = `${tr.id}|${day}`; return this.manual.get(k) ?? this.delays.get(k) ?? 0; }
+  delay(tr, day) { const h = this.held(tr, day, this.t); return h ? h.late : this.#told(`${tr.id}|${day}`); }
+  #told(k) { return this.manual.get(k) ?? this.delays.get(k) ?? 0; }
+  /* By the clock the train should have passed a point, but the reports say it has not. Then it waits there, and
+     gets later by the minute, instead of running on through stations it has not reached. */
+  held(tr, day, abs) {
+    const k = `${tr.id}|${day}`, h = this.holds.get(k); if (!h || this.manual.has(k)) return null;
+    const x = abs - day * DAY - h.m, d = this.#told(k); return x > d && x - d <= h.most ? { ...h, told: d, late: Math.max(d, Math.ceil(abs - day * DAY - h.due - .01)) } : null;
+  }
   /* When a leg really leaves and arrives: the timetable plus how late that train is running now. */
   leaves(l) { return l.type === 'train' ? l.dep + this.delay(l.tr, l.day) : l.dep; }
   reaches(l) { return l.type === 'train' ? l.arr + this.delay(l.tr, l.day) : l.arr; }
@@ -169,7 +177,7 @@ export class Net {
   // ── where is it ──────────────────────────────────────────────────────
   arrive(tr, k) { const leg = k && tr.t[k] - tr.t[k - 1]; return k && k < tr.t.length - 1 ? tr.t[k] - Math.min(.5, leg * .25) : tr.t[k]; }
   where(tr, day, abs) {
-    const m = abs - day * DAY - this.delay(tr, day), T = tr.t, P = tr.pat, n = T.length - 1;
+    const h = this.held(tr, day, abs), m = h ? h.m : abs - day * DAY - this.#told(`${tr.id}|${day}`), T = tr.t, P = tr.pat, n = T.length - 1;
     if (m < T[0]) return { state: 'before', km: 0, next: 0, at: 0, starts: T[0] - m };
     if (m >= T[n]) return { state: 'ended', km: P.km[P.km.length - 1], next: n, at: n };
     let k = 0; while (m >= T[k + 1]) k++;
