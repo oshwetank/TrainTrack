@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">RailVista</string>
-    <string name="title_activity_main">RailVista</string>
-    <string name="package_name">in.oshwetank.railvista</string>
-    <string name="custom_url_scheme">in.oshwetank.railvista</string>
+    <string name="app_name">RailVega</string>
+    <string name="title_activity_main">RailVega</string>
+    <string name="package_name">in.oshwetank.railvega</string>
+    <string name="custom_url_scheme">in.oshwetank.railvega</string>
 </resources>

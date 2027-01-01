@@ -2,8 +2,8 @@
    iPhone uses localhost: Safari's engine gives location only to addresses it trusts. */
 const ios = process.argv.includes('ios');
 module.exports = {
-  appId: 'in.oshwetank.railvista',
-  appName: 'RailVista',
+  appId: 'in.oshwetank.railvega',
+  appName: 'RailVega',
   webDir: 'www',
   loggingBehavior: 'debug',
   server: ios ? {} : { hostname: 'oshwetank.github.io', androidScheme: 'https', appStartPath: '/start/index.html' },

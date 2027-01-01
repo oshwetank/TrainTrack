@@ -1,4 +1,4 @@
-package in.oshwetank.railvista;
+package in.oshwetank.railvega;
 
 import android.os.Bundle;
 import android.os.SystemClock;

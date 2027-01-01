@@ -2,7 +2,7 @@
      Dabba Dash    a dabbawala who runs across the rooftops with the lunch still hot
      Signal Didi   she stands above the line at night with her flag and long red scarf
      Patang        a pilot who steers a kite as big as a house
-   They belong to RailVista. Do not add characters, emblems or costumes owned by anyone else.
+   They belong to RailVega. Do not add characters, emblems or costumes owned by anyone else.
    Same rules as styles.js, which holds the other five. */
 import { mix, css } from './sky.js';
 import { STYLES, band, disc, pattern, rnd } from './styles.js';

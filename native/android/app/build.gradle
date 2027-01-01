@@ -6,10 +6,10 @@ def key = new Properties()
 if (keyFile.exists()) keyFile.withInputStream { key.load(it) }
 
 android {
-    namespace = "in.oshwetank.railvista"
+    namespace = "in.oshwetank.railvega"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "in.oshwetank.railvista"
+        applicationId "in.oshwetank.railvega"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 70000

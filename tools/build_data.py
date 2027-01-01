@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds RailVista's three data files from open datasets.
+"""Builds RailVega's three data files from open datasets.
 
   data/local.json    stations, lines, every suburban train, metro frequencies
   data/geo.json      track shapes between neighbouring stations

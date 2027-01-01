@@ -11,7 +11,7 @@ const MORE = ['Chennai', 'Kolkata', 'Hyderabad', 'Pune', 'Ahmedabad'];
 const SAY = { mumbai: 'Locals, metro, ferries, buses', delhi: 'Metro, Aqua Line, Namo Bharat', bengaluru: 'Namma Metro' };
 export function welcomeView(ctx) {
   let el, step = 1, pick = null; const isFar = () => pick === 'india' || pick?.[0] === '*';
-  const bar = back => `<header class="fbar">${back ? `<button class="icon" data-act="one" aria-label="Back to the first step">${icon('back')}</button>` : `<span class="fmark">${markSvg()}</span><b>RailVista</b>`}<span class="fsteps" role="img" aria-label="Step ${step} of 2"><i class="on"></i><i${step === 2 ? ' class="on"' : ''}></i></span></header>`;
+  const bar = back => `<header class="fbar">${back ? `<button class="icon" data-act="one" aria-label="Back to the first step">${icon('back')}</button>` : `<span class="fmark">${markSvg()}</span><b>RailVega</b>`}<span class="fsteps" role="img" aria-label="Step ${step} of 2"><i class="on"></i><i${step === 2 ? ' class="on"' : ''}></i></span></header>`;
   const row = (id, name, sub) => `<label class="place"><input type="radio" name="place" value="${id}"${pick === id ? ' checked' : ''}><span><b>${esc(name)}</b><small>${esc(sub)}</small></span><i aria-hidden="true">${icon('check')}</i></label>`;
   function one(way) {
     step = 1; el.classList.remove('two'); el.innerHTML = `<div class="fscreen where">${bar()}<div class="fbody"><div class="ftitle"><h1 tabindex="-1">Where do you travel?</h1><p>Sets your first screen. Change it any time.</p></div>

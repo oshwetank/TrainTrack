@@ -234,7 +234,7 @@ const checks = {
   async 'terms open from Settings, official sources are linked, and the store pages say what they must'(p) {
     await open(p, AM, '#/settings'); await p.click('[data-act=terms]'); await p.waitForSelector('dialog .prose h2'); assert.match(await p.innerText('dialog'), /not made by, or linked to, Indian Railways/); await p.keyboard.press('Escape'); await p.waitForTimeout(400);
     await p.click('[data-act=legal]'); await p.waitForSelector('dialog a[href="https://wr.indianrailways.gov.in"]'); await p.waitForSelector('dialog a[href="https://cr.indianrailways.gov.in"]');
-    for (const f of ['terms', 'delete', 'privacy']) { await p.goto(`${http.replace(/\?.*$/, '')}${f}.html`); assert.match(await p.innerText('h1'), /RailVista/); await p.setViewportSize({ width: 320, height: 600 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+    for (const f of ['terms', 'delete', 'privacy']) { await p.goto(`${http.replace(/\?.*$/, '')}${f}.html`); assert.match(await p.innerText('h1'), /RailVega/); await p.setViewportSize({ width: 320, height: 600 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
     await p.goto(`${http}delete.html`); assert.match(await p.innerText('main'), /press Delete next to your email/);
   },
   async 'the privacy policy opens from Settings'(p) { await open(p, AM, '#/settings'); await p.click('[data-act=privacy]'); await p.waitForSelector('dialog .prose h2'); assert.match(await p.innerText('dialog'), /not sent to us/); },

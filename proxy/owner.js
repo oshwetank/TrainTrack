@@ -20,7 +20,7 @@ export async function ownerPage(request, env, url) {
   } catch { return say({ error: 'The store did not answer. Try again in a minute.' }, 502); }
 }
 
-const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RailVista riders</title>
+const PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RailVega riders</title>
 <style nonce="NONCE">
 :root{color-scheme:light;--ground:#f4f5f7;--card:#fff;--ink:#191919;--soft:#5d5d5d;--line:#dfe1e5;--mark:#257de0;--track:#e9ecf1;--act:#1d5fae;--on:#fff}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--ground:#101113;--card:#191919;--ink:#efefef;--soft:#a5a5a5;--line:#303236;--mark:#338ced;--track:#2a2c30;--act:#8dbdf6;--on:#101113}}
@@ -36,8 +36,8 @@ button,select,input{font:inherit;color:inherit;min-height:44px;border-radius:8px
 .wide{overflow-x:auto;margin-top:10px}table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--soft);font-weight:600}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .busy{opacity:.5}#use{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}#who button{margin-top:14px}#who td{white-space:nowrap}
 </style><main>
-<form id="gate"><h1>RailVista riders</h1><label for="key">Password</label><input id="key" type="password" autocomplete="current-password" required><button class="main">Open</button><p id="no" role="alert"></p></form>
-<div id="in" hidden><header class="bar"><h1>RailVista riders</h1></header></div>
+<form id="gate"><h1>RailVega riders</h1><label for="key">Password</label><input id="key" type="password" autocomplete="current-password" required><button class="main">Open</button><p id="no" role="alert"></p></form>
+<div id="in" hidden><header class="bar"><h1>RailVega riders</h1></header></div>
 <section id="use" hidden></section><section id="who" hidden></section></main>
 <script nonce="NONCE">
 const $=q=>document.querySelector(q),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e},put=(p,...k)=>{p.append(...k.filter(Boolean));return p};

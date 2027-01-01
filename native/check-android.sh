@@ -1,6 +1,6 @@
 #!/bin/bash
 # Installs the app on the running emulator or phone and checks that it opens and survives.
-set -euo pipefail; cd "$(dirname "$0")"; A=${ANDROID_HOME:+$ANDROID_HOME/platform-tools/}adb; ID=in.oshwetank.railvista; mkdir -p /tmp/shots
+set -euo pipefail; cd "$(dirname "$0")"; A=${ANDROID_HOME:+$ANDROID_HOME/platform-tools/}adb; ID=in.oshwetank.railvega; mkdir -p /tmp/shots
 screen() { $A shell rm -f /sdcard/u.xml; $A shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 || true; $A shell cat /sdcard/u.xml 2>/dev/null || true; }
 alive() { [ "$(timeout 10 $A get-state 2>/dev/null)" = device ]; }
 fail() { echo "::error::$1"; alive || { echo "::error::the emulator itself stopped, so this says nothing about the app"; sleep 5; tail -60 /tmp/emu.log 2>/dev/null || true; free -m || true; pgrep -af qemu | cut -c1-160 || echo 'no emulator process'; sudo dmesg 2>/dev/null | grep -iE 'segfault|qemu|oom|kvm|trap|killed' | tail -20 || true; exit 1; }; timeout 30 $A exec-out screencap -p > /tmp/shots/fail.png || true; timeout 30 $A logcat -d -t 300 | grep -iE "$ID|chromium|AndroidRuntime" | tail -40 || true; stuck || true; exit 1; }
