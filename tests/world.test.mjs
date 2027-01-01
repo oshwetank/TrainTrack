@@ -25,3 +25,11 @@ test('the way is laid out in order for every train', () => { for (const P of new
 test('Madgaon is the nearest famous place in south Goa, Mumbai towns are named by hand', () => { assert.equal(nearestFar(15.27, 73.96).name, 'Madgaon'); assert.equal(nearestFar(26.9, 75.8).name, 'Jaipur'); });
 test('Mewar Court tells the older story first', () => { const p = { then: 'a', now: 'b' }; assert.equal(story(p, 'mewar'), 'a'); assert.equal(story(p, 'comic'), 'b'); assert.equal(story({ then: 'a', now: '' }, 'truck'), 'a'); });
 test('night, rain and festivals come from the date', () => { assert.ok(isDark(day * 1440 + 1200)); assert.ok(!isDark(day * 1440 + 720)); assert.equal(season(Date.parse('2026-07-10') / 864e5), 'rain'); assert.equal(festival(day), 'star'); assert.equal(festival(Date.parse('2027-01-14') / 864e5), 'kite'); assert.equal(festival(Date.parse('2027-03-02') / 864e5), ''); });
+
+test('the page asks for every file it starts with at once, and keeps each one offline', () => {
+  const R = new URL('../', import.meta.url), text = f => fs.readFileSync(new URL(f, R), 'utf8'), seen = new Set();
+  const walk = f => { for (const [, m] of text(f).matchAll(/(?:^|;)\s*(?:import|export)\s(?:[^;'"]*?from\s*)?'([^']+)'/gm)) { const p = new URL(m, new URL(f, R)).pathname.slice(R.pathname.length); if (!seen.has(p)) { seen.add(p); walk(p); } } };
+  walk('js/app.js'); const html = text('index.html'), sw = text('sw.js');
+  assert.deepEqual([...html.matchAll(/rel="modulepreload" href="([^"]+)"/g)].map(m => m[1]).sort(), [...seen].sort());
+  for (const f of seen) assert.ok(sw.includes(`'${f}'`), f);
+});

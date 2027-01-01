@@ -17,7 +17,7 @@ export function welcomeView(ctx) {
     step = 1; el.classList.remove('two'); el.innerHTML = `<div class="fscreen where">${bar()}<div class="fbody"><div class="ftitle"><h1 tabindex="-1">Where do you travel?</h1><p>Sets your first screen. Change it any time.</p></div>
       <div class="places" role="radiogroup" aria-label="Where you travel">${Object.values(CITIES).map(c => row(c.id, c.name, SAY[c.id])).join('')}${row('india', 'Long distance', 'Express trains across India')}</div>
       <div class="others"><span>Long distance from</span><div class="chips" role="group" aria-label="Long distance from">${MORE.map(n => `<button class="chip" data-act="far" data-k="${n}" aria-pressed="${pick === `*${n}`}">${n}</button>`).join('')}</div></div></div>
-      <div class="ffoot"><button class="btn main" data-act="next"${pick ? '' : ' disabled'}>Continue</button><button class="flink" data-act="findcity">${icon('pin')}Find my city</button></div></div>`; slide(way);
+      <div class="ffoot"><button class="btn main" data-act="next"${pick ? '' : ' disabled'}>${pick ? 'Continue' : 'Choose one to continue'}</button><button class="flink" data-act="findcity">${icon('pin')}Find my city</button></div></div>`; slide(way);
   }
   function two(way) {
     step = 2; save({ world: store.world || 'board', met: true }); ctx.theme(); el.classList.add('two'); const [a, b] = isFar() ? [pick === 'india' ? 'New Delhi' : pick.slice(1), pick === '*Kolkata' ? 'New Delhi' : 'Howrah'] : CITIES[pick || store.city].demo;
@@ -27,7 +27,7 @@ export function welcomeView(ctx) {
   }
   const name = () => { $('[data-name]', el).innerHTML = `<b>${esc(info(world()).name)}</b> ${esc(info(world()).from)}`; };
   const slide = way => { if (!way) return; ctx.slide($('.fbody', el), way); scrollTo(0, 0); $('h1', el).focus({ preventScroll: true }); };
-  const choose = k => { pick = k; $$('input[name=place]', el).forEach(i => { i.checked = i.value === k; }); $$('[data-act=far]', el).forEach(b => b.setAttribute('aria-pressed', k === `*${b.dataset.k}`)); $('[data-act=next]', el).disabled = false; };
+  const choose = k => { pick = k; $$('input[name=place]', el).forEach(i => { i.checked = i.value === k; }); $$('[data-act=far]', el).forEach(b => b.setAttribute('aria-pressed', k === `*${b.dataset.k}`)); const go = $('[data-act=next]', el); go.disabled = false; go.textContent = 'Continue'; };
   return {
     title: 'Welcome', tab: 'route', bare: true, air: 'street', mount(e) {
       el = e; el.classList.add('intro'); one();

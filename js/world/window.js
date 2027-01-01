@@ -25,7 +25,8 @@ function fit() { const s = sky(); if (!s) return; if (clean()) { seen(); return;
 /* Called after a screen is drawn: line the window up with its sky. */
 /* `way`: 1 when going deeper, -1 when coming back, 0 between the tabs. The page moves the way you did. */
 export function settle(el, way = 0) {
-  ro.disconnect(); const s = sky(); if (s) { ro.observe(s); fit(); } if (!scene.o) look(tour()); if (reduced() || !el) return;
+  ro.disconnect(); const s = sky(); if (s) { ro.observe(s); fit(); } else scene.show(false);   /* no window on this screen: paint nothing behind it */
+  if (!scene.o) look(tour()); if (reduced() || !el) return;
   const a = $('.sky', el), b = $('.page', el), out = 'cubic-bezier(.22,1,.36,1)'; a?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180 });
   b?.animate([{ opacity: .2, transform: way ? `translateX(${way * 34}px)` : 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: way ? 300 : 240, easing: out });
 }
