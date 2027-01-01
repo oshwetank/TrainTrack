@@ -1,5 +1,5 @@
 /**
- * TrainTrack — Cloudflare Worker CORS Proxy
+ * RailVega — Cloudflare Worker CORS Proxy
  * Forwards browser requests to the live train data supplier,
  * adding CORS headers and the API key.
  *
@@ -10,7 +10,7 @@
  *                        its daily limit
  *
  * Quota protection — the key's plan has a small monthly quota that every
- * TrainTrack user shares, so the proxy:
+ * RailVega user shares, so the proxy:
  *   - only forwards the three endpoints the app uses (ROUTES below), and only
  *     for station codes the app knows (KNOWN_STATIONS);
  *   - sends every upstream call through ONE gate — a single, global Durable

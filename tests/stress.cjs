@@ -4,7 +4,7 @@
 const { chromium } = require('playwright'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const http = 'http://localhost:3737/', SECS = +process.env.SECS || 20, SEED = +process.env.SEED || 1, cors = { 'access-control-allow-origin': '*' };
 const fix = f => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', f))), board = fix('board-BVI.json'), train = fix('train-90892.json');
-const STYLES = ['comic', 'mewar', 'patta', 'truck', 'print', 'pop', 'ink', 'glide', 'grid', 'calm', 'ops'];
+const STYLES = ['comic', 'mewar', 'patta', 'truck', 'print', 'pop', 'ink', 'glide', 'grid', 'calm', 'ops', 'board', 'deco', 'indigo', 'chikan', 'silk'];
 const lucky = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const EVIL = ['<img src=x onerror="window.hacked=1">', '"><svg onload="window.hacked=1">', "'-(window.hacked=1)-'", '</script><script>window.hacked=1</script>', 'javascript:window.hacked=1', '{{7*7}}', '\u202e\u0000\ud800', 'अ'.repeat(5000)];
 const JUNK = [null, undefined, 0, -1, 1e308, NaN, '', ' ', [], {}, [[]], true, false, '9'.repeat(400), { toString: 1 }, ...EVIL];

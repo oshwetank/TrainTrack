@@ -1,5 +1,5 @@
 /* Outstation trains: find one by its two stations, by number or name, or from your ticket; then follow it. */
-import { esc, icon, $, $$, T, TT, until, mins, plural, dayName, dateLine, dateShort, DAYS, header, sheet, set } from '../ui.js';
+import { esc, icon, $, $$, T, TT, until, mins, plural, dayName, dateLine, dateShort, DAYS, header, sheet, set, toast } from '../ui.js';
 import { saw } from '../people.js';
 import { store, save } from '../store.js';
 import { dayOf, dateOf } from '../engine.js';
@@ -17,7 +17,7 @@ let only = '', NET = null;
 const says = all => { only = all ? 'The app shows direct trains only.' : 'So far the app has loaded only the trains of the Mumbai region.'; };
 const dayBits = t => !t.days ? 'Running days not known' : t.days === 127 ? 'Every day' : `Runs ${DAYS.filter((_, i) => t.days >> i & 1).map(d => d.slice(0, 3)).join(', ')}`;
 export const farPick = t => `<li><a class="pick" href="#/o/${t.no}"><span><b>${esc(t.name)}</b><span class="small muted" style="display:block">${t.no}, ${esc(t.from)} to ${esc(t.to)}. ${dayBits(t)}</span></span>${icon('go')}</a></li>`;
-export const farRow = (c, now, to, r) => `<li><a class="row" href="${farHref(c)}"><span class="t">${T(c.dep)}<small>${dayOf(c.dep) === dayOf(now) ? (store.h24 ? 'today' : TT(c.dep).split(' ')[1]) : dayName(dayOf(c.dep)).slice(0, 3)}</small></span><span><span class="n">${esc(c.t.name)}</span><span class="d" style="display:block">${c.t.no} to ${esc(to || c.t.to)}, from ${esc(c.t.stops[c.i].n)}${c.reach ? `. Arrives ${dayOf(c.reach) !== dayOf(c.dep) ? `${dayName(dayOf(c.reach)).slice(0, 3)} ` : ''}${TT(c.reach)}, ${mins(c.reach - c.dep)}` : ''}${c.sure ? '' : '. Check running days'}</span>${r ? `<span class="w live" style="display:block"><i class="pulse"></i> ${r.platform ? `Platform ${esc(r.platform.replace(',', ' or '))}. ` : ''}${/cancel/i.test(r.type) ? 'Reported cancelled' : r.delay ? `<span class="late">${r.delay} min late</span>, expected ${T(r.exp)}` : r.delay === 0 ? '<span class="ok">On time</span>' : ''}</span>` : ''}</span><span class="in">${until(c.dep, now)}</span></a></li>`;
+export const farRow = (c, now, to, r) => `<li><a class="row" href="${farHref(c)}"><span class="t">${T(c.dep)}<small>${dayOf(c.dep) === dayOf(now) ? (store.h24 ? 'today' : TT(c.dep).split(' ')[1]) : dayName(dayOf(c.dep)).slice(0, 3)}</small></span><span><span class="n">${esc(c.t.name)}</span><span class="d" style="display:block">${c.t.no} to ${esc(to || c.t.to)}, from ${esc(c.t.stops[c.i].n)}${c.reach ? `. Arrives ${dayOf(c.reach) !== dayOf(c.dep) ? `${dayName(dayOf(c.reach)).slice(0, 3)} ` : ''}${TT(c.reach)}, ${mins(c.reach - c.dep)}` : ''}${c.sure ? '' : '. Check running days'}</span>${r ? `<span class="w live" style="display:block"><i class="pulse"></i> ${r.platform ? `Platform ${esc(r.platform.replace(',', ' or '))}. ` : ''}${/cancel/i.test(r.type) ? 'Reported cancelled' : r.delay ? `<span class="late">${r.delay} min late</span>, expected ${T(r.exp)}` : r.early ? `<span class="ok">Arriving ${r.early} min early</span>` : r.delay === 0 ? '<span class="ok">On time</span>' : ''}</span>` : ''}</span><span class="in">${until(c.dep, now)}</span></a></li>`;
 const farHref = c => { const a = c.t.stops[c.i]?.c, b = c.j !== undefined && c.t.stops[c.j]?.c; return `#/o/${c.t.no}/${c.day}${a && b ? `/${a}/${b}` : ''}`; };
 
 /* A city with several stations counts as one place. The words after the bar are other names people type. */
@@ -43,6 +43,12 @@ function chooseFar(ctx, title, skip, done) {
   d.addEventListener('click', e => { const b = e.target.closest('[data-key]'); if (b) { d.close(); done(b.dataset.key); } });
 }
 
+/* The train you were following, at the top of the Outstation page and the first screen. */
+export function trackHtml(now) {
+  const k = store.track; if (!k) return ''; const r = runs.get(k.no)?.run, live = r && r.day === k.day ? r : null, late = live?.late || 0; if (now > k.arr + late + 180) return ''; const on = now >= k.dep + late, done = now >= k.arr + late, f = Math.max(0, Math.min(1, (now - k.dep - late) / (k.arr - k.dep || 1)));
+  return `<div class="track1"><a href="${esc(k.href)}"><span class="tk1"><b>${esc(k.name)}</b><span>${esc(k.no)}</span></span><span class="tk2"><span><b>${T(k.dep + late)}</b>${esc(k.from)}</span><i style="--f:${f.toFixed(3)}" class="${on && !done ? 'on' : ''}"></i><span><b>${T(k.arr + late)}</b>${esc(k.to)}</span></span><span class="tk3">${live?.cancelled ? '<b class="late">Reported cancelled</b>' : done ? 'Should have arrived' : on ? `On its way, ${mins(Math.max(1, Math.round(k.arr + late - now)))} to go` : `Leaves ${dayOf(k.dep) === dayOf(now) ? '' : `${dateLine(dayOf(k.dep))}, `}in ${until(k.dep + late, now)}`}${live && !live.cancelled ? late > 0 ? `. <b class="late">${mins(late)} late</b>` : late < 0 ? `. <b class="ok">${-late} min early</b>` : '. <b class="ok">On time</b>' : done ? ', by timetable' : on ? ' by timetable' : ''}</span></a><button class="icon" data-act="untrack" aria-label="Stop following ${esc(k.name)}">${icon('x')}</button></div>`;
+}
+export const untrack = again => { const old = store.track; save({ track: null }); again(); toast('Not following it any more', 'Undo', () => { save({ track: old }); again(); }); };
 let tab = 'way', query = '', when = null;                                      // stay as they were while the app is open
 export function outView(ctx) {
   const { now, net } = ctx; NET = net; says(ctx.all); let el, lim = 20, minute = -1;
@@ -72,7 +78,7 @@ export function outView(ctx) {
   const days = () => { const d = dayOf(now()), c = (v, t) => `<button class="chip" data-act="day" data-k="${v ?? ''}" aria-pressed="${when === v}">${t}</button>`; return `<div class="chips" role="group" aria-label="Day">${c(null, 'Soonest')}${c(d, 'Today')}${c(d + 1, 'Tomorrow')}<label class="chip datechip${when !== null && when !== d && when !== d + 1 ? ' on' : ''}">${icon('cal')}${when !== null && when !== d && when !== d + 1 ? dateShort(when) : 'Date'}<input type="date" data-date aria-label="Pick a day" min="${dateOf(d).toISOString().slice(0, 10)}" value="${when === null ? '' : dateOf(when).toISOString().slice(0, 10)}"></label></div>`; };
   const top = () => `<div class="seg3" role="group" aria-label="Find by">${[['way', 'Stations'], ['no', 'Train no.'], ['pnr', 'My tickets']].map(([k, n]) => `<button data-act="tab" data-k="${k}" aria-pressed="${tab === k}">${n}</button>`).join('')}</div>
     ${tab === 'way' ? `<div class="sign board farboard"><div class="route"><span class="rail" aria-hidden="true"><i></i></span>${field('ffrom', from(), 'Where from?')}${field('fto', to(), 'Where to?')}<button class="icon swap" data-act="fswap" aria-label="Swap direction">${icon('swap')}</button></div></div>${days()}` : tab === 'no' ? `<label class="field"><span>Train number or name</span><input class="input" type="search" data-q value="${esc(query)}" placeholder="12951 or Rajdhani" autocomplete="off" enterkeyhint="search" spellcheck="false"></label>` : ''}`;
-  const show = () => set(el, '[data-r]', body());
+  const show = () => { set(el, '[data-r]', body()); set(el, '[data-track]', trackHtml(now())); };
   function draw() {
     set(el, '[data-top]', top()); show(); const q = $('[data-q]', el); if (q) { q.oninput = () => { query = q.value; lim = 20; if (!ctx.all && query.trim().length > 2) rest(); show(); }; q.onkeydown = e => { if (e.key === 'Enter') { const a = $('[data-r] a', el); if (a && query.trim()) location.hash = a.getAttribute('href'); } }; }
     const d = $('[data-date]', el); if (d) d.onchange = () => { const v = Date.parse(`${d.value}T00:00:00Z`) / 864e5; if (Number.isFinite(v)) { when = v; lim = 20; draw(); } };
@@ -82,14 +88,14 @@ export function outView(ctx) {
   const load = () => ctx.loadOut().then(() => { says(ctx.all); if (el.isConnected) draw(); if (store.india && !ctx.all) rest(); }, () => { if (el.isConnected && tab !== 'pnr') set(el, '[data-r]', `<div class="empty"><h2>Outstation trains did not load</h2><p>They need internet the first time. After that they work offline.</p><button class="btn main" data-act="retry">Try again</button></div>`); });
   return {
     title: 'Outstation trains', tab: 'out',
-    mount(e) { el = e; if (when !== null && when < dayOf(now())) when = null; el.innerHTML = `<div class="sky"><header class="sign head"><h1>Outstation trains</h1></header></div><div class="page"><div class="pad finder"><div class="stack fside" data-top></div><div class="stack" data-r aria-live="polite"></div></div></div>`; look(india()); draw(); if (!ctx.out) load(); },
+    mount(e) { el = e; if (when !== null && when < dayOf(now())) when = null; el.innerHTML = `<div class="sky"><header class="sign head"><h1>Outstation trains</h1></header></div><div class="page"><div class="pad finder"><div class="stack fside"><div data-track></div><div class="stack" data-top></div></div><div class="stack" data-r aria-live="polite"></div></div></div>`; look(india()); draw(); if (!ctx.out) load(); },
     tick() { const m = Math.floor(now()); if (m !== minute) { minute = m; show(); } },
     act(a, b) {
       if (a === 'tab') { tab = b.dataset.k; lim = 20; draw(); $(`[data-act=tab][data-k=${tab}]`, el).focus({ preventScroll: true }); if (tab === 'no') $('[data-q]', el).focus(); }
       if (a === 'ffrom' || a === 'fto') { if (!ctx.out) return; const k = a === 'ffrom' ? 'farFrom' : 'farTo'; chooseFar(ctx, a === 'ffrom' ? 'Where from?' : 'Where to?', a === 'ffrom' ? to() : from(), v => { save({ farFrom: from(), [k]: v }); lim = 20; draw(); if (from() && to()) saw(ctx, 'far', from(), to()); }); }
       if (a === 'fswap') { save({ farFrom: to() || '', farTo: from() || null }); if (!store.farFrom) save({ farFrom: net.city.far, farTo: null }); lim = 20; draw(); $('.swap', el)?.focus({ preventScroll: true }); }
       if (a === 'day') { when = b.dataset.k ? +b.dataset.k : null; lim = 20; draw(); } if (a === 'anyday') { when = null; draw(); }
-      if (a === 'more') { lim += 30; show(); } if (a === 'retry') load(); if (a === 'addpnr') addTicket(ctx);
+      if (a === 'more') { lim += 30; show(); } if (a === 'retry') load(); if (a === 'untrack') untrack(show); if (a === 'addpnr') addTicket(ctx);
     },
   };
 }
@@ -103,8 +109,10 @@ export function farView(ctx, [no, d, A, B]) {
   function start() {
     t = ctx.out?.byNo.get(no); if (d) day = +d; if (!t) { lookup(); return; }
     if (!d) { day = dayOf(now()) + 1; for (let k = -3; k < 9; k++) { const q = dayOf(now()) + k; if (ctx.out.runsFrom(t, q) !== false && q * 1440 + t.stops.at(-1).arr > now()) { day = q; break; } } }
-    draw(); ask();
+    draw(); ask(); keep();
   }
+  /* The last train looked at is kept, so that the app can open on it next time. */
+  function keep() { const S = t.stops, a = Math.max(0, idx(A)), b = idx(B) > a ? idx(B) : S.length - 1, x = day * 1440; if (x + S[b].arr + 180 > now()) save({ track: { no, name: t.name.slice(0, 90), day, from: S[a].n, to: S[b].n, dep: x + S[a].dep, arr: x + S[b].arr, href: `#/o/${no}/${day}${A && B ? `/${A}/${B}` : ''}` } }); }
   function lookup() {
     if (!ctx.all && !tried) { tried = true; ctx.loadIndia().then(() => { if (el.isConnected) start(); }, () => { if (el.isConnected) lookup(); }); return; }
     const say = (h, p, b = '') => { el.innerHTML = `<div class="sky">${header(`Train ${esc(no)}`, '')}</div><div class="page"><div class="empty"><h2>${h}</h2><p>${p}</p>${b}</div></div>`; }, again = '<button class="btn main" data-act="again">Try again</button>'; if (!/^\d{5}$/.test(no)) { say('No such train', 'Outstation train numbers have 5 digits.'); return; }
@@ -116,7 +124,7 @@ export function farView(ctx, [no, d, A, B]) {
       <div class="page"><div class="pad two"><div class="stack" style="grid-template-columns:minmax(0,1fr)"><div class="saying"><p class="say" data-say></p><p class="src" data-src></p></div>
       <div class="acts"><button class="btn main" data-act="share">${icon('send')}Tell my family</button><button class="btn" data-act="ticket">${icon('ticket')}${ticketOf(no, day) ? 'My ticket' : 'Add my ticket'}</button>${reachable(net, ctx.out, no, i0, i1) ? `<button class="btn" data-act="door">${icon('route')}${S[i0].hub ? `How to get to ${esc(S[i0].n)}` : `Onward from ${esc(S[i1].n)}`}</button>` : ''}</div>${windowHtml()}<p class="facts"><span class="tag">${t.days === null && r ? 'Running today' : dayBits(t)}</span><span class="tag">${plural(n + 1, 'stop')}</span></p>${r ? '' : farWarn}</div>
       <div class="section side" style="margin-top:20px"><h2>Where it is</h2><div class="stops" data-stops>${S.map((s, i) => { const nd = dayOf(day * 1440 + s.arr), pv = i ? dayOf(day * 1440 + S[i - 1].arr) : null, p = s.hub && net.place(s.hub), x = r?.stops[i], own = i === a || i === b, real = x && (i === n ? x.got : x.left ?? x.got), plan = i === n ? s.arr : s.dep, est = real ?? (r && late ? plan + late : null);
-      return `<${p ? `a href="#/s/${p.code}"` : 'div'} class="stop${own || (a < 0 && s.hub) ? ' me' : ''}" data-i="${i}"><span class="k"></span><span class="nm">${esc(s.n)} <em data-w></em><small>${[i === a ? 'You get on here' : i === b ? 'You get off here' : '', i && nd !== pv ? dateShort(nd) : '', s.pf ? `Platform ${esc(s.pf)}` : '', s.dep > s.arr && i && i < n ? `Stops ${s.dep - s.arr} min` : ''].filter(Boolean).join(' · ')}</small></span><span class="tm">${T(day * 1440 + (est ?? plan))}${est !== null && Math.abs(est - plan) >= 1 ? `<small><s>${T(day * 1440 + plan)}</s></small>` : ''}</span></${p ? 'a' : 'div'}>`; }).join('')}${pinHtml('blue')}</div></div></div></div></div>`; look(aboardFar(ctx.out || POS, t, day)); follow(el, now); ctx.settle?.(); tick(true);
+      return `<${p ? `a href="#/s/${p.code}"` : 'div'} class="stop${own || (a < 0 && s.hub) ? ' me' : ''}" data-i="${i}"><span class="k"></span><span class="nm">${esc(s.n)} <em data-w></em><small>${[i === a ? 'You get on here' : i === b ? 'You get off here' : '', i && nd !== pv ? dateShort(nd) : '', s.pf ? `Platform ${esc(s.pf)}` : '', s.dep > s.arr && i && i < n ? `Stops ${s.dep - s.arr} min` : ''].filter(Boolean).join(' · ')}</small></span><span class="tm">${T(day * 1440 + plan)}${est !== null && Math.abs(est - plan) >= 1 ? `<small class="${real != null ? 'went' : 'late'}">${real != null ? 'at' : 'comes'} ${T(day * 1440 + est)}</small>` : ''}</span></${p ? 'a' : 'div'}>`; }).join('')}${pinHtml('blue')}</div></div></div></div></div>`; look(aboardFar(ctx.out || POS, t, day)); follow(el, now); ctx.settle?.(); tick(true);
   }
   /* Between two reports the train goes on at its usual speed. */
   function where() {
@@ -138,7 +146,7 @@ export function farView(ctx, [no, d, A, B]) {
     act(a) {
       if (a === 'postcard') postcard(now()); if (a === 'again') lookup(); if (a === 'door') { const x = Math.max(0, idx(A)); toStation(ctx, { no, day, i: x, j: idx(B) > x ? idx(B) : ctx.out.byNo.get(no).stops.length - 1 }); } if (a === 'ticket') { const k = ticketOf(no, day); if (k) location.hash = `#/ticket/${k.id}`; else addTicket(ctx, { no, day, a: idx(A), b: idx(B) }); }
       if (a === 'share') { const S = t.stops, W = where(), r = run(), i0 = Math.max(0, idx(A)), i1 = idx(B) > i0 ? idx(B) : S.length - 1, x = day * 1440, going = W.state === 'moving' || W.state === 'dwell', span = S[i1].arr - S[i0].dep || 1, at = going ? S[W.i].dep + (W.f || 0) * ((S[W.i + 1]?.arr ?? S[W.i].dep) - S[W.i].dep) : W.state === 'ended' ? S[i1].arr : S[i0].dep;
-        share({ kind: 'blue', title: t.name, sub: `Train ${no}`, from: S[i0].n, to: S[i1].n, dep: x + S[i0].dep, arr: x + S[i1].arr + (r?.late || 0), f: Math.max(0, Math.min(1, (at - S[i0].dep) / span)), going, pos: going ? W.state === 'dwell' ? `At ${S[W.i].n}` : r?.near ? `Near ${r.near}` : `After ${S[W.i].n}` : W.state === 'ended' ? `Reached ${S.at(-1).n}` : `Leaves ${dateLine(dayOf(x + S[i0].dep))}`, note: r ? r.late > 0 ? `${mins(r.late)} late` : 'On time' : 'By timetable', link: farLink(no, day, S[i0].c, S[i1].c) }, now()); }
+        share({ kind: 'blue', title: t.name, sub: `Train ${no}`, from: S[i0].n, to: S[i1].n, dep: x + S[i0].dep, arr: x + S[i1].arr + (r?.late || 0), f: Math.max(0, Math.min(1, (at - S[i0].dep) / span)), going, pos: going ? W.state === 'dwell' ? `At ${S[W.i].n}` : r?.near ? `Near ${r.near}` : `After ${S[W.i].n}` : W.state === 'ended' ? `Reached ${S.at(-1).n}` : `Leaves ${dateLine(dayOf(x + S[i0].dep))}`, note: r ? r.late > 0 ? `${mins(r.late)} late` : r.late < -1 ? `${-r.late} min early` : 'On time' : 'By timetable', link: farLink(no, day, S[i0].c, S[i1].c) }, now()); }
     },
   };
 }

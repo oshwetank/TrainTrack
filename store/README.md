@@ -1,4 +1,4 @@
-# Putting TrainTrack in the stores
+# Putting RailVega in the stores
 
 Everything that can be prepared without your accounts is in this repository. Rules checked on 28 December 2026.
 
@@ -26,7 +26,7 @@ Everything that can be prepared without your accounts is in this repository. Rul
 
 ## Texts
 
-**Name:** TrainTrack: Mumbai Trains
+**Name:** RailVega: India Train Tracker
 
 **Subtitle (Apple) / short description (Play):** Mumbai locals and metro times (Apple, 30 characters at most). Mumbai local, metro and outstation trains. Works offline, no adverts. (Play, 80 at most)
 
@@ -46,10 +46,11 @@ Everything that can be prepared without your accounts is in this repository. Rul
 > • A faster way with one change, when it beats the direct train
 > • Fares before you travel
 > • Works without internet
-> • Eleven styles: Rajasthani miniature, truck art, comic heroes of Mumbai's own (Dabba Dash, Signal Didi and Patang), and three clean ones with no pictures
+> • Opens on what you use: your city, or the outstation train you were following
+> • Sixteen styles: clean ones such as Departures, woven ones from Lucknow, Kanchipuram and Bagru, and painted ones from Udaipur to Marine Drive
 > • No adverts. Works without an account
 >
-> TrainTrack is independent. It is not made by, or linked to, Indian Railways, any metro company or any government body. Check station boards before you travel.
+> RailVega is independent. It is not made by, or linked to, Indian Railways, any metro company or any government body. Check station boards before you travel.
 >
 > Official information: Western Railway https://wr.indianrailways.gov.in, Central Railway https://cr.indianrailways.gov.in, Indian Railways https://indianrailways.gov.in, Mumbai Metro line 3 https://www.mmrcl.com and line 1 https://www.reliancemumbaimetro.com, Delhi Metro https://www.delhimetrorail.com, Bengaluru Metro https://english.bmrc.co.in
 

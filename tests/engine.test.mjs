@@ -1,15 +1,15 @@
 /* The engine against the real data files. Run: node --test tests/*.test.mjs */
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 import { Net, Outstation, MODE, clock, dowOf, dayOf } from '../js/engine.js';
-import { readBoard, readFar, readTrain, applyBoard, applyTrain, platform, progress, unseen, isLive, live, off, recall, lastKnown, ASK, refreshBoard } from '../js/live.js'; import { store } from '../js/store.js';
+import { readBoard, readFar, readTrain, applyBoard, applyTrain, platform, progress, unseen, isLive, live, off, recall, lastKnown, ASK, refreshBoard, readRun, settle, leftAt, wentAt } from '../js/live.js'; import { store } from '../js/store.js';
 import { doors, EARLY, HALT } from '../js/views/door.js';
-import { useNet, stopsLine, route, trainCard } from '../js/ui.js';
+import { useNet, stopsLine, route, trainCard, describe } from '../js/ui.js';
 import { split } from '../js/views/trains.js';
 import { coachPlan, outbound } from '../js/coaches.js';
 import { fare } from '../js/fares.js'; import { planSvg } from '../js/plan.js';
 import { shape, area } from '../js/netmap.js';
 const J = f => JSON.parse(fs.readFileSync(new URL(`../${f}`, import.meta.url)));
-const fresh = () => new Net(J('data/local.json'), J('data/geo.json')), net = fresh();
+const P2 = (n, c) => n.place(c); const fresh = () => new Net(J('data/local.json'), J('data/geo.json')), net = fresh();
 const DAY = (y, m, d) => Math.floor(Date.UTC(y, m - 1, d) / 864e5), WED = DAY(2026, 12, 23), SAT = WED + 3, SUN = WED + 4;
 const at = (day, h, m = 0) => day * 1440 + h * 60 + m, train = no => net.trains.find(t => t.no === no), P = c => net.place(c);
 /* A slow, obviously correct search over (station, time) to check the planner against. */
@@ -114,7 +114,7 @@ test('stops are said the way people say them', () => {
 });
 test('live: one train says where it was last seen, and a different train with its number is refused', () => {
   const n = fresh(), now = at(WED, 21, 3), t = n.trains.find(x => x.no === '90892'), j = J('tests/fixtures/train-90892.json'), g = readTrain(n, t, WED, j, now); off(n);
-  assert.equal(g.seen.name, 'Virar'); assert.equal(g.seen.left, true); assert.equal(clock(g.seen.at), '8:15'); assert.equal(g.platforms.get('BVI'), '5'); applyTrain(n, t, WED, g, now); assert.equal(n.delay(t, WED), g.delay);
+  assert.equal(g.seen.name, 'Virar'); assert.equal(g.seen.left, true); assert.equal(clock(g.seen.at), '8:15'); assert.equal(g.platforms.get('BVI'), '5'); applyTrain(n, t, WED, g, now); assert.ok(n.delay(t, WED) - g.delay <= 1 && n.delay(t, WED) >= g.delay, 'at least as late as reported');
   assert.equal(readTrain(n, n.trains.find(x => x.no === '94016'), WED, j, now), null); assert.equal(readTrain(n, t, WED + 1, j, now), null); assert.equal(readTrain(n, t, WED, null, now), null);
   n.manual.set(n.key(t, WED), 9); assert.equal(n.delay(t, WED), 9, 'GPS or the rider wins'); off(n);
 });
@@ -186,6 +186,16 @@ test('other cities: every station is on a line and reachable, and trips, fares a
     for (const [a, b] of p.tries) { const j = n.plan(n.place(a), n.place(b), at(WED, 9), 3); assert.ok(j.length, `${a} ${b}`); assert.ok(j[0].arr - j[0].dep < 110); const f = fare(n, j[0].rides); assert.ok(f.total === null || (f.total[0] >= 10 && f.total[0] <= 90)); }
   }
   const p = J('data/city/delhi.json'), n = new Net(p, p), f = x => n.places.find(q => q.name === x); n.city = p; const j = n.plan(f('Pari Chowk'), f('Rajiv Chowk'), at(WED, 9), 1)[0], c = fare(n, j.rides); assert.deepEqual(c.parts.map(x => [x.name, x.price]), [['Blue Line', [43, 43]], ['Aqua Line', null]]);
+  // the order of the new Magenta stations, the last stop of the Airport line, and the Pink ring
+  const names = id => n.lines.find(l => l.id === id).br[0].map(s => n.stations[s].name), G = (a, b, t, k = 2) => n.plan(f(a), f(b), t, k); assert.deepEqual(names('MN').slice(2, 7), ['Uttari Pitampura - Prashant Vihar', 'Haiderpur Village', 'Haiderpur Badli Mor', 'Bhalaswa', 'Majlis Park']); assert.equal(names('AX').at(-1), 'Yashobhoomi Dwarka Sector 25');
+  const R = n.metro.flat().filter(d => d.ring); assert.equal(R.length, 2); assert.equal(new Set(names('PK')).size, 42); for (const [a, b] of [['Burari', 'Azadpur'], ['Yamuna Vihar', 'Anand Vihar'], ['Majlis Park', 'Maujpur - Babarpur']]) { const j = G(a, b, at(WED, 9))[0]; assert.equal(j.rides.length, 1, a); assert.ok(j.arr - j.dep < 40, a); } assert.equal(G('Khajuri Khas', 'Shiv Vihar', at(WED, 9))[0].rides.length, 2);
+  // two services on one track come twice as often as either; short runs count for the middle of a line only
+  const every = (a, b, t) => G(a, b, t, 1)[0].rides[0].every; assert.ok(every('Rajiv Chowk', 'Yamuna Bank', at(WED, 14)) <= 3.5); assert.ok(every('Rajiv Chowk', 'Vaishali', at(WED, 14)) >= 5.5); assert.ok(every('Rajiv Chowk', 'Hauz Khas', at(WED, 14)) <= 3); assert.ok(every('Rajiv Chowk', 'Sikanderpur', at(WED, 14)) >= 5); assert.equal(n.toward(n.lines.findIndex(l => l.id === 'BN'), 0, 25, 27).length, 2);
+  // Sundays: the newer lines open later, and tickets cost less
+  const sun = WED + 4; assert.equal(new Date(sun * 864e5).getUTCDay(), 0); const pk = n.lines.findIndex(l => l.id === 'PK'); assert.equal(n.metroAt(pk, 0, at(WED, 6, 30)).open, true); assert.equal(n.metroAt(pk, 0, at(sun, 6, 30)).open, false); assert.equal(n.metroAt(pk, 0, at(sun, 7, 5)).open, true);
+  const pay = t => fare(n, G('Rajiv Chowk', 'Hauz Khas', t, 1)[0].rides).total[0]; assert.equal(pay(at(WED, 12)), 32); assert.equal(pay(at(sun, 12)), 21); for (const c of Object.values(p.also)) assert.ok(n.place(c), c);
+  // never a ride to a stop its train does not reach, and never before the first or after the last
+  for (const d of n.metro.flat().filter(x => x.runs)) for (const r of d.runs) { assert.ok(r.a < r.b && r.b < d.full.length); for (let i = 1; i < r.t.length; i++) assert.ok(r.t[i] >= r.t[i - 1]); }
   const M = shape(n); assert.equal(M.S.length, n.stations.length); assert.ok(M.S.every(o => o.x > 0 && o.x < M.W && o.y > 0 && o.y < M.H && M.side[o.s])); assert.ok(area(n).every(Number.isInteger));
 });
 test('all of India joins the trains already here, and a city’s own stations stand for the big ones', () => {
@@ -193,4 +203,53 @@ test('all of India joins the trains already here, and a city’s own stations st
   for (const t of o.trains) { assert.ok(t.stops.length > 1 && t.stops.every((s, i) => s.n && s.dep >= s.arr && (!i || s.arr >= t.stops[i - 1].dep)), t.no); }
   for (const [a, b] of [['Patna Jn', 'Gaya Jn'], ['Howrah Jn', 'Barddhaman'], ['Lucknow', 'Kanpur Central']]) assert.ok(o.between([a], [b], at(WED, 0), at(WED + 1, 0)).length > 9, `${a} ${b}`);
   const p = J('data/city/delhi.json'), n = new Net(p, p), d = new Outstation(J('data/outstation.json'), p.hubs); n.city = p; d.add(J('data/india.json')); assert.equal(d.byNo.get('12951').stops.at(-1).hub, p.hubs.NDLS); assert.equal(d.byNo.get('12951').stops[0].hub, ''); const f = n.places.find(q => q.name === 'Hauz Khas'), D = doors(n, d, { a: f, b: null, A: [], B: ['Agra Cantt'], from: at(WED, 9), until: at(WED, 21) }); assert.ok(D.length > 3); assert.ok(D.every(q => q.leave < q.dep && q.hub));
+});
+test('live: a cancelled train stays cancelled, and no trip is planned with it', () => {
+  const n = fresh(), day = DAY(2026, 12, 23), now = at(day, 8, 50), t = n.trains.find(x => x.no === '90358'); off(n); const l = n.departures(P2(n, 'BVI').members, now - 30, now + 300, P2(n, 'CCG').members).find(x => n.reaches(x) && n.going(x)), k = n.key(l.tr, l.day), T = l.dep - 5;
+  const row = type => [{ no: l.tr.no, day: l.day, sched: ((l.dep % 1440) + 1440) % 1440, src: 'BVI', dst: n.stations[l.tr.pat.stops.at(-1)].code, delay: null, type, platform: null }];
+  assert.ok(t); applyBoard(n, row('cancelled'), T, 'BVI'); assert.equal(n.going(l), false); applyBoard(n, [], T + 20, 'BVI'); assert.equal(n.going(l), false, 'still cancelled when the board forgets it');
+  for (const j of n.ways(P2(n, 'BVI'), P2(n, 'CCG'), T)) for (const r of j.rides) if (r.type === 'train') assert.notEqual(n.key(r.tr, r.day), k);
+  applyBoard(n, row('upcoming'), T + 21, 'BVI'); assert.equal(n.going(l), true, 'runs after all'); off(n); assert.equal(n.dead.size, 0);
+});
+test('live: one wrong stop does not throw away the whole report; early long-distance trains are said to be early', () => {
+  const day = DAY(2026, 12, 23), iso = m => new Date((day * 1440 + m - 330) * 60000).toISOString(), R = [600, 660, 720, 700, 780, 840, 900].map((m, i) => ({ stationName: `S${i}`, stationCode: `S${i}`, scheduledArrival: iso(m), scheduledDeparture: iso(m + 2) }));
+  const r = readRun({ data: { startDate: '2026-12-23', status: 'running', delayMinutes: 4, route: R } }, day * 1440 + 700); assert.equal(r.stops.length, 6); assert.equal(r.late, 4);
+  assert.equal(readRun({ data: { startDate: '2026-12-23', route: R.map((x, i) => ({ ...x, scheduledArrival: iso(900 - i * 60), scheduledDeparture: iso(900 - i * 60) })) } }, 0), null);
+  const row = v => readFar({ data: { trains: [{ train: { number: '12951', name: 'Rajdhani' }, stop: { arrival: '10:20', departure: '10:25' }, live: { startDate: '2026-12-23', delayMinutes: v, type: 'upcoming' } }] } })[0]; assert.deepEqual([row(-8).delay, row(-8).early], [0, 8]); assert.deepEqual([row(12).delay, row(12).early], [12, 0]);
+});
+/* 30 December 2026: the 10:26 fast from Borivali left Bandra 8 minutes late, then crawled and reached Dadar at 11:12.
+   The app counted on with "8 late", called it gone from Dadar at 11:04, and gave every station it had already left a new time. */
+const trip = (upto, late, status = 'running') => { const real = { BYR: '10:15', MIRA: '10:21', DIC: '10:26', BVI: '10:30', ADH: '10:45', BA: '10:58', DDR: '11:12', MMCT: '11:19', GTR: '11:22', CYR: '11:25', MEL: '11:27', CCG: '11:32' }, D = DAY(2026, 12, 30), t = train('90346'), iso = m => `2026-12-30T${clock(m, true)}:00+05:30`; let on = true;
+  return { data: { startDate: '2026-12-30', status, isLive: true, delayMinutes: late, route: t.pat.stops.map((s, i) => { const c = net.stations[s].code, r = { stationCode: c, isHalt: true, provenance: on ? 'observed' : 'predicted', scheduledArrival: i ? iso(D * 1440 + t.t[i]) : null, scheduledDeparture: iso(D * 1440 + t.t[i]) }; const w = `2026-12-30T${real[c]}:00+05:30`; if (on) { r.actualArrival = w; r.actualDeparture = w; } else { r.actualArrival = iso(D * 1440 + t.t[i] + late); } if (c === upto) on = false; return r; }) } }; };
+test('live: a train that slows down is not said to be at stations it has not reached', () => {
+  const n = fresh(), D = DAY(2026, 12, 30), t = n.trains.find(x => x.no === '90346'), at2 = (h, m) => at(D, h, m), leg = (a, b) => n.departures(P(a).members, at2(10, 0), at2(11, 10), P(b).members).find(x => x.tr === t), ride = leg('BVI', 'DDR'), next = leg('DDR', 'CCG'), hear = (c, late, now) => { const g = readTrain(n, t, D, trip(c, late), now); assert.ok(g); applyTrain(n, t, D, g, now); }; off(n); useNet(n);
+  assert.equal(clock(ride.dep), '10:26'); assert.equal(clock(ride.arr), '10:55'); hear('BA', 8, at2(10, 59));
+  assert.equal(n.where(t, D, at2(11, 0)).state, 'moving'); assert.equal(n.delay(t, D), 8);
+  for (const m of [3, 4, 5, 6, 7, 8, 9, 10, 11]) {
+    if (m % 3 === 0) hear('BA', 8, at2(11, m)); settle(n, at2(11, m)); const W = n.where(t, D, at2(11, m)); assert.equal(n.stations[t.pat.stops[W.next]].code, 'DDR', `11:${m}`); assert.equal(W.state, 'moving');
+    assert.notEqual(progress(n, next, at2(11, m)), 'left', `11:${m} still to come at Dadar`); assert.ok(ride.arr + n.delay(t, D) >= at2(11, m), 'expected time is not in the past'); assert.doesNotMatch(describe(t, D, at2(11, m)), /At Dadar|Prabhadevi|Reached/);
+  }
+  assert.match(describe(t, D, at2(11, 11)), /Between Bandra and Dadar/); hear('DDR', 17, at2(11, 13)); settle(n, at2(11, 13)); assert.equal(progress(n, next, at2(11, 13)), 'left'); assert.equal(n.delay(t, D), 17);
+  // no answer for a long time: it is not held for ever, and it is no longer called live
+  settle(n, at2(11, 40)); assert.ok(!isLive(n, t, D)); assert.equal(n.held(t, D, at2(11, 40)), null); off(n);
+});
+test('live: the time a train left a station never changes again', () => {
+  const n = fresh(), D = DAY(2026, 12, 30), t = n.trains.find(x => x.no === '90346'), l = n.departures(P('BVI').members, at(D, 10, 20), at(D, 10, 30), P('DDR').members).find(x => x.tr === t); off(n); useNet(n);
+  for (const [c, late, m] of [['BVI', 4, 632], ['BA', 8, 659], ['DDR', 17, 673], ['CCG', 17, 693]]) { applyTrain(n, t, D, readTrain(n, t, D, trip(c, late), D * 1440 + m), D * 1440 + m); assert.equal(clock(leftAt(n, l)), '10:30'); assert.match(trainCard(l, D * 1440 + m, { state: 'left' }).html, /10:30/); }
+  assert.equal(clock(wentAt(n, t, D, 5)), '10:58'); off(n); assert.equal(leftAt(n, l), null);
+});
+
+/* 30 December 2026, Prabhadevi: the 10:55 pm slow left at 10:58, and the app had already dropped it. */
+test('no live report: a train is not dropped the minute its printed time passes', () => {
+  const n = fresh(), D = DAY(2026, 12, 30), P2 = c => n.place(c), leg = n.departures(P2('PBHD').members, at(D, 22, 50), at(D, 23, 0), P2('BVI').members).find(l => clock(l.dep, true) === '22:55'); off(n); useNet(n);
+  assert.ok(leg); assert.equal(progress(n, leg, at(D, 23, 0)), 'due'); assert.equal(progress(n, leg, at(D, 23, 6)), 'left');
+  const words = trainCard(leg, at(D, 23, 0), { state: 'due' }).html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); assert.match(words, /10:55/); assert.match(words, /not seen yet/); assert.match(words, /No live report, may be late/); assert.ok(!isLive(n, leg.tr, D));
+  live.only = 'By timetable'; assert.equal(progress(n, leg, at(D, 23, 0)), 'left', 'a city that never has live times keeps to its timetable'); live.only = '';
+});
+test('a train the live service knows by a new number is asked for by that number, the next day too', () => {
+  const n = fresh(), D = DAY(2026, 12, 30), now = at(D, 22, 57), row = { train: { number: '90989', source: 'CCG', destination: 'BYR' }, stop: { arrival: '22:56', departure: '22:56', platform: '1' }, live: { type: 'upcoming', startDate: '2026-12-30', delayMinutes: 2 } }; off(n);
+  const rows = readBoard({ data: { trains: [row] } }); assert.equal(rows.length, 1); assert.equal(applyBoard(n, rows, now, 'PBHD'), 1); const t = n.trains.find(x => x.no === '90991'); assert.equal(n.delay(t, D), 3, 'due 10:55, so 10:58, when it really left'); assert.equal(live.numbers.get(n.key(t, D)), '90989'); assert.equal(live.alias.get('90991'), '90989'); off(n); assert.equal(live.alias.size, 0);
+});
+test('a faster way with a change must beat every train that can still be caught', () => {
+  const n = fresh(), D = DAY(2026, 12, 30); for (let m = 300; m < 1430; m += 7) { const t = D * 1440 + m, best = Math.min(...n.departures(n.place('PBHD').members, t, t + 240, n.place('BVI').members).map(l => n.reaches(l))); for (const j of n.relay(n.place('PBHD'), n.place('BVI'), t)) assert.ok(j.arr + 3 <= best && Math.abs(j.gain - (best - j.arr)) < .01, `${m}`); }
 });

@@ -1,7 +1,7 @@
 /* Small shared pieces: escaping, icons, words and rows used on several screens. */
 import { store } from './store.js';
 import { clock, ampm, dowOf, dayOf, dateOf } from './engine.js';
-import { report, platform, isLive, lastKnown, unseen, live, ago } from './live.js';
+import { report, platform, isLive, lastKnown, unseen, live, ago, wentAt, leftAt } from './live.js';
 import { sideTrain, livery } from './coaches.js';
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -68,6 +68,11 @@ export function stopsLine(tr, a = 0, b = tr.pat.stops.length - 1) {
   const out = []; runs.forEach(([x, y], i) => { const last = i === runs.length - 1, solo = y - x < 2; if (solo) { const n = []; for (let q = x; q <= y; q++) if (!(i === 0 && q === a)) n.push(nm(q)); if (n.length) { if (out.at(-1)?.solo) out.at(-1).t += `, ${n.join(', ')}`; else out.push({ solo: true, t: n.join(', ') }); } } else out.push({ t: i === 0 ? `all stops to ${nm(y)}` : `every stop from ${nm(x)}${last ? '' : ` to ${nm(y)}`}` }); });
   const t = out.map(o => o.t).join(', then '); return `${out[0].solo ? `Stops at ${t}` : t[0].toUpperCase() + t.slice(1)}${skipped.length ? `. Skips ${list(skipped)}` : ''}`;
 }
+/* The same in two or three words, for a card. The whole list is on the train's own page. */
+export function stopsShort(tr, a, b) {
+  const P = tr.pat, n = b - a, miss = P.stopAt[b] - P.stopAt[a] - n; if (n === 1) return miss ? 'No stops between' : 'Next stop'; if (!miss) return 'Every stop'; if (miss > 2) return `${n - 1} stops between`;
+  const out = []; for (let i = P.stopAt[a] + 1; i < P.stopAt[b]; i++) if (!P.stopAt.includes(i)) out.push(net.stations[P.full[i]].name); return `Skips ${esc(list(out))}`;
+}
 export const trainName = (tr, a, b) => `${endOf(tr).name} ${net.pace(tr, a, b).toLowerCase()}`;
 /* AC and ladies' trains have a colour of their own, the same in every list and on the train's page. A class for the
    card, row or page, and a label with a picture, so colour never says it alone. Ladies wins where a train is both. */
@@ -78,13 +83,18 @@ export const tags = (tr, day) => kindTag(tr, day, true) + (tr.fl & 32 ? '<span c
 export const trainHref = l => `#/t/${l.tr.id}/${l.day}/${l.a}/${l.b}`;
 export const lineTitle = l => /( line| metro| express|section)$/i.test(l.name) && !l.full || / to /.test(l.name) ? l.name : l.full ? `${l.name} (${l.full})` : `${l.name} line`;
 
+/* The printed time is a train's name: it is on the station's board, and people say "the 10:26". So it is always the
+   big one and never crossed out. When the train really comes stands under it, in words. */
+export const times = (dep, exp, gone) => `<b>${T(dep)}</b>${exp !== null && T(exp) !== T(dep) ? `<em class="nw">${gone ? 'left' : 'comes'} ${T(exp)}</em>` : ''}`;
 /* One plain phrase for where a train is. `k` is your stop, to say how many stops away. */
 export function describe(tr, day, abs, k) {
   const W = net.where(tr, day, abs), P = tr.pat, S = i => net.stations[P.stops[i]].name, n = P.stops.length - 1;
   if (W.state === 'before') return `${k === 0 ? 'Starts here' : `Starts from ${S(0)}`}${W.starts < 1 ? ' now' : W.starts < 60 ? ` in ${Math.floor(W.starts)} min` : ` at ${T(day * 1440 + tr.t[0] + net.delay(tr, day))}`}`;
-  if (W.state === 'ended') return `Reached ${S(n)}`;
+  if (W.state === 'ended') return `${wentAt(net, tr, day, n) ? 'Reached' : 'Should have reached'} ${S(n)}`;
+  const held = net.held(tr, day, abs);
   const away = k === undefined ? 0 : k - (W.state === 'dwell' ? W.at : W.next - 1), tail = away > 0 && !(W.state === 'dwell' && W.at === k) ? away === 1 ? ', your station is next' : `, ${away} stops away` : '';
   if (W.state === 'dwell') return `At ${S(W.at)}${tail}`;
+  if (held) return `Between ${S(W.next - 1)} and ${S(W.next)}${tail}`;   // slower than usual here: where exactly, nobody has said
   let i = 0; while (i < P.km.length - 2 && W.km > P.km[i + 1]) i++;
   const near = W.km - P.km[i] < (P.km[i + 1] - P.km[i]) / 2; return `${near ? 'Just past' : 'Near'} ${net.stations[P.full[near ? i : i + 1]].name}${tail}`;
 }
@@ -96,30 +106,28 @@ export const pfTile = (p, big, go) => `<span class="pf${p ? '' : ' none'}${big ?
 export const pfLink = (p, st, big) => `<a class="pfa" href="${pfHref(p, st.place.code)}" aria-label="${p ? `Platform ${esc(p.n)} at ${esc(st.name)}: its next trains and map` : `Platforms at ${esc(st.name)}`}">${pfTile(p, big, true)}</a>`;
 /* One train at one station. Everything you need to choose it, on one card. */
 export function trainCard(l, now, { first, soon, beaten, state } = {}) {
-  const pf = platform(net, l.tr, l.day, l.from);
-  const { tr, day } = l, late = net.delay(tr, day), known = isLive(net, tr, day), exp = l.dep + late, left = exp - now, rep = report(net, tr, day), old = known ? null : lastKnown(net, tr, day), told = old && now - old.at < 60 ? ` when seen ${ago(old.at, now)}` : '';
-  const when = rep?.cancelled || /cancel/i.test(rep?.type || '') ? 'Cancelled' : state === 'left' ? `${Math.max(1, Math.floor(-left))} min ago` : state === 'due' && !known && !old && left < -1 ? 'not seen yet' : state === 'due' || left < 1 ? 'due now' : left < 60 ? `in ${Math.floor(left)} min` : '';
-  const miss = !known && state !== 'left' ? unseen(net, l, now) : null, others = miss?.usual >= 3 ? `. Others are about ${miss.usual} min late` : '';
-  const how = known || (old && state !== 'left') ? late > 0 ? `<span class="late">${late} min late</span>` : late < 0 ? `<span class="late">${-late} min early</span>` : '<span class="ok">On time</span>' : '';
-  const gone = state !== 'left' ? '' : known || old ? late ? `Left <span class="late">${Math.abs(late)} min ${late < 0 ? 'early' : 'late'}</span>` : '<span class="ok">Left on time</span>' : 'No report of how late it left';
-  return { id: `${tr.id}|${day}`, pf: [pfHref(pf, net.stations[l.from].place.code), pf ? `Platform ${pf.n}: its next trains and map` : 'Platforms and map'], href: trainHref(l), cls: `tcard${state === 'left' ? ' left' : ''}${soon ? ' soon' : ''}${kindCls(tr, day)}`, style: `${lineAccent(net.lines[tr.line])};--p:${Math.max(.13, Math.min(1, 1 - left / 30)).toFixed(3)}`, html: `<span class="t"><b>${T(exp)}</b>${late ? `<s>${T(l.dep)}</s>` : ''}<small>${when || (store.h24 ? '' : ampm(exp))}</small></span>
-    <span class="mid"><span class="n">${paceTag(net.pace(tr, l.a, l.b))}${tags(tr, day)}</span>
-    <span class="to">${route(tr)}</span><span class="w${known ? ' live' : ''}">${known ? '<i class="pulse"></i>' : ''}${gone ? `${gone}. ${esc(describe(tr, day, now, l.a))}${known || old ? '' : ', if on time'}` : `${esc(state === 'due' ? known ? 'Due at your platform' : miss ? `No live report, may still be coming${others}` : 'Due at your platform, if on time' : `${describe(tr, day, now, l.a)}${miss && !old && left < 20 ? `. No live report${others}` : ''}`)}${how ? `. ${how}${told}` : ''}`}</span>
-    <span class="d">${esc(stopsLine(tr, l.a, l.b))}</span><span class="d">Reaches ${esc(net.stations[l.to].name)} ${T(l.arr + late)}${first ? '. <b class="ok">Gets there first</b>' : beaten ? `. A later train gets there ${T(beaten)}` : ''}${soon ? '. Too soon to walk' : ''}</span></span>${pfTile(pf, false, true)}<span class="run" aria-hidden="true"><i>${sideTrain(livery(net, tr, day))}</i></span>` };
+  const pf = platform(net, l.tr, l.day, l.from), { tr, day } = l, been = state === 'left', went = been ? leftAt(net, l) : null, late = went !== null ? Math.floor(went) - l.dep : net.delay(tr, day), known = isLive(net, tr, day), exp = l.dep + late, left = exp - now, old = known ? null : lastKnown(net, tr, day), out = !net.going(l);
+  const when = out ? 'Cancelled' : been ? `${Math.max(1, Math.floor(-left))} min ago` : state === 'due' && !known && !old && left < -1 ? 'not seen yet' : state === 'due' || left < 1 ? 'due now' : left < 60 ? `in ${Math.floor(left)} min` : '', miss = !known && !been && !out ? unseen(net, l, now) : null;
+  const lateBy = late ? `<b class="late">${been ? 'Left ' : ''}${Math.abs(late)} min ${late > 0 ? 'late' : 'early'}</b>` : `<b class="ok">${been ? 'Left on time' : 'On time'}</b>`, heard = known || old || went !== null;
+  const how = out ? '<b class="late">Reported cancelled</b>' : heard ? `${lateBy}${old && !been && now - old.at < 60 ? `, seen ${ago(old.at, now)}` : ''}` : been ? 'No report of how late it left' : miss && (state === 'due' || (left < 20 && !miss.quiet)) ? `${state === 'due' ? miss.quiet ? 'No live report, may be late' : 'It may still be coming' : 'No live report'}${miss.usual >= 3 ? `. Others run ${miss.usual} min late` : ''}` : '';
+  const place = out ? '' : been ? '' : state === 'due' ? heard ? 'Due at your platform' : '' : left < 60 ? describe(tr, day, now, l.a).replace(/^(Starts here).*/, '$1').replace(', your station is next', '') : '';
+  return { id: `${tr.id}|${day}`, pf: [pfHref(pf, net.stations[l.from].place.code), pf ? `Platform ${pf.n}: its next trains and map` : 'Platforms and map'], href: trainHref(l), cls: `tcard${been ? ' left' : ''}${soon ? ' soon' : ''}${out ? ' out' : ''}${kindCls(tr, day)}`, style: `${lineAccent(net.lines[tr.line])};--p:${Math.max(.13, Math.min(1, 1 - left / 30)).toFixed(3)}`, html: `<span class="t">${times(l.dep, exp, been)}<small>${when || (store.h24 ? '' : ampm(exp))}</small></span>
+    <span class="mid"><span class="n">${paceTag(net.pace(tr, l.a, l.b))}${kindTag(tr, day)}${tr.fl & 32 ? '<span class="tag">15 car</span>' : ''}${first ? '<span class="tag best">Fastest</span>' : ''}</span>
+    <span class="to">${route(tr)}</span>${how || place ? `<span class="w${known ? ' live' : ''}">${known ? '<i class="pulse"></i>' : ''}${how}${how && place ? '<i class="sep"></i>' : ''}${place ? `<span>${esc(place)}</span>` : ''}</span>` : ''}</span>${pfTile(pf, false, true)}${been ? '' : `<span class="d"><i>Reaches ${T(l.arr + late)}</i><i>${stopsShort(tr, l.a, l.b)}</i>${soon ? '<i>Too soon to walk</i>' : beaten ? `<i>Later one is there ${T(beaten)}</i>` : ''}</span>`}<span class="run" aria-hidden="true"><i>${sideTrain(livery(net, tr, day))}</i></span>` };
 }
 /* Trains whose timetable time has passed but which are still to come. Most people take them for gone, so they get
    their own strip at the top: the old time, the new one, and how long you have. `L` is what split() calls ahead. */
 export function lateStrip(L, now) {
-  const late = L.filter(x => x.l.dep < now - .5 && x.exp - x.l.dep >= 3 && x.exp > now - 1 && (isLive(net, x.l.tr, x.l.day) || lastKnown(net, x.l.tr, x.l.day)) && !/cancel/i.test(report(net, x.l.tr, x.l.day)?.type || '')).slice(0, 8); if (!late.length) return '';
+  const late = L.filter(x => x.l.dep < now - .5 && x.exp - x.l.dep >= 3 && x.exp > now - 1 && (isLive(net, x.l.tr, x.l.day) || lastKnown(net, x.l.tr, x.l.day)) && net.going(x.l)).slice(0, 8); if (!late.length) return '';
   const ways = [...new Set(L.map(x => net.side(x.l.tr, x.l.a)))], usual = ways.length === 1 ? live.usual.get(ways[0]) : null;
-  return `<section class="lates"><div class="bar"><h2>Late, but still to come</h2>${usual >= 2 ? `<span class="small muted">Most are ${usual} min late</span>` : ''}</div><ul>${late.map(({ l, exp }) => { const p = platform(net, l.tr, l.day, l.from), left = exp - now, seen = lastKnown(net, l.tr, l.day); return `<li><a class="ltile${kindCls(l.tr, l.day)}" href="${trainHref(l)}" style="${lineAccent(net.lines[l.tr.line])}"><span class="lt"><s>${T(l.dep)}</s><b>${T(exp)}</b></span><span class="lg">${left < 1 ? 'Due now' : `In ${Math.floor(left)} min`}</span><span class="ls"><span class="late">${Math.round(exp - l.dep)} min late</span> ${net.pace(l.tr, l.a, l.b)} ${kindTag(l.tr, l.day)}</span><span class="ls">To ${esc(endOf(l.tr).name)}${p ? `, platform ${esc(p.n.replace(',', ' or '))}` : ''}</span>${seen ? `<span class="ls">Seen ${ago(seen.at, now)}</span>` : ''}</a></li>`; }).join('')}</ul></section>`;
+  return `<section class="lates"><div class="bar"><h2>Late, but still to come</h2>${usual >= 2 ? `<span class="small muted">Most are ${usual} min late</span>` : ''}</div><ul>${late.map(({ l, exp }) => { const p = platform(net, l.tr, l.day, l.from), left = exp - now, seen = lastKnown(net, l.tr, l.day); return `<li><a class="ltile${kindCls(l.tr, l.day)}" href="${trainHref(l)}" style="${lineAccent(net.lines[l.tr.line])}"><span class="lt">${times(l.dep, exp)}</span><span class="lg">${left < 1 ? 'Due now' : `In ${Math.floor(left)} min`}</span><span class="ls"><span class="late">${Math.round(exp - l.dep)} min late</span> ${net.pace(l.tr, l.a, l.b)} ${kindTag(l.tr, l.day)}</span><span class="ls">To ${esc(endOf(l.tr).name)}${p ? `, platform ${esc(p.n.replace(',', ' or '))}` : ''}</span>${seen ? `<span class="ls">Seen ${ago(seen.at, now)}</span>` : ''}</a></li>`; }).join('')}</ul></section>`;
 }
 /* A train that is only on the live board: outstation, or a local that is not in our timetable. */
 export function boardCard(r, now, { far, href } = {}) {
   const left = r.exp - now, gone = r.type === 'departed', out = /cancel/i.test(r.type), late = r.delay || 0;
-  return { id: `live|${r.no}|${r.day}`, href: href || null, cls: `tcard${gone ? ' left' : ''}`, style: '--line:#2f63a8;--on-line:#fff;--p:0', html: `<span class="t"><b>${T(r.exp)}</b>${late ? `<s>${T(r.dep)}</s>` : ''}<small>${out ? 'Cancelled' : gone ? `${Math.max(1, Math.floor(-left))} min ago` : left < 1 ? 'due now' : left < 60 ? `in ${Math.floor(left)} min` : store.h24 ? '' : ampm(r.exp)}</small></span>
+  return { id: `live|${r.no}|${r.day}`, href: href || null, cls: `tcard${gone ? ' left' : ''}`, style: '--line:#2f63a8;--on-line:#fff;--p:0', html: `<span class="t">${times(r.dep, r.exp, gone)}<small>${out ? 'Cancelled' : gone ? `${Math.max(1, Math.floor(-left))} min ago` : left < 1 ? 'due now' : left < 60 ? `in ${Math.floor(left)} min` : store.h24 ? '' : ampm(r.exp)}</small></span>
     <span class="mid"><span class="n"><span class="tag">${far ? 'Outstation' : 'Local'}</span></span><span class="to">${far ? esc(r.name) : fromTo(r.from, r.to)}</span>${far && r.from ? `<span class="d">${fromTo(r.from, r.to)}</span>` : ''}
-    <span class="w live"><i class="pulse"></i>${out ? 'Reported cancelled' : gone ? 'Left' : r.type === 'at-station' ? 'At the station now' : r.type === 'not-started' ? 'Has not started yet' : 'On the way'}${out || r.delay === null ? '' : `. ${late ? `<span class="late">${Math.abs(late)} min ${late < 0 ? 'early' : 'late'}</span>` : '<span class="ok">On time</span>'}`}</span>${far ? '' : '<span class="d">Only on the live board. Its stops are not known</span>'}</span>${pfTile(r.platform ? { n: r.platform, now: true } : null, false, !!r.platform)}`, pf: r.platform && r.place ? [pfHref({ n: r.platform }, r.place.code), `Platform ${r.platform}: its next trains and map`] : null };
+    <span class="w live"><i class="pulse"></i>${out ? 'Reported cancelled' : gone ? 'Left' : r.type === 'at-station' ? 'At the station now' : r.type === 'not-started' ? 'Has not started yet' : 'On the way'}${out || r.delay === null ? '' : `. ${late ? `<span class="late">${Math.abs(late)} min ${late < 0 ? 'early' : 'late'}</span>` : r.early ? `<span class="ok">Arriving ${r.early} min early</span>` : '<span class="ok">On time</span>'}`}</span>${far ? '' : '<span class="d">Only on the live board. Its stops are not known</span>'}</span>${pfTile(r.platform ? { n: r.platform, now: true } : null, false, !!r.platform)}`, pf: r.platform && r.place ? [pfHref({ n: r.platform }, r.place.code), `Platform ${r.platform}: its next trains and map`] : null };
 }
 /* Update a list in place, so a card never vanishes under your thumb. */
 export function patch(ul, cards) {
@@ -134,8 +142,8 @@ export function patch(ul, cards) {
   have.forEach(li => li.remove());
 }
 export const set = (el, q, h) => { const e = $(q, el); if (e && e._h !== h) { e.innerHTML = h; e._h = h; } };
-export const metroRow = (line, to, info) => { const shut = !info.open, some = info.every; return `<li><a class="row" href="#/l/${net.lines[line].id}" style="${lineAccent(net.lines[line])}"><span class="t">${shut || !some ? `${T(info.first)}<small>first</small>` : `${String(some).replace('.5', '½')}<small>min gap</small>`}</span>
-  <span><span class="n">${badge(net.lines[line])}<span>To ${esc(to)}</span></span><span class="d" style="display:block">${info.off ? 'Not running today' : shut ? `Closed now. Runs ${TT(info.first)} to ${TT(info.last)}` : some ? `About every ${some} minutes until ${TT(info.last)}` : `Fixed times, last ${TT(info.last)}. Tap to see them`}</span></span>${icon('go')}</a></li>`; };
+export const metroRow = (line, to, info) => { const shut = !info.open, some = info.every; return `<li><a class="row" href="#/l/${net.lines[line].id}" style="${lineAccent(net.lines[line])}"><span class="t">${shut || !some ? `${T(info.first)}<small>${info.soft ? 'first by' : 'first'}</small>` : `${String(some).replace('.5', '½')}<small>min</small>`}</span>
+  <span><span class="n">${badge(net.lines[line])}<span>To ${esc(to)}</span></span><span class="d" style="display:block">${info.off ? 'Not running today' : shut ? `Closed now. ${info.soft ? 'First train by' : 'Runs'} ${TT(info.first)}${info.soft ? ', last' : ' to'} ${TT(info.last)}` : some ? `Last train ${TT(info.last)}${info.short && info.short.every < some ? `. Every ${String(info.short.every).replace('.5', '½')} min to ${esc(net.stations[info.short.to].name)}` : ''}` : `Fixed times, last ${TT(info.last)}. Tap to see them`}</span></span>${icon('go')}</a></li>`; };
 
 let toastTimer;
 export function toast(text, action, fn) {
@@ -158,13 +166,14 @@ export const still = reduced;
 const NICK = { vt: 'CSMT', cst: 'CSMT', 'victoria terminus': 'CSMT', 'chhatrapati shivaji': 'CSMT', 'mumbai cst': 'CSMT', elphinstone: 'PBHD', bct: 'MMCT', bombay: 'MMCT', belapur: 'BEPR', cbd: 'BEPR', bkc: 'M3-10', 'bandra kurla': 'M3-10', airport: 'M3-7', nsp: 'NSP', nalasopara: 'NSP', vadala: 'VDLR', seawood: 'SWDK' };
 const norm = s => s.toLowerCase().replace(/[\u200c\u200d]/g, '').replace(/[^a-z0-9\u0900-\u097f ]/g, ' ').replace(/ee/g, 'i').replace(/oo/g, 'u').replace(/w/g, 'v').replace(/([a-z])\1/g, '$1').replace(/\s+/g, ' ').trim();
 function near1(a, b) { if (Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, e = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; } else { if (++e > 1) return false; if (a.length > b.length) i++; else if (a.length < b.length) j++; else { i++; j++; } } } return e + (a.length - i) + (b.length - j) <= 1; }
+const NAMES = () => net.names ||= Object.entries(net.city?.code ? net.city.also || {} : NICK);      // short, old and everyday names
 export function findPlaces(q, max = 8) {
   const raw = q.trim().toLowerCase(), n = norm(q); if (!n) return [];
   const hits = [];
   for (const p of net.places) {
     const name = norm(p.name), codes = p.members.map(m => net.stations[m].code.toLowerCase());
     let s = 0;
-    if (codes.includes(raw)) s = 100; else if (Object.entries(NICK).some(([k, c]) => net.place(c) === p && (k === raw || (raw.length > 3 && k.startsWith(raw))))) s = 95;
+    if (codes.includes(raw)) s = 100; else if (NAMES().some(([k, c]) => net.place(c) === p && (k === raw || (raw.length > 3 && k.startsWith(raw))))) s = 95;
     else if (name === n) s = 98; else if (name.startsWith(n)) s = 80; else if (name.split(' ').some(w => w.startsWith(n))) s = 60; else if (norm(p.mr).startsWith(n)) s = 85; else if (n.length > 2 && name.includes(n)) s = 40;
     else if (n.length > 3 && near1(n, name.slice(0, n.length))) s = 30;
     else if (n.length > 4 && near1(n, name)) s = 25;
