@@ -1,6 +1,6 @@
 /* Trains between two stations: which platform, fast or slow, AC or not, where each one
    is, and the ones that have already gone (or should have, if they are not running late). */
-import { times, reduced, paceTag, kindCls, kindTag, lateStrip, esc, icon, $, T, TT, mins, plural, dateShort, trainCard, patch, set, sheet, toast, boardCard, header } from '../ui.js';
+import { times, reduced, paceTag, kindCls, kindTag, lateStrip, lateWait, esc, icon, $, T, TT, mins, plural, dateShort, trainCard, patch, set, sheet, toast, boardCard, header } from '../ui.js';
 import { store, save, rememberTrip } from '../store.js';
 import { saw } from '../people.js';
 import { dayOf, dowOf, dateOf } from '../engine.js';
@@ -25,7 +25,7 @@ export const boards = (net, list, here) => { const own = here.map(s => net.stati
 
 export function tripView(ctx, [a, b, hub, at]) {
   const { net, now } = ctx, f = net.place(a), t = net.place(b); if (!f || !t || f === t) return missing('Those two stations do not make a trip');
-  rememberTrip(f.code, t.code); saw(ctx, 'trip', f.code, t.code); const via = net.place(hub), go = via && Math.abs(+at - now()) < 2880 ? +at : 0, direct = !via && net.hasDirect(f, t); let el, cost = null, leaveAt = null, more = 10, early = 4, minute = -1, open = false; const C = changes(ctx, f, t, () => leaveAt, via, go);
+  rememberTrip(f.code, t.code); saw(ctx, 'trip', f.code, t.code); const via = net.place(hub), go = via && Math.abs(+at - now()) < 2880 ? +at : 0, direct = !via && net.hasDirect(f, t); let el, asked = false, born = performance.now(), moved = 0, cost = null, leaveAt = null, more = 10, early = 4, minute = -1, open = false; const C = changes(ctx, f, t, () => leaveAt, via, go);
   const start = () => leaveAt ?? now(), isSaved = () => store.saved.some(s => s.includes(f.code) && s.includes(t.code));
   const filter = l => { const p = net.pace(l.tr, l.a, l.b) === 'Slow' ? 'slow' : 'fast', k = net.isAC(l.tr, l.day) ? 'ac' : 'non'; return (!picked.pace || picked.pace === p) && (!picked.kind || picked.kind === k); };
   function note() {
@@ -44,17 +44,22 @@ export function tripView(ctx, [a, b, hub, at]) {
     if (direct) ctx.loadPlans().then(P => { const k = f.members.map(m => net.stations[m].code).find(c => P[c]); if (k && el.isConnected) set(el, '[data-plan]', `<h2>Platforms at ${esc(f.name)}</h2>${planSvg(net, f, P[k], '')}`); }, () => {});
     buses(ctx, f, t).then(h => { if (h && el.isConnected) set(el, '[data-bus]', h); }, () => {}); fill();
   }
-  function fill() {
+  /* No live answer for this station yet. After three seconds it stops waiting: the timetable is enough. */
+  const waiting = () => direct && !asked && leaveAt === null && store.liveData && !live.only && navigator.onLine !== false && !/limit|fail/.test(live.state) && live.board?.place !== f && performance.now() - born < 3000;
+  /* If a live answer moves the list or puts another train first, a tap meant for one train must not open another. */
+  const spot = () => { const c = $('.next', el); return c?.firstChild ? [Math.round(c.getBoundingClientRect().top / 24), ...[...c.children].slice(0, 5).map(x => $('a', x)?.getAttribute('href'))].join() : ''; };
+  function fill() { const was = direct && spot(); lay(); if (was && spot() !== was) moved = performance.now(); }
+  function lay() {
     const n = now(); set(el, '[data-clock]', `${dateShort(dayOf(n))}, ${TT(n)}`); set(el, '[data-src]', esc(leaveAt === null ? liveText(n) : 'By timetable'));
     if (!direct) { C.fill(el); return; } if (Math.floor(n) !== minute) { minute = Math.floor(n); faster(); }
     const all = net.departures(f.members, leaveAt === null ? n - 180 : leaveAt, start() + 240, t.members), L = all.filter(filter);
     const { left, ahead } = leaveAt === null ? split(net, L, n) : { left: [], ahead: L.map(l => ({ l, exp: l.dep + net.delay(l.tr, l.day), state: l.dep < n ? progress(net, l, n) : 'ahead' })) };
     const reach = x => leaveAt !== null || !store.walk || x.exp >= n + store.walk, arr = x => x.l.arr + net.delay(x.l.tr, x.l.day), best = ahead.filter(x => reach(x) && net.going(x.l) && !perhaps(net, x.l, n)).reduce((p, x) => !p || arr(x) < arr(p) ? x : p, null);
     let soonest = Infinity; const beat = new Map(); for (let i = ahead.length - 1; i >= 0; i--) { if (!net.going(ahead[i].l)) continue; if (soonest < arr(ahead[i])) beat.set(ahead[i], soonest); soonest = Math.min(soonest, arr(ahead[i])); }
-    set(el, '[data-late]', leaveAt === null ? lateStrip(ahead, n) : ''); const past = $('[data-left]', el), pb = $('[data-act=past]', el); past.hidden = !left.length || !open; pb.hidden = !left.length; pb.setAttribute('aria-expanded', open); approach($('[data-near]', el), net, leaveAt === null ? ahead.find(x => !perhaps(net, x.l, n) && net.going(x.l) && x.state !== 'left')?.l : null, n); patch($('.past', el), (open ? left.slice(0, early) : []).map(x => trainCard(x.l, n, { state: 'left' }))); $('[data-act=early]', el).hidden = left.length <= early;
+    set(el, '[data-late]', leaveAt === null ? lateStrip(ahead, n) || (waiting() ? lateWait() : '') : ''); const past = $('[data-left]', el), pb = $('[data-act=past]', el); past.hidden = !left.length || !open; pb.hidden = !left.length; pb.setAttribute('aria-expanded', open); approach($('[data-near]', el), net, leaveAt === null ? ahead.find(x => !perhaps(net, x.l, n) && net.going(x.l) && x.state !== 'left')?.l : null, n); patch($('.past', el), (open ? left.slice(0, early) : []).map(x => trainCard(x.l, n, { state: 'left' }))); $('[data-act=early]', el).hidden = left.length <= early;
     // live trains to your stop that the timetable does not have
     const plain = leaveAt === null && !picked.pace && !picked.kind && live.board?.place === f ? live.extra.filter(r => r.goal === t && r.type !== 'departed' && r.exp > n - 3) : [];
-    const cards = [...ahead.map(x => [x.exp, () => trainCard(x.l, n, { state: x.state, first: x === best, beaten: beat.get(x), soon: !reach(x) })]), ...plain.map(r => [r.exp, () => boardCard(r, n)])].sort((x, y) => x[0] - y[0]);
+    const cards = [...ahead.map(x => [x.exp, () => trainCard(x.l, n, { state: x.state, first: x === best, beaten: beat.get(x), soon: !reach(x), asking: waiting() })]), ...plain.map(r => [r.exp, () => boardCard(r, n)])].sort((x, y) => x[0] - y[0]);
     patch($('.next', el), cards.slice(0, more).map(x => x[1]())); $('[data-act=more]', el).hidden = ahead.length <= more;
     if (ahead.length) set(el, '[data-none]', ''); else { const next = net.departures(f.members, start(), start() + 1440, t.members).find(filter); set(el, '[data-none]', `<div class="empty"><h3>No ${picked.pace || picked.kind ? 'trains like that' : 'trains'} in the next 4 hours</h3>${next ? `<p>The next one leaves at ${TT(next.dep)}.</p>` : ''}${picked.pace || picked.kind ? '<button class="btn main" data-act="clear">Show all trains</button>' : next ? `<button class="btn main" data-act="jump" data-t="${next.dep}">Show trains from ${TT(next.dep)}</button>` : ''}</div>`); }
   }
@@ -74,11 +79,11 @@ export function tripView(ctx, [a, b, hub, at]) {
     $('[data-ok]', d).onclick = () => { const [x, y] = [...d.querySelectorAll('input')].map(i => i.value), v = Date.parse(`${x}T${y}:00Z`) / 60000; if (!Number.isFinite(v)) { const n = $('.note', d); n.hidden = false; n.textContent = 'Enter both a day and a time.'; $('input', d).focus(); return; } go(v); };
   }
   return {
-    title: `${f.name} to ${t.name}`, tab: 'route', air: 'platform', up: via ? `#/go/${f.code}/${t.code}` : '#/', mount(e) { el = e; draw(); this.tick(); },
+    title: `${f.name} to ${t.name}`, tab: 'route', air: 'platform', up: via ? `#/go/${f.code}/${t.code}` : '#/', mount(e) { el = e; el.addEventListener('click', x => { if (x.target.closest('.next a') && x.detail && performance.now() - moved < 350) { x.preventDefault(); x.stopPropagation(); } }, true); draw(); this.tick(); },
     tick() {
       fill(); if (leaveAt !== null) return; if (!direct) { C.tick(); return; }
       const first = net.departures(f.members, now() - 20, now() + 90, t.members);
-      if (first.length) refreshBoard(net, boards(net, first, f.members), now()).then(c => { if (c && el.isConnected) fill(); });
+      if (first.length) refreshBoard(net, boards(net, first, f.members), now()).then(c => { if (!asked && !live.busy && (live.state !== 'off' || live.board)) { asked = true; c = true; } if (c && el.isConnected) fill(); });
     },
     act(k, x) {
       if (k === 'postcard') postcard(now());

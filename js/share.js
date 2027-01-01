@@ -8,7 +8,7 @@ export const farLink = (no, day, a, b) => `${HOME}#/o/${no}/${day}${a && b ? `/$
 /* By station and minute, not by our own list number, which changes with every timetable. */
 export const localLink = (a, b, dep) => `${HOME}#/w/${a}/${b}/${Math.round(dep)}`;
 const LINE = { cream: '#6b3f94', silver: '#1f6fb8', pink: '#b0206a', blue: '#24518c' };
-const logo = globalThis.Image ? new Image() : {}; logo.src = 'icons/icon-192.png';
+const logo = globalThis.Image ? new Image() : {}, ready = () => { logo.src ||= 'icons/icon-192.png'; return logo.decode?.().catch(() => {}); };   // fetched only when somebody shares
 function fit(g, text, w, size, font, weight = 700) { do { g.font = `${weight} ${size}px ${font}`; if (g.measureText(text).width <= w) return size; size -= 2; } while (size > 22); return size; }
 const cut = (g, t, w) => { if (g.measureText(t).width <= w) return t; while (t.length > 2 && g.measureText(`${t}…`).width > w) t = t.slice(0, -1); return `${t.trim()}…`; };
 function front(g, x, y, s, c) {                                            // the train, head-on, in a round badge
@@ -34,7 +34,7 @@ export function card(c, s, abs) {
 export const words = s => `${s.title}${s.sub ? ` (${s.sub})` : ''}\n${s.from} ${TT(s.dep)} → ${s.to} ${TT(s.arr)}\n${s.pos}. ${s.note}.\nFollow it here: ${s.link}`;
 export async function share(s, abs) {
   const text = words(s), P = window.Capacitor?.Plugins?.Phone, d = sheet('Share this trip', `<div class="sharecard"><canvas role="img" aria-label="A picture of your trip: ${esc(s.from)} to ${esc(s.to)}, ${esc(s.pos)}"></canvas></div><button class="btn main" data-send disabled>${icon('send')}Send picture</button><button class="btn" data-copy>Copy message and link</button><p class="small muted">It shows this moment. The link opens the train itself, so they can follow it.</p>`, true), c = $('canvas', d), b = $('[data-send]', d);
-  await Promise.race([Promise.all([document.fonts?.ready, logo.decode?.().catch(() => {})]), new Promise(r => setTimeout(r, 900))]); if (!d.isConnected) return; card(c, s, abs);
+  await Promise.race([Promise.all([document.fonts?.ready, ready()]), new Promise(r => setTimeout(r, 900))]); if (!d.isConnected) return; card(c, s, abs);
   const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .9)); if (!blob) return; const file = new File([blob], 'my-train.jpg', { type: 'image/jpeg' }), can = P?.share || navigator.canShare?.({ files: [file] }); b.disabled = false; if (!can) b.innerHTML = `${icon('down')}Save picture`;
   b.onclick = async () => {
     try {

@@ -3,25 +3,71 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>RailVega: locals, metro and trains across India</title>
+<title>Mumbai local, metro and train times | RailVega</title>
 <meta name="description" content="Mumbai locals, the metros of Mumbai, Delhi and Bengaluru, and trains across India in one light app. See your next train, where it should be now and when to get off. Works offline.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://traintrack-proxy.oshwetank.workers.dev; object-src 'none'; base-uri 'self'; form-action 'none'; frame-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0d0e13">
+<link rel="canonical" href="https://oshwetank.github.io/TrainTrack/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="RailVega: locals, metro and trains across India">
-<meta property="og:description" content="Locals, metro and outstation trains in one light, free app. Works offline.">
-<meta property="og:image" content="https://oshwetank.github.io/TrainTrack/store/play/feature-1024x500.jpg">
-<meta property="og:image:width" content="1024"><meta property="og:image:height" content="500">
+<meta property="og:site_name" content="RailVega">
+<meta property="og:locale" content="en_IN">
+<meta property="og:url" content="https://oshwetank.github.io/TrainTrack/">
+<meta property="og:title" content="See your next train, and where it is now">
+<meta property="og:description" content="Mumbai locals, metro and trains across India. Platforms, delays and fares in one light, free app. Works offline.">
+<meta property="og:image" content="https://oshwetank.github.io/TrainTrack/store/og-1200x630.jpg">
+<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The RailVega logo, an R made of railway track, beside the words: Locals, metro and trains across India">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/icon-32.png" sizes="32x32">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preload" href="fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="data/local.json" as="fetch" crossorigin>
 <link rel="stylesheet" href="css/app.css">
 <script type="module" src="js/app.js"></script>
+<!-- Every file app.js needs, asked for at once instead of one after another. A test keeps this list true. -->
+<link rel="modulepreload" href="js/engine.js">
+<link rel="modulepreload" href="js/store.js">
+<link rel="modulepreload" href="js/platforms.js">
+<link rel="modulepreload" href="js/world/sky.js">
+<link rel="modulepreload" href="js/ui.js">
+<link rel="modulepreload" href="js/live.js">
+<link rel="modulepreload" href="js/config.js">
+<link rel="modulepreload" href="js/coaches.js">
+<link rel="modulepreload" href="js/plan.js">
+<link rel="modulepreload" href="js/where.js">
+<link rel="modulepreload" href="js/views/home.js">
+<link rel="modulepreload" href="js/netmap.js">
+<link rel="modulepreload" href="js/cities.js">
+<link rel="modulepreload" href="js/ride.js">
+<link rel="modulepreload" href="js/views/all.js">
+<link rel="modulepreload" href="js/views/out.js">
+<link rel="modulepreload" href="js/people.js">
+<link rel="modulepreload" href="js/marker.js">
+<link rel="modulepreload" href="js/views/pages.js">
+<link rel="modulepreload" href="js/fares.js">
+<link rel="modulepreload" href="js/views/trains.js">
+<link rel="modulepreload" href="js/views/change.js">
+<link rel="modulepreload" href="js/approach.js">
+<link rel="modulepreload" href="js/world/window.js">
+<link rel="modulepreload" href="js/world/scene.js">
+<link rel="modulepreload" href="js/world/art.js">
+<link rel="modulepreload" href="js/world/styles.js">
+<link rel="modulepreload" href="js/world/heroes.js">
+<link rel="modulepreload" href="js/world/places.js">
+<link rel="modulepreload" href="js/world/sound.js">
+<link rel="modulepreload" href="js/views/tickets.js">
+<link rel="modulepreload" href="js/share.js">
+<link rel="modulepreload" href="js/views/door.js">
+<link rel="modulepreload" href="js/views/welcome.js">
+<link rel="modulepreload" href="js/mark.js">
+<link rel="modulepreload" href="js/views/train.js">
+<link rel="modulepreload" href="js/views/map.js">
+<link rel="modulepreload" href="js/views/platform.js">
+<link rel="modulepreload" href="js/views/join.js">
 </head>
 <body>
 <div id="doors" aria-hidden="true"><i></i><i></i><b></b></div>
