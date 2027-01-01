@@ -208,7 +208,8 @@ export function off(net) { live.info = new Map(); live.extra = []; live.far = []
 export async function refreshBoard(net, codes, now) {
   if (!net.trains.length) return false;                                    // a city without local trains has no live board
   if (!store.liveData) { if (live.state !== 'off') { off(net); return true; } return false; }
-  const had = live.board; compose(net, now); const dropped = had && !live.board, code = codes.find(c => c && !live.bad.has(c)); if (!code || document.hidden || live.busy) return dropped;
+  const had = live.board; compose(net, now); const dropped = had && !live.board, code = codes.find(c => c && !live.bad.has(c)); if (document.hidden || live.busy) return dropped;
+  if (!code) { if (live.state !== 'off') return dropped; live.state = 'empty'; return true; }   // every station has been asked and none has a live board: say so
   const same = live.want === code; if (same ? now < live.next : live.state === 'limit' && now < live.next) return dropped;
   live.want = code; live.next = now + GAP; live.busy = true;
   try { const j = await ask(`/stations/${encodeURIComponent(ASK[code] || code)}/live?hours=2`); live.state = applyBoard(net, readBoard(j), now, code, readFar(j)) ? 'on' : 'empty'; }

@@ -25,7 +25,7 @@ export const boards = (net, list, here) => { const own = here.map(s => net.stati
 
 export function tripView(ctx, [a, b, hub, at]) {
   const { net, now } = ctx, f = net.place(a), t = net.place(b); if (!f || !t || f === t) return missing('Those two stations do not make a trip');
-  rememberTrip(f.code, t.code); saw(ctx, 'trip', f.code, t.code); const via = net.place(hub), go = via && Math.abs(+at - now()) < 2880 ? +at : 0, direct = !via && net.hasDirect(f, t); let el, asked = false, born = performance.now(), moved = 0, cost = null, leaveAt = null, more = 10, early = 4, minute = -1, open = false; const C = changes(ctx, f, t, () => leaveAt, via, go);
+  rememberTrip(f.code, t.code); saw(ctx, 'trip', f.code, t.code); const via = net.place(hub), go = via && Math.abs(+at - now()) < 2880 ? +at : 0, direct = !via && net.hasDirect(f, t); let el, asked = false, born = performance.now(), moved = 0, old = [], cost = null, leaveAt = null, more = 10, early = 4, minute = -1, open = false; const C = changes(ctx, f, t, () => leaveAt, via, go);
   const start = () => leaveAt ?? now(), isSaved = () => store.saved.some(s => s.includes(f.code) && s.includes(t.code));
   const filter = l => { const p = net.pace(l.tr, l.a, l.b) === 'Slow' ? 'slow' : 'fast', k = net.isAC(l.tr, l.day) ? 'ac' : 'non'; return (!picked.pace || picked.pace === p) && (!picked.kind || picked.kind === k); };
   function note() {
@@ -47,8 +47,10 @@ export function tripView(ctx, [a, b, hub, at]) {
   /* No live answer for this station yet. After three seconds it stops waiting: the timetable is enough. */
   const waiting = () => direct && !asked && leaveAt === null && store.liveData && !live.only && navigator.onLine !== false && !/limit|fail/.test(live.state) && live.board?.place !== f && performance.now() - born < 3000;
   /* If a live answer moves the list or puts another train first, a tap meant for one train must not open another. */
-  const spot = () => { const c = $('.next', el); return c?.firstChild ? [Math.round(c.getBoundingClientRect().top / 24), ...[...c.children].slice(0, 5).map(x => $('a', x)?.getAttribute('href'))].join() : ''; };
-  function fill() { const was = direct && spot(); lay(); if (was && spot() !== was) moved = performance.now(); }
+  /* Which train was where just before the list last changed: a tap meant for one must not open another that slid under the finger. */
+  const spot = () => [...($('.next', el)?.children || [])].slice(0, 8).map(x => { const r = x.getBoundingClientRect(); return [$('a', x)?.getAttribute('href'), r.top, r.bottom]; });
+  const slid = e => { const a = e.target.closest('.next a'); if (!a || !e.detail || performance.now() - moved > 350) return false; const was = old.find(x => e.clientY >= x[1] && e.clientY <= x[2]); return was ? was[0] !== a.getAttribute('href') : e.clientY < old[0][1]; };
+  function fill() { const was = direct ? spot() : []; lay(); if (was.length && spot().some((x, i) => x[0] !== was[i]?.[0] || Math.abs(x[1] - was[i][1]) > 24)) { old = was; moved = performance.now(); } }
   function lay() {
     const n = now(); set(el, '[data-clock]', `${dateShort(dayOf(n))}, ${TT(n)}`); set(el, '[data-src]', esc(leaveAt === null ? liveText(n) : 'By timetable'));
     if (!direct) { C.fill(el); return; } if (Math.floor(n) !== minute) { minute = Math.floor(n); faster(); }
@@ -79,7 +81,7 @@ export function tripView(ctx, [a, b, hub, at]) {
     $('[data-ok]', d).onclick = () => { const [x, y] = [...d.querySelectorAll('input')].map(i => i.value), v = Date.parse(`${x}T${y}:00Z`) / 60000; if (!Number.isFinite(v)) { const n = $('.note', d); n.hidden = false; n.textContent = 'Enter both a day and a time.'; $('input', d).focus(); return; } go(v); };
   }
   return {
-    title: `${f.name} to ${t.name}`, tab: 'route', air: 'platform', up: via ? `#/go/${f.code}/${t.code}` : '#/', mount(e) { el = e; el.addEventListener('click', x => { if (x.target.closest('.next a') && x.detail && performance.now() - moved < 350) { x.preventDefault(); x.stopPropagation(); } }, true); draw(); this.tick(); },
+    title: `${f.name} to ${t.name}`, tab: 'route', air: 'platform', up: via ? `#/go/${f.code}/${t.code}` : '#/', mount(e) { el = e; el.addEventListener('click', x => { if (slid(x)) { x.preventDefault(); x.stopPropagation(); } }, true); draw(); this.tick(); },
     tick() {
       fill(); if (leaveAt !== null) return; if (!direct) { C.tick(); return; }
       const first = net.departures(f.members, now() - 20, now() + 90, t.members);
