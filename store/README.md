@@ -86,5 +86,5 @@ These answers describe the app in this repository. Check them again if you add a
 ```
 cd native && npm ci && npm run android && cd android && ./gradlew assembleDebug   # test APK
 ```
-For Play, copy `key.properties` and `traintrack-upload.jks` into `native/android` and run `./gradlew bundleRelease`. Both names are ignored by git. Raise `versionCode` each time.
+For Play, copy `key.properties` and `railvega-upload.jks` into `native/android` and run `./gradlew bundleRelease`. Both names are ignored by git. Raise `versionCode` each time.
 `node store/shots.cjs` takes the pictures again. GitHub builds and opens both apps on every pull request that touches them (`.github/workflows/phone-apps.yml`).
