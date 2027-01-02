@@ -354,7 +354,7 @@ HUB = {'C Shivaji Maharaj T':'CSMT','Mumbai Cst':'CSMT','Dadar':'DR','Dadar Wr':
  'Borivali':'BVI','Andheri':'ADH','Thane':'TNA','Kalyan Jn':'KYN','Panvel':'PNVL','Vasai Road':'BSR','Virar':'VR','Palghar':'PLG','Boisar':'BOR','Dahanu Road':'DRD',
  'Karjat':'KJT','Kasara':'KSRA','Diva Jn':'DIVA','Badlapur':'BUD','Dombivli':'DI'}
 NICE = {'CSMT':'Mumbai CSMT','LTT':'Lokmanya Tilak Terminus','BDTS':'Bandra Terminus','MMCT':'Mumbai Central','DR':'Dadar (Central)','DDR':'Dadar (Western)'}
-NAMES = {'C Sahumaharaj T Kolhapur':'Kolhapur','Ksr Bengaluru':'Bengaluru','H Sahib Nanded':'Nanded','C Sambhajinagar':'Chhatrapati Sambhajinagar','Lonavla':'Lonavala','Nasik Road':'Nashik Road'}
+NAMES = {'Prayagrajcheoki':'Prayagraj Chheoki','Prayagrajrambag':'Prayagraj Rambag','Prayagrajsangam':'Prayagraj Sangam','Hanumangarhtown':'Hanumangarh Town','Krishnarajapurm':'Krishnarajapuram','Tiruchchirapalli Fort':'Tiruchchirappalli Fort','C Sahumaharaj T Kolhapur':'Kolhapur','Ksr Bengaluru':'Bengaluru','H Sahib Nanded':'Nanded','C Sambhajinagar':'Chhatrapati Sambhajinagar','Lonavla':'Lonavala','Nasik Road':'Nashik Road'}
 clean = lambda n: (lambda x: NAMES.get(x, x))(re.sub(r'\s*\([^)]*$', '', re.sub(r'^(PQ|RL) ', '', n.strip())))
 names, NI, ld, unk = [], {}, [], 0
 def nid(n):

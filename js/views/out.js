@@ -8,7 +8,7 @@ import { pinHtml, movePin } from '../marker.js';
 import { missing } from './pages.js';
 import { ticketList, addTicket, ticketOf } from './tickets.js';
 import { doors, doorRow, toStation, reachable } from './door.js';
-import { share, farLink } from '../share.js';
+import { share, farLink, halts } from '../share.js';
 import { look, india, aboardFar, follow, windowHtml, postcard } from '../world/window.js';
 
 export const farWarn = `<p class="note warn">${icon('info')}<span>Outstation times are from April 2026 and some have changed since. Check NTES or your ticket before you travel.</span></p>`;
@@ -128,13 +128,12 @@ export function farView(ctx, [no, d, A, B]) {
   }
   /* Between two reports the train goes on at its usual speed. */
   function where() {
-    const r = run(), n = now(), W = POS.at(t, day, n - (r?.late || 0)); if (!r || r.i < 0 || !r.running) return W; const S = t.stops, i = Math.min(r.i, S.length - 1); if (i === S.length - 1) return { state: 'ended', i, f: 0 };
-    const leg = Math.max(1, S[i + 1].arr - S[i].dep), f = Math.min(.98, r.f + (r.f ? (n - r.at) / leg : 0)); if (!r.f) return W.i === i ? W : { state: 'dwell', i, f: 0 }; return { state: 'moving', i, f: Math.max(f, W.i === i ? 0 : f) };
+    return whereRun(t, day, now(), run());
   }
   function tick(jump) {
     if (!t || !$('.stops', el)) return; const r = run(); if (`${day}|${r ? r.at : 0}` !== sig) { const y = scrollY; draw(); scrollTo(0, y); return; }
     const W = where(), S = t.stops, n = S.length - 1, all = $$('.stop', el), late = r?.late || 0, z = now(), err = runs.get(no)?.err, going = W.state === 'moving' || W.state === 'dwell';
-    set(el, '[data-say]', r?.cancelled ? 'Reported cancelled. Check with the railway before you go.' : { before: `Has not started yet. Leaves ${esc(S[0].n)} in ${until(day * 1440 + S[0].dep + late, z)}.`, ended: `Reached ${esc(S[n].n)}.`, dwell: `At ${esc(S[W.i].n)} now.`, moving: `Between ${esc(S[W.i].n)} and ${esc(S[Math.min(W.i + 1, n)].n)}${r?.near ? `, near ${esc(r.near)}` : ''}.` }[W.state] + (r && r.late !== null && going ? r.late > 0 ? ` <b class="late">${mins(r.late)} late</b>` : r.late < 0 ? ` <b class="ok">${-r.late} min early</b>` : ' <b class="ok">On time</b>' : ''));
+    set(el, '[data-say]', r?.cancelled ? 'Reported cancelled. Check with the railway before you go.' : { before: `Has not started yet. Leaves ${esc(S[0].n)} in ${until(day * 1440 + S[0].dep + late, z)}.`, ended: `Reached ${esc(S[n].n)}.`, dwell: `At ${esc(S[W.i].n)} now.`, moving: `Between ${esc(S[W.i].n)} and ${esc(S[Math.min(W.i + 1, n)].n)}.` }[W.state] + (r && r.late !== null && going ? r.late > 0 ? ` <b class="late">${mins(r.late)} late</b>` : r.late < 0 ? ` <b class="ok">${-r.late} min early</b>` : ' <b class="ok">On time</b>' : ''));
     set(el, '[data-src]', r ? `<i class="pulse"></i>Live, checked ${ago(r.at, z)}` : !store.liveData ? 'By timetable. Live times are off in Settings' : asked && err === 'fail' ? 'By timetable. No connection to the live service' : asked && err === 'limit' ? 'By timetable. The live service has reached its limit for now' : asked && (err || runs.get(no)?.run) ? 'By timetable. No live report for this day' : 'By timetable');
     const at = W.state === 'before' ? 0 : W.i; movePin($('.stops', el), all[0], all[at], all[Math.min(n, at + 1)], going ? W.f : 0, true, jump);
     all.forEach((s, i) => { const here = W.state === 'dwell' && i === W.i, soon = W.state === 'moving' && i === W.i + 1, w = $('[data-w]', s), m = day * 1440 + S[i].arr + late - z, x = here ? 'Train is here' : soon ? m < 1 || (r && W.f > .95) ? 'Arriving soon' : `Next stop, in ${mins(Math.floor(m))}` : ''; s.classList.toggle('done', W.state !== 'before' && (W.state === 'ended' || i < W.i + (W.state === 'moving' ? 1 : 0))); s.classList.toggle('nxt', here || soon); if (w.textContent !== x) w.textContent = x; });
@@ -145,10 +144,15 @@ export function farView(ctx, [no, d, A, B]) {
     mount(e) { el = e; if (!Number.isFinite(d ? +d : 0) || (d && Math.abs(+d - dayOf(now())) > 400)) { el.innerHTML = missing('That day is too far away').html || ''; return; } if (ctx.out) start(); else { el.innerHTML = `<div class="sky">${header('Outstation train', '')}</div><div class="page"><p class="pad muted">Loading</p></div>`; ctx.loadOut().then(() => { if (el.isConnected) start(); }, () => { if (el.isConnected) lookup(); }); } },
     act(a) {
       if (a === 'postcard') postcard(now()); if (a === 'again') lookup(); if (a === 'door') { const x = Math.max(0, idx(A)); toStation(ctx, { no, day, i: x, j: idx(B) > x ? idx(B) : ctx.out.byNo.get(no).stops.length - 1 }); } if (a === 'ticket') { const k = ticketOf(no, day); if (k) location.hash = `#/ticket/${k.id}`; else addTicket(ctx, { no, day, a: idx(A), b: idx(B) }); }
-      if (a === 'share') { const S = t.stops, W = where(), r = run(), i0 = Math.max(0, idx(A)), i1 = idx(B) > i0 ? idx(B) : S.length - 1, x = day * 1440, going = W.state === 'moving' || W.state === 'dwell', span = S[i1].arr - S[i0].dep || 1, at = going ? S[W.i].dep + (W.f || 0) * ((S[W.i + 1]?.arr ?? S[W.i].dep) - S[W.i].dep) : W.state === 'ended' ? S[i1].arr : S[i0].dep;
-        share({ kind: 'blue', title: t.name, sub: `Train ${no}`, from: S[i0].n, to: S[i1].n, dep: x + S[i0].dep, arr: x + S[i1].arr + (r?.late || 0), f: Math.max(0, Math.min(1, (at - S[i0].dep) / span)), going, pos: going ? W.state === 'dwell' ? `At ${S[W.i].n}` : r?.near ? `Near ${r.near}` : `After ${S[W.i].n}` : W.state === 'ended' ? `Reached ${S.at(-1).n}` : `Leaves ${dateLine(dayOf(x + S[i0].dep))}`, note: r ? r.late > 0 ? `${mins(r.late)} late` : r.late < -1 ? `${-r.late} min early` : 'On time' : 'By timetable', link: farLink(no, day, S[i0].c, S[i1].c) }, now()); }
+      if (a === 'share') { const S = t.stops, W = where(), r = run(), i0 = Math.max(0, idx(A)), i1 = idx(B) > i0 ? idx(B) : S.length - 1, x = day * 1440, going = W.state === 'moving' || W.state === 'dwell', span = S[i1].arr - S[i0].dep || 1, H = going ? halts(S.map((s, i) => ({ n: s.n, arr: x + s.arr, dep: x + s.dep, pf: s.pf, real: r?.stops[i]?.left != null ? x + r.stops[i].left : null })), W, r?.late || 0, now(), i1) : {}, at = going ? S[W.i].dep + (W.f || 0) * ((S[W.i + 1]?.arr ?? S[W.i].dep) - S[W.i].dep) : W.state === 'ended' ? S[i1].arr : S[i0].dep;
+        share({ kind: 'blue', title: t.name, sub: `Train ${no}`, from: S[i0].n, to: S[i1].n, dep: x + S[i0].dep, arr: x + S[i1].arr + (r?.late || 0), f: Math.max(0, Math.min(1, (at - S[i0].dep) / span)), going, leg: W.f || 0, ...H, pos: going ? H.pos || `At ${S[W.i].n}` : W.state === 'ended' ? `Reached ${S.at(-1).n}` : `Leaves ${dateLine(dayOf(x + S[i0].dep))}`, note: r ? r.late > 0 ? `${mins(r.late)} late` : r.late < -1 ? `${-r.late} min early` : 'On time' : 'By timetable', link: farLink(no, day, S[i0].c, S[i1].c) }, now()); }
     },
   };
 }
+/* By its live report `r` when there is one that says so, by its times otherwise. */
+export function whereRun(t, day, n, r) {
+  const W = POS.at(t, day, n - (r?.late || 0)); if (!r || r.i < 0 || !r.running) return W; const S = t.stops, i = Math.min(r.i, S.length - 1); if (i === S.length - 1) return { state: 'ended', i, f: 0 };
+    const leg = Math.max(1, S[i + 1].arr - S[i].dep), f = Math.min(.98, r.f + (r.f ? (n - r.at) / leg : 0)); if (!r.f) return W.i === i ? W : { state: 'dwell', i, f: 0 }; return { state: 'moving', i, f: Math.max(f, W.i === i ? 0 : f) };
+  }
 /* Where a train is by its own times, for trains the timetable file does not have. */
 export const POS = { at(t, day, abs) { const m = abs - day * 1440, S = t.stops, n = S.length - 1; if (m < S[0].dep) return { state: 'before', i: 0, f: 0 }; if (m >= S[n].arr) return { state: 'ended', i: n, f: 0 }; let i = 0; while (m >= S[i + 1].arr) i++; return m < S[i].dep ? { state: 'dwell', i, f: 0 } : { state: 'moving', i, f: (m - S[i].dep) / (S[i + 1].arr - S[i].dep || 1) }; } };

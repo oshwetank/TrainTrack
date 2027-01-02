@@ -8,7 +8,7 @@ import { saw } from '../people.js';
 import { startRide, endRide, rideAct, isRide, gpsState } from '../ride.js';
 import { coachHtml, turnCoaches, readyCoaches, exitLines, livery } from '../coaches.js';
 import { pinHtml, movePin } from '../marker.js';
-import { share, localLink } from '../share.js';
+import { share, localLink, halts } from '../share.js';
 import { boards } from './trains.js';
 import { missing } from './pages.js';
 import { look, aboard, follow, windowHtml, postcard } from '../world/window.js';
@@ -92,7 +92,7 @@ export function trainView(ctx, [id, d, a, b]) {
       if (k === 'take') { startRide(ctx, l); saw(ctx, 'ride', net.stations[l.from].place.code, net.stations[l.to].place.code); paint(); chime(); toast(phase(now()) === 'on' ? `You’ll be told one stop before ${goal}` : 'This train is on your home screen now'); }
       if (k === 'turn') turnCoaches(el, x);
       if (k === 'stop') { endRide(net); paint(); } if (k === 'all' || k === 'less') { all = k === 'all'; paint(); } if (k.startsWith('ride-')) { rideAct(ctx, k, x); paint(); }
-      if (k === 'share') { const t = now(), W = net.where(tr, day, hold(t)), late = net.delay(tr, day), x = P.km[P.stopAt[A]], y = P.km[P.stopAt[B]], going = (W.state === 'moving' || W.state === 'dwell') && W.km >= x, known = isLive(net, tr, day) || net.manual.has(net.key(tr, day)); share({ kind: livery(net, tr, day), title: `${net.pace(tr, A, B)}${net.isAC(tr, day) ? ' AC' : ''} local to ${endOf(tr).name}`, sub: '', from: me, to: goal, dep: l.dep, arr: l.arr + late, going, f: Math.max(0, Math.min(1, (W.km - x) / (y - x || 1))), pos: runs ? describe(tr, day, hold(t), A) : `Leaves ${dateLine(day)}`, note: known ? late ? `${Math.abs(late)} min ${late < 0 ? 'early' : 'late'}` : 'On time' : 'By timetable', link: localLink(S(A).place.code, S(B).place.code, l.dep) }, t); }
+      if (k === 'share') { const t = now(), W = net.where(tr, day, hold(t)), late = net.delay(tr, day), x = P.km[P.stopAt[A]], y = P.km[P.stopAt[B]], going = (W.state === 'moving' || W.state === 'dwell') && W.km >= x, known = isLive(net, tr, day) || net.manual.has(net.key(tr, day)), z = day * 1440, i = P.stops.reduce((j, _, k) => P.km[P.stopAt[k]] <= W.km + .01 ? k : j, 0), H = going ? halts(P.stops.map((s, k) => ({ n: net.stations[s].name, arr: z + net.arrive(tr, k), dep: z + tr.t[k], real: wentAt(net, tr, day, k), pf: platform(net, tr, day, s)?.now ? platform(net, tr, day, s).n : '' })), { state: W.state, i }, late, t, B) : {}; share({ kind: livery(net, tr, day), title: `${net.pace(tr, A, B)}${net.isAC(tr, day) ? ' AC' : ''} local to ${endOf(tr).name}`, sub: '', from: me, to: goal, dep: l.dep, arr: l.arr + late, going, f: Math.max(0, Math.min(1, (W.km - x) / (y - x || 1))), leg: going && P.km[P.stopAt[i + 1]] ? Math.max(0, Math.min(1, (W.km - P.km[P.stopAt[i]]) / (P.km[P.stopAt[i + 1]] - P.km[P.stopAt[i]]))) : 0, ...H, pos: H.pos || (runs ? describe(tr, day, hold(t), A) : `Leaves ${dateLine(day)}`), note: known ? late ? `${Math.abs(late)} min ${late < 0 ? 'early' : 'late'}` : 'On time' : 'By timetable', link: localLink(S(A).place.code, S(B).place.code, l.dep) }, t); }
     },
   };
 }

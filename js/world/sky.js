@@ -72,10 +72,10 @@ export const ORDER = Object.keys(WORLDS);
    Their look is in css/app.css; the colours here are only for the small preview:
    header, words on it, page, card, ink, quiet ink, button, corner. */
 export const CLEAN = {
-  grid: { name: 'Timetable', from: 'The sheet on the platform wall', line: 'Railway signage: black, white, one red, ruled lines and big times', c: ['#111112', '#ffffff', '#ffffff', '#ffffff', '#111112', '#8d8e92', '#c4001f', 0] },
-  calm: { name: 'Executive', from: 'Boardroom quiet', line: 'Quiet and roomy: soft cards, navy, plenty of space', c: ['#ffffff', '#16202e', '#f2f4f7', '#ffffff', '#16202e', '#9aa5b4', '#1f3a68', 7] },
-  board: { name: 'Departures', line: 'The split-flap board of a great station hall: black flaps, yellow times', from: 'Terminal halls of the 1960s', c: ['#17181b', '#ffd23f', '#e7e4dc', '#fbfaf6', '#17181b', '#a5a295', '#17181b', 3] },
-  ops: { name: 'Control Room', from: 'The signaller’s desk', line: 'Compact: the most trains on one screen, times lined up', c: ['#0b0f12', '#ffb52e', '#0b0f12', '#151c21', '#e4eaed', '#70808a', '#ffb52e', 2] },
+  grid: { name: 'Timetable', from: 'The sheet on the platform wall', line: 'The printed timetable: station red on cream paper, ruled lines and big times', c: ['#a3142d', '#fff6e6', '#fff8ea', '#fff8ea', '#2b1712', '#a08a7c', '#a3142d', 0] },
+  calm: { name: 'Executive', from: 'Boardroom quiet', line: 'Quiet and roomy: soft cards, royal blue, plenty of space', c: ['#ffffff', '#14264a', '#e8effb', '#ffffff', '#14264a', '#8fa3c6', '#1d4fa8', 7] },
+  board: { name: 'Departures', line: 'The split-flap board of a great station hall: midnight blue flaps, amber times', from: 'Terminal halls of the 1960s', c: ['#14275a', '#ffce4a', '#e3e8f5', '#fbfcff', '#131c3a', '#8f9abd', '#14275a', 3] },
+  ops: { name: 'Control Room', from: 'The signaller’s desk', line: 'Compact: the most trains on one screen, times lined up', c: ['#0c4a55', '#e6fbf3', '#dcebea', '#f8fdfc', '#0d2a30', '#7fa3a5', '#c9501c', 2] },
   /* Made after the cloth and the buildings of one place. A woven border instead of a picture, so they stay as light as the clean ones. */
   deco: { name: 'Marine Deco', cloth: true, line: 'Mumbai’s seafront flats: peach, mint and rose, with sunburst plaster', from: 'Marine Drive, Mumbai', c: ['#bfe6da', '#1f3a3a', '#fdeee4', '#fffbf6', '#33263f', '#b3a3b5', '#8c3b63', 9] },
   chikan: { name: 'Chikan White', cloth: true, line: 'White thread on soft sage muslin', from: 'Lucknow, Uttar Pradesh', c: ['#cfe0d2', '#1f3a2e', '#e6eee4', '#fcfdfa', '#22332c', '#a3b3a8', '#2f6650', 8] },

@@ -12,7 +12,7 @@ import { trackHtml, untrack } from './out.js';
 import { approach } from '../approach.js';
 import { soonTickets, ticketRow } from './tickets.js';
 import { sideTrain } from '../coaches.js';
-import { look, tour, way, here, aboard, whereAmI, placeOf, follow, windowHtml, postcard } from '../world/window.js';
+import { look, tour, way, here, aboard, whereAmI, placeOf, follow, windowHtml, postcard, thumbs } from '../world/window.js';
 
 export const tripHref = (a, b) => `#/go/${a}/${b}`;
 export function homeView(ctx) {
@@ -40,7 +40,7 @@ export function homeView(ctx) {
       <h1 class="sr">Find a train</h1><a class="find" href="#/search" data-find>${icon('search')}<span>Station, train name or number</span></a><div class="sign board"><div class="route"><span class="rail" aria-hidden="true"><i></i></span>${field('from', 'Where from?')}${field('to', 'Where to?')}${f && t ? `<button class="icon swap" data-act="swap" aria-label="Swap direction">${icon('swap')}</button><a class="btn main deskgo" href="${tripHref(f.code, t.code)}">Show trains</a>` : ''}</div></div></header>
       <div class="page"><div class="pad homep"><div>${f && t ? `<a class="btn main go" href="${tripHref(f.code, t.code)}">Show trains${sideTrain('cream', 2)}</a>` : `<button class="btn main wide" style="margin-top:0" data-act="near">${icon('pin')}Start from the nearest station</button>`}<div data-near hidden></div>${tracked()}${windowHtml()}${r ? `<div class="section"><h2>Your train</h2><a class="mine${kindCls(r.tr, r.day)}" href="${trainHref(r)}">${rideBody(r)}</a></div>` : ''}${soonTickets(now()).length ? `<div class="section"><h2>Your journey</h2><ul class="rows">${soonTickets(now()).map(k => ticketRow(k, now())).join('')}</ul></div>` : ''}${f && t ? `<section class="section nextup"><h2>${net.hasDirect(f, t) ? 'Coming next' : 'Next ways to go'}</h2><ul class="rows lrows" data-next></ul></section>` : ''}
       ${R.length ? `<div class="section"><h2>Your routes</h2><ul class="rows">${R.map(([a, b, s], i) => `<li><a class="pick" href="${tripHref(a, b)}"><span><b>${esc(net.place(a).name)} to ${esc(net.place(b).name)}</b><span class="small muted" style="display:block" data-r="${i}">${nextLine(a, b)}</span></span>${icon(s ? 'star' : 'go')}</a></li>`).join('')}</ul></div>`
-      : `<div class="section"><h2>Or try one</h2><ul class="rows">${net.city.tries.map(([a, b]) => `<li><a class="pick" href="${tripHref(a, b)}"><b>${esc(net.place(a).name)} to ${esc(net.place(b).name)}</b>${icon('go')}</a></li>`).join('')}</ul></div>`}</div><aside class="hmap"><div data-map></div></aside></div></div>`; outside(); soon(); chart(); near();
+      : `<div class="section"><h2>Or try one</h2><ul class="rows">${net.city.tries.map(([a, b]) => `<li><a class="pick withpic" href="${tripHref(a, b)}"><canvas data-pic="${b}" aria-hidden="true"></canvas><b>${esc(net.place(a).name)} to ${esc(net.place(b).name)}</b>${icon('go')}</a></li>`).join('')}</ul></div>`}</div><aside class="hmap"><div data-map></div></aside></div></div>`; outside(); soon(); chart(); near(); thumbs(el, now(), p => net.place(p));
   }
   /* The railway map stands beside the page on a wide screen, with this trip drawn on it. Stations can be chosen there too. */
   function chart() {

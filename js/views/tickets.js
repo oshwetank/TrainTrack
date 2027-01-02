@@ -4,7 +4,7 @@ import { esc, icon, $, T, TT, until, mins, plural, dateLine, dateShort, dayName,
 import { store, save } from '../store.js';
 import { dayOf, dateOf } from '../engine.js';
 import { askPnr, runs, refreshRun, ago } from '../live.js';
-import { share, farLink, download } from '../share.js';
+import { share, farLink, download, halts } from '../share.js';
 import { missing } from './pages.js';
 import { toStation, reachable } from './door.js';
 import { look, india, postcard, windowHtml, follow } from '../world/window.js';
@@ -115,7 +115,7 @@ export function ticketView(ctx, [id]) {
       const t = get(); if (!t) return; if (a === 'postcard') postcard(now()); if (a === 'check') check(); if (a === 'door') { const e = ends(t); if (e) toStation(ctx, { no: t.no, day: t.day, ...e }); }
       if (a === 'copypnr') navigator.clipboard?.writeText(t.pnr).then(() => toast('PNR copied'), () => {});
       if (a === 'remind') { if (!bell()) { remind(t, now()); return; } if (!b.checked) { forget(t); change({ remind: false }); } else remind(t, now()).then(ok => { change({ remind: ok }); b.checked = ok; if (ok) toast('Reminders are on'); }, () => { b.checked = false; toast('Could not set the reminders.'); }); }
-      if (a === 'family') { const n = now(), r = runs.get(t.no)?.run, live = r && r.day === t.day ? r : null, going = n >= t.dep && n < t.arr, late = live?.late || 0; share({ kind: 'blue', title: t.name || `Train ${t.no}`, sub: `Train ${t.no}`, from: t.from.n, to: t.to.n, dep: t.dep, arr: t.arr + late, going, f: going ? Math.max(0, Math.min(1, (n - late - t.dep) / (t.arr - t.dep || 1))) : 0, pos: going ? live?.near ? `Near ${live.near}` : 'On my way' : `Leaving ${dateLine(dayOf(t.dep))}`, note: live ? late > 0 ? `${mins(late)} late` : 'On time' : 'By timetable', link: farLink(t.no, t.day, t.from.c, t.to.c) }, n); }
+      if (a === 'family') { const n = now(), r = runs.get(t.no)?.run, live = r && r.day === t.day ? r : null, going = n >= t.dep && n < t.arr, late = live?.late || 0, far = live?.stops || ctx.out?.byNo.get(t.no)?.stops, W = going && far ? whereRun({ stops: far }, t.day, n, live) : null, x = t.day * 1440, H = W ? halts(far.map((s, i) => ({ n: s.n, arr: x + s.arr, dep: x + s.dep, pf: s.pf, real: live?.stops[i]?.left != null ? x + live.stops[i].left : null })), W, late, n, far.findIndex(s => s.c === t.to.c)) : {}; share({ kind: 'blue', title: t.name || `Train ${t.no}`, sub: `Train ${t.no}`, from: t.from.n, to: t.to.n, dep: t.dep, arr: t.arr + late, going, f: going ? Math.max(0, Math.min(1, (n - late - t.dep) / (t.arr - t.dep || 1))) : 0, leg: W?.f || 0, ...H, pos: going ? H.pos || 'On my way' : `Leaving ${dateLine(dayOf(t.dep))}`, note: live ? late > 0 ? `${mins(late)} late` : 'On time' : 'By timetable', link: farLink(t.no, t.day, t.from.c, t.to.c) }, n); }
       if (a === 'remove') { const old = store.tickets; forget(t); save({ tickets: old.filter(x => x.id !== t.id) }); ctx.replace('#/out'); toast('Ticket removed', 'Undo', () => { save({ tickets: old }); ctx.replace(`#/ticket/${id}`); }); }
     },
   };

@@ -8,7 +8,7 @@ base = json.load(open(f'{ROOT}/data/outstation.json')); names = [list(n) for n i
 rd = lambda f: csv.DictReader(open(f, encoding='utf-8-sig'))
 mins = lambda x: (lambda a: int(a[0]) * 60 + int(a[1]))(x.strip().split(':')[:2])
 HUB = {'C Shivaji Maharaj T':'Mumbai CSMT','Mumbai Cst':'Mumbai CSMT','Dadar':'Dadar (Central)','Dadar Wr':'Dadar (Western)','Lokmanyatilak':'Lokmanya Tilak Terminus'}
-NAMES = {'C Sahumaharaj T Kolhapur':'Kolhapur','Ksr Bengaluru':'Bengaluru','H Sahib Nanded':'Nanded','C Sambhajinagar':'Chhatrapati Sambhajinagar','Lonavla':'Lonavala','Nasik Road':'Nashik Road'}
+NAMES = {'Prayagrajcheoki':'Prayagraj Chheoki','Prayagrajrambag':'Prayagraj Rambag','Prayagrajsangam':'Prayagraj Sangam','Hanumangarhtown':'Hanumangarh Town','Krishnarajapurm':'Krishnarajapuram','Tiruchchirapalli Fort':'Tiruchchirappalli Fort','C Sahumaharaj T Kolhapur':'Kolhapur','Ksr Bengaluru':'Bengaluru','H Sahib Nanded':'Nanded','C Sambhajinagar':'Chhatrapati Sambhajinagar','Lonavla':'Lonavala','Nasik Road':'Nashik Road'}
 def clean(n):
     x = re.sub(r'\s*\([^)]*$', '', re.sub(r'^(PQ|RL) ', '', n.strip())); return HUB.get(x) or NAMES.get(x, x)
 plain = lambda n: re.sub(r'[^a-z]', '', re.sub(r'\b(jn|junction|terminus|t|road|rd|halt|h)\b', '', n.lower()))

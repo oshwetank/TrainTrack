@@ -1,7 +1,7 @@
 /* The engine against the real data files. Run: node --test tests/*.test.mjs */
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
 import { Net, Outstation, MODE, clock, dowOf, dayOf } from '../js/engine.js';
-import { readBoard, readFar, readTrain, applyBoard, applyTrain, platform, progress, unseen, isLive, live, off, recall, lastKnown, ASK, refreshBoard, readRun, settle, leftAt, wentAt } from '../js/live.js'; import { store } from '../js/store.js';
+import { SEEN } from '../js/platforms.js'; import { halts } from '../js/share.js'; import { likely, readBoard, readFar, readTrain, applyBoard, applyTrain, platform, progress, unseen, isLive, live, off, recall, lastKnown, ASK, refreshBoard, readRun, settle, leftAt, wentAt } from '../js/live.js'; import { store } from '../js/store.js';
 import { doors, EARLY, HALT } from '../js/views/door.js';
 import { useNet, stopsLine, route, trainCard, describe } from '../js/ui.js';
 import { split } from '../js/views/trains.js';
@@ -90,10 +90,20 @@ test('live: boards may say a few minutes early, but not at a train\'s first stat
 });
 /* 28 December 2026: at Mumbai Central every card said "Platform ?" because its live board did not load. */
 test('platforms: known without a live board at nearly every station, and from the fast or slow side', () => {
-  const n = fresh(), D = DAY(2026, 12, 28); off(n); let all = 0, got = 0; const none = [], at0 = (c, side, skips) => { const s = P(c).members.map(m => n.stations[m]).find(x => x.calls.length), S = new Set(); for (const [id, k] of s.calls) { const t = n.trains[id]; if (k && k < t.pat.stops.length - 1 && n.side(t, k) === side && (t.pat.full.length > t.pat.stops.length) === skips) S.add(platform(n, t, D, t.pat.stops[k])?.n); } return [...S].join(); };
+  const n = fresh(), D = DAY(2026, 12, 28); off(n); let all = 0, got = 0; const none = [], at0 = (c, side, skips) => { const s = P(c).members.map(m => n.stations[m]).find(x => x.calls.length), S = new Map(); for (const [id, k] of s.calls) { const t = n.trains[id]; if (k && k < t.pat.stops.length - 1 && n.side(t, k) === side && (t.pat.full.length > t.pat.stops.length) === skips) { const v = platform(n, t, D, t.pat.stops[k])?.n; S.set(v, (S.get(v) || 0) + 1); } } const [v, m] = [...S].sort((x, y) => y[1] - x[1])[0]; assert.ok(m > .95 * [...S.values()].reduce((x, y) => x + y), 'nearly all on one platform'); return v; };
   for (const s of n.stations) { let a = 0, g = 0; for (const [id, k] of s.calls) { const t = n.trains[id]; if (k && k < t.pat.stops.length - 1) { a++; const p = platform(n, t, D, t.pat.stops[k]); if (p) { g++; assert.equal(p.now, false, 'never as live'); } } } all += a; got += g; if (a > 20 && !g) none.push(s.code); }
-  assert.ok(got / all > .85, `${got} of ${all}`); assert.ok(none.length < 9, none.join());
+  assert.ok(got / all > .88, `${got} of ${all}`); assert.ok(none.length < 9, none.join());
   assert.deepEqual(['0d', '0u'].flatMap(w => [false, true].map(f => at0('MMCT', w, f))), ['1', '3', '2', '4']);
+});
+/* Each train's own sightings are hidden and the guess is asked: it must be right nearly always, or not be made. */
+test('platforms: a likely platform is right at least 95 times in 100, and says two when it is not sure', () => {
+  const n = fresh(), by = new Map(n.trains.map(t => [t.no, t])); off(n); let all = 0, one = 0, ok = 0, two = 0, ok2 = 0;
+  for (const [c, m] of Object.entries(SEEN)) for (const [pf, l] of Object.entries(m)) for (const no of l.split(' ')) { const t = by.get(no), q = n.place(c); if (!t || !q || !t.pat.stops.some(s => q.members.includes(s))) continue; all++; const x = likely(n, t, q, true); if (!x) continue; const hit = x.split(',').some(v => pf.split(',').includes(v)); if (x.includes(',') && !pf.includes(',')) { two++; ok2 += hit; } else { one++; ok += hit; } }
+  assert.ok(all > 3500 && one / all > .7, `${one} of ${all}`); assert.ok(ok / one > .95, `right ${ok} of ${one}`); assert.ok(ok2 / two > .88, `one of two ${ok2} of ${two}`);
+});
+test('share: where a train is, by the stations it stops at', () => {
+  const S = [{ n: 'A', arr: 0, dep: 5 }, { n: 'B', arr: 60, dep: 65, real: 74 }, { n: 'C', arr: 100, dep: 102, pf: '3' }, { n: 'D', arr: 200, dep: 200 }], h = halts(S, { state: 'moving', i: 1 }, 10, 90);
+  assert.deepEqual([h.pos, h.last.t, h.last.ago, h.next.t, h.next.in, h.next.stay, h.next.end], ['Between B and C', 74, 16, 110, 20, 2, false]); const k = halts(S, { state: 'dwell', i: 2 }, 10, 111); assert.deepEqual([k.pos, k.last.t, k.next.n, k.next.end], ['At C now', 112, 'D', true]); assert.deepEqual(halts(S, { state: 'ended', i: 3 }, 0, 300), {}); assert.equal(halts(S, { state: 'moving', i: 1 }, 10, 130).next.in, 0, 'overdue is due now, never in the past');
 });
 test('live: stations the live source calls something else are still found', async () => {
   const w = fs.readFileSync(new URL('../proxy/worker.js', import.meta.url), 'utf8'), n = fresh(), asked = []; off(n);

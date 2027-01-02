@@ -12,8 +12,8 @@ android {
         applicationId "in.oshwetank.railvega"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 70001
-        versionName "7.0.1"
+        versionCode 70100
+        versionName "7.1.0"
         aaptOptions {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
