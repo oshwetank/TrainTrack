@@ -62,8 +62,10 @@ export async function whereAmI(net, [a, o]) { const n = net.nearest(a, o, 1)[0];
 
 // ── words and pictures ──
 /* One small painting of a place, in the current style. Used for stamps, postcards and the style picker. */
+/* Pictures painted once are kept in ordinary memory: a screen of them must not each hold a part of the phone's graphics chip. */
+const STILL = { willReadFrequently: true };
 export function picture(c, p, abs, w = world(), o = {}) {
-  let W = c.clientWidth || o.w || 300, H = c.clientHeight || o.h || 190, d = o.d || Math.min(2, devicePixelRatio || 1); const g = c.getContext('2d'), S = STYLES[w], big = H > 90; c.width = W * d; c.height = H * d; if (!big) { d *= .4; W /= .4; H /= .4; } g.scale(d, d); const L = light(w, abs, p.lat, p.lon), gy = big ? H * .2 : H * .1;
+  let W = c.clientWidth || o.w || 300, H = c.clientHeight || o.h || 190, d = o.d || Math.min(2, devicePixelRatio || 1); const g = c.getContext('2d', STILL), S = STYLES[w], big = H > 90; c.width = W * d; c.height = H * d; if (!big) { d *= .4; W /= .4; H /= .4; } g.scale(d, d); const L = light(w, abs, p.lat, p.lon), gy = big ? H * .2 : H * .1;
   S.sky(g, W, H - gy, L, L, W * .84, H * .27, 0);
   const A = ART[p.art], name = A ? p.art : { deco: 'necklace', fort: 'csmt', creek: 'creekbridge', salt: 'creekbridge', coast: 'viaduct', village: 'temple', field: 'orchard', forest: 'peaks', hills: 'peaks', ghat: 'ghatline', desert: 'dunes', node: 'cbd', mill: 'mill2' }[p.zone] || 'market', [aw, draw] = ART[name], k = Math.min((W - 8) / (aw + (big ? 70 : 26)), H / (big ? 200 : 186)), pen = new Pen(g, w, L), T = big ? .62 : 0;
   g.save(); g.translate(0, H - gy); pen.haze = pen.haze0 = S.back; if (big) pen.at(0, 0, .8, q => { for (let x = -128; x < W / .8 + 128; x += 128) S.far(q, x, x / 128 + 3, ZONES[p.zone]?.far || 'city', .8); }); pen.haze = pen.haze0 = 0;
@@ -123,7 +125,7 @@ const PAGE = { comic: ['#d3e5f0', '#fffdf6', '#17171c', '#c62820'], mewar: ['#f1
 const LOCAL_ART = { comic: { art: 'cinema', zone: 'fort' }, mewar: { art: 'csmt', zone: 'town' }, patta: { art: 'gateway', zone: 'town' }, truck: { art: 'sealink', zone: 'creek' }, print: { art: 'howrah', zone: 'creek' }, pop: { art: 'market', zone: 'town' }, ink: { art: 'csmt', zone: 'fort' }, glide: { art: 'necklace', zone: 'deco' } };
 /* The home screen in small: header or picture, the sign with two stations, the button, two trains. */
 function mini(c, k, day) {
-  const W = 104, H = 140, d = Math.min(4, Math.max(2, (devicePixelRatio || 1) * (c.clientWidth || W) / W)), g = c.getContext('2d'), C = CLEAN[k], box = (x, y, w, h, f, q = 0) => { g.fillStyle = f; g.beginPath(); g.roundRect(x, y, w, h, q); g.fill(); };
+  const W = 104, H = 140, d = Math.min(4, Math.max(2, (devicePixelRatio || 1) * (c.clientWidth || W) / W)), g = c.getContext('2d', STILL), C = CLEAN[k], box = (x, y, w, h, f, q = 0) => { g.fillStyle = f; g.beginPath(); g.roundRect(x, y, w, h, q); g.fill(); };
   c.width = W * d; c.height = H * d; g.scale(d, d); const [head, on, page, card, ink, quiet, act, q] = C ? C.c : ['#ffcf1f', '#17130a', ...PAGE[k].slice(0, 3), '', PAGE[k][3], 3]; box(0, 0, W, H, page);
   if (!C) { const o = document.createElement('canvas'); picture(o, LOCAL_ART[k], bestLight(day, k), k, { w: W, h: 62, d }); g.drawImage(o, 0, 0, W, 62); }
   const sign = (x, y, w) => { for (const [i, n] of [[0, 44], [1, 32]]) { g.fillStyle = on; g.beginPath(); g.arc(x + 7, y + 8 + i * 13, 2.600, 0, 7); g.fill(); box(x + 15, y + 5.500 + i * 13, Math.min(n, w - 26), 5, on, 1.500); } g.globalAlpha = .5; box(x + 6.300, y + 10, 1.400, 9, on); g.globalAlpha = 1; };
