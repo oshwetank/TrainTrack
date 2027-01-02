@@ -236,19 +236,33 @@ export function platform(net, tr, day, station) {
   const p = net.stations[station].place, k = net.key(tr, day), a = live.trains.get(k)?.platforms.get(p.code), b = live.info.get(k); if (a) return { n: a, now: true };
   if (b?.platform && b.place === p) return { n: b.platform, now: true }; const u = usualPlatform(`${p.code}|${tr.no}`); if (u) return { n: u, now: false }; const g = likely(net, tr, p); return g ? { n: g, now: false, guess: true } : null;
 }
-/* Not seen yet for this train: but when nearly all trains going the same way, all of them slow or all of them fast, use one platform, say so.
-   Two are enough where trains only pass through. Trains that start here use any platform, so that takes six. */
-const tally = new Map();
-function likely(net, tr, p) {
-  let t = tally.get(p.code); if (!t || t.v !== store.pfv) {
-    t = { v: store.pfv, m: new Map() }; tally.set(p.code, t);
-    for (const s of p.members) for (const [id, k] of net.stations[s].calls) { const o = net.trains[id], n = usualPlatform(`${p.code}|${o.no}`), w = group(net, o, k); if (!n || !w) continue; if (!t.m.has(w)) t.m.set(w, new Map()); const c = t.m.get(w); c.set(n, (c.get(n) || 0) + 1); }
-  }
-  const k = tr.pat.stops.findIndex(s => p.members.includes(s)), c = k >= 0 && t.m.get(group(net, tr, k)); if (!c) return null; let all = 0, top = null; for (const [n, x] of c) { all += x; if (!top || x > top[1]) top = [n, x]; }
-  return (all >= 6 && top[1] / all >= .85) || (k > 0 && all >= 2 && top[1] === all) ? top[0] : null;
+/* Not seen yet for this train: then what trains like it use here, from the closest likeness to the widest.
+   First those that share its track at a neighbouring station, then the same stops, the same stops nearby, slow or fast, and last just the direction.
+   Two that agree are enough where trains only pass through, four where they start or end. Slow and fast trains keep to their own tracks, so there three in four are enough. When two platforms share nearly all of them, both are named.
+   Checked by hiding each train's own sighting and guessing it: see the test. */
+const tally = new Map(), LIKE = [i => i.pat, i => [i.skip, i.from, i.to], i => i.near, i => i.sides, i => i.skip, () => ''];
+function facts(net, tr, p) {
+  const S = tr.pat.stops, k = S.findIndex(s => p.members.includes(s)); if (k < 0) return null; const F = tr.pat.full, at = F.indexOf(S[k]), on = new Set(S), a = F.slice(Math.max(0, at - 6), at).map(s => +on.has(s)).join(''), b = F.slice(at + 1, at + 7).map(s => +on.has(s)).join(''), n = S.length - 1;
+  return { k, edge: !k || k === n, way: `${k < n ? net.side(tr, k) : `e${net.side(tr, k - 1)}`}|${!k}|${tr.line}`, pat: S.join(), skip: F.length > S.length, from: S[0], to: S[n], near: `${a}|${b}`, sides: `${a.includes('0')}|${b.includes('0')}` };
 }
-/* What counts is whether the train skips stations anywhere on its run: an up fast that stops everywhere after Mumbai Central still uses the fast platform there. */
-const group = (net, tr, k) => k < tr.pat.stops.length - 1 ? `${net.side(tr, k)}|${tr.pat.full.length > tr.pat.stops.length}|${k === 0}` : null;
+const count = (m, k, n) => { if (!m.has(k)) m.set(k, new Map()); const c = m.get(k); c.set(n, (c.get(n) || 0) + 1); };
+function seenAt(net, p) {
+  let t = tally.get(p.code); if (t && t.v === store.pfv && t.net === net) return t; t = { v: store.pfv, net, list: [], like: new Map(), twin: new Map(), said: new Map() }; tally.set(p.code, t); const ids = new Set(p.members.flatMap(s => net.stations[s].calls.map(c => c[0])));
+  for (const id of ids) { const tr = net.trains[id], n = usualPlatform(`${p.code}|${tr.no}`), i = n && facts(net, tr, p); if (!i) continue; t.list.push({ tr, n, i }); LIKE.forEach((f, j) => count(t.like, `${j}|${i.way}|${f(i)}`, n)); }
+  return t;
+}
+const sum = (c, own) => { const r = [...c || []].map(([n, x]) => [n, n === own ? x - 1 : x]).filter(x => x[1]).sort((a, b) => b[1] - a[1]); return { r, all: r.reduce((a, x) => a + x[1], 0) }; };
+/* `blind` leaves out what was seen of this very train, to test the guess. */
+export function likely(net, tr, p, blind) {
+  const t = seenAt(net, p); if (!blind && t.said.has(tr.no)) return t.said.get(tr.no); const i = facts(net, tr, p); let got = null, two = null; if (!i) return null; const own = blind ? usualPlatform(`${p.code}|${tr.no}`) : null, sure = ({ r, all }, few) => all && ((all >= few && r[0][1] === all) || (all >= 6 && r[0][1] / all >= .9));
+  for (let d = 1, asked = 0; d <= 8 && asked < 2 && !got; d++) for (const j of [i.k - d, i.k + d]) {
+    const s = tr.pat.stops[j], q = s === undefined ? null : net.stations[s].place, there = q && usualPlatform(`${q.code}|${tr.no}`); if (!there || got) continue; asked++; const key = `${q.code}|${there}|${i.way}`;
+    if (!t.twin.has(key)) { const c = new Map(); for (const o of t.list) if (o.i.way === i.way && usualPlatform(`${q.code}|${o.tr.no}`) === there) c.set(o.n, (c.get(o.n) || 0) + 1); t.twin.set(key, c); }
+    const x = sum(t.twin.get(key), own); if (sure(x, 2)) got = x.r[0][0];
+  }
+  for (let j = 0; j < LIKE.length && !got; j++) { const x = sum(t.like.get(`${j}|${i.way}|${LIKE[j](i)}`), own); if (sure(x, i.edge ? 4 : 2)) got = x.r[0][0]; else if (j === 4 && !two && !i.edge && x.all >= 4 && x.r[0][1] / x.all >= .75) got = x.r[0][0]; else if (!two && x.all >= 5 && x.r.length > 1 && (x.r[0][1] + x.r[1][1]) / x.all >= .9) two = [x.r[0][0], x.r[1][0]]; }
+  const say = got || (two && !two.some(n => n.includes(',')) ? two.sort((a, b) => parseInt(a) - parseInt(b)).join() : null); if (!blind) t.said.set(tr.no, say); return say;
+}
 /* Past its time and nobody has reported it: kept in the list, but never called the next, the fastest or due now. */
 export const perhaps = (net, l, now) => now - l.dep - net.delay(l.tr, l.day) > 1 && !isLive(net, l.tr, l.day) && !!unseen(net, l, now);
 /* ahead: still to come · due: should be here, not reported gone · left */

@@ -62,8 +62,10 @@ export async function whereAmI(net, [a, o]) { const n = net.nearest(a, o, 1)[0];
 
 // ── words and pictures ──
 /* One small painting of a place, in the current style. Used for stamps, postcards and the style picker. */
+/* Pictures painted once are kept in ordinary memory: a screen of them must not each hold a part of the phone's graphics chip. */
+const STILL = { willReadFrequently: true };
 export function picture(c, p, abs, w = world(), o = {}) {
-  let W = c.clientWidth || o.w || 300, H = c.clientHeight || o.h || 190, d = o.d || Math.min(2, devicePixelRatio || 1); const g = c.getContext('2d'), S = STYLES[w], big = H > 90; c.width = W * d; c.height = H * d; if (!big) { d *= .4; W /= .4; H /= .4; } g.scale(d, d); const L = light(w, abs, p.lat, p.lon), gy = big ? H * .2 : H * .1;
+  let W = c.clientWidth || o.w || 300, H = c.clientHeight || o.h || 190, d = o.d || Math.min(2, devicePixelRatio || 1); const g = c.getContext('2d', STILL), S = STYLES[w], big = H > 90; c.width = W * d; c.height = H * d; if (!big) { d *= .4; W /= .4; H /= .4; } g.scale(d, d); const L = light(w, abs, p.lat, p.lon), gy = big ? H * .2 : H * .1;
   S.sky(g, W, H - gy, L, L, W * .84, H * .27, 0);
   const A = ART[p.art], name = A ? p.art : { deco: 'necklace', fort: 'csmt', creek: 'creekbridge', salt: 'creekbridge', coast: 'viaduct', village: 'temple', field: 'orchard', forest: 'peaks', hills: 'peaks', ghat: 'ghatline', desert: 'dunes', node: 'cbd', mill: 'mill2' }[p.zone] || 'market', [aw, draw] = ART[name], k = Math.min((W - 8) / (aw + (big ? 70 : 26)), H / (big ? 200 : 186)), pen = new Pen(g, w, L), T = big ? .62 : 0;
   g.save(); g.translate(0, H - gy); pen.haze = pen.haze0 = S.back; if (big) pen.at(0, 0, .8, q => { for (let x = -128; x < W / .8 + 128; x += 128) S.far(q, x, x / 128 + 3, ZONES[p.zone]?.far || 'city', .8); }); pen.haze = pen.haze0 = 0;
@@ -82,27 +84,31 @@ export function postcard(abs) {
   const p = shown; if (!p) return; const same = p.then === p.now, T = (h, t) => t ? `<div class="tale"><b>${h}</b><span>${esc(t)}</span></div>` : '', a = T(same ? 'Known for' : 'For those who remember', p.then), b = same ? '' : T('These days', p.now);
   const d = sheet(p.name, `<div class="postcard"><canvas></canvas><p>${esc(p.name)}${p.mr ? ` <span class="mr" lang="mr">${esc(p.mr)}</span>` : ''}</p></div>${world() === 'mewar' ? a + b : b + a}${p.code && p.stn !== false && LOCAL[p.code] ? `<a class="btn" href="#/s/${p.code}" data-close>Trains at ${esc(p.name)}</a>` : ''}`, true); picture($('canvas', d), p, abs);
 }
+/* The wall of posters on the very first screen: one place each, one style each. */
+const POSTER = { mumbai: ['glide', 'CSMT'], delhi: ['mewar', 'New Delhi'], bengaluru: ['comic', 'Bengaluru'], india: ['truck', 'Lonavala'] };
+export function posters(el, day) { el.querySelectorAll('canvas[data-poster]').forEach(c => { const [w, n] = POSTER[c.dataset.poster], p = farPlace(n) || { art: 'csmt', zone: 'fort', name: n, lat: 18.94, lon: 72.83 }; picture(c, p, w === 'glide' ? bestLight(day, w) : w === 'truck' ? bestLight(day, w) : bestLight(day, 'mewar'), w, { d: Math.min(3, devicePixelRatio || 1) }); c.classList.add('on'); }); }
+/* Small pictures of where a route goes. The clean and woven styles borrow a painter for these. */
+export function thumbs(el, abs, place) { el.querySelectorAll('canvas[data-pic]').forEach((c, i) => { const w = clean() ? ['glide', 'mewar', 'truck', 'comic'][i % 4] : world(), p = place(c.dataset.pic); if (p) picture(c, placeOf(p), bestLight(dayOf(abs), w), w, { w: 52, h: 52, d: Math.min(3, devicePixelRatio || 1) }); }); }
 /* Choosing a style: small pictures of the app itself, each as it would really look. */
-export const GROUPS = [['Clean', ['board', 'calm', 'grid', 'ops']], ['Woven', ['deco', 'indigo', 'chikan', 'silk']], ['Painted', ['comic', 'truck', 'mewar', 'patta', 'print', 'glide', 'pop', 'ink']]];
-export const PICKS = GROUPS.flatMap(g => g[1]);
+export const GROUPS = [['Woven', ['indigo', 'silk', 'deco', 'chikan']], ['Painted', ['glide', 'mewar', 'truck', 'comic', 'print', 'patta', 'pop', 'ink']], ['Clean', ['board', 'calm', 'grid', 'ops']]];
+/* On the first screen they come mixed, the richest first, so that none is tucked away behind a tab. */
+export const START = 'indigo', PICKS = ['indigo', 'mewar', 'silk', 'glide', 'board', 'deco', 'truck', 'chikan', 'comic', 'calm', 'print', 'patta', 'grid', 'pop', 'ops', 'ink'];
+const kind = k => GROUPS.find(g => g[1].includes(k))[0];
 export const info = k => WORLDS[k] || CLEAN[k];
-const tile = k => `<label class="tile"><input type="radio" name="world" value="${k}" ${world() === k ? 'checked' : ''}><span class="shot"><canvas data-w="${k}"></canvas>${icon('check')}</span><b>${info(k).name}</b></label>`;
+const tile = (k, rail) => `<label class="tile"><input type="radio" name="world" value="${k}" ${world() === k ? 'checked' : ''}><span class="shot"><canvas data-w="${k}"></canvas>${icon('check')}</span><b>${info(k).name}</b>${rail ? `<small>${kind(k)}</small>` : ''}</label>`;
 /* `rail`: one row that slides sideways, for the first screen. Otherwise everything at once, by kind. */
-export const worldPicker = rail => rail ? `<div class="kinds" role="group" aria-label="Kind of style">${GROUPS.map(([n]) => `<button class="chip" data-kind="${n}" aria-pressed="false">${n}</button>`).join('')}</div><div class="tiles slide" role="radiogroup" aria-label="Style">${PICKS.map(tile).join('')}</div>` : `<div role="radiogroup" aria-label="Style" class="allkinds">${GROUPS.map(([n, L]) => `<h3>${n}</h3><div class="tiles">${L.map(tile).join('')}</div>`).join('')}</div><p class="small muted" data-about aria-live="polite">${about(world())}</p>`;
+export const worldPicker = rail => rail ? `<div class="tiles slide" role="radiogroup" aria-label="Style">${PICKS.map(k => tile(k, true)).join('')}</div>` : `<div role="radiogroup" aria-label="Style" class="allkinds">${GROUPS.map(([n, L]) => `<h3>${n}</h3><div class="tiles">${L.map(k => tile(k)).join('')}</div>`).join('')}</div><p class="small muted" data-about aria-live="polite">${about(world())}</p>`;
 export const about = k => `<b>${info(k).name}.</b> ${info(k).line}. From: ${info(k).from}.`;
 export const sizePicker = () => `<div class="sizes" role="radiogroup" aria-label="Text size">${['Normal', 'Large', 'Largest'].map((n, i) => `<label><input type="radio" name="size" value="${i}" ${store.size === i ? 'checked' : ''}><span><i aria-hidden="true">Aa</i>${n}</span></label>`).join('')}</div>`;
 /* `done(style)` is called when another style is chosen. */
 export function pickWorld(el, day, done) {
-  const box = $('.tiles', el), row = box.classList.contains('slide') ? box : null, K = [...el.querySelectorAll('[data-kind]')]; let xy = null; paintPicker(el, day);
+  const box = $('.tiles', el), row = box.classList.contains('slide') ? box : null; let xy = null; paintPicker(el, day);
   el.addEventListener('pointerdown', e => { if (e.target.closest('.tile')) xy = [e.clientX, e.clientY]; }, { passive: true });
   el.addEventListener('change', e => { if (e.target.name !== 'world') return; e.stopImmediatePropagation(); const k = e.target.value; if (k === store.world) return; notch(); change(k, done, xy); xy = null; const a = $('[data-about]', el); if (a) a.innerHTML = about(k); if (row) middle(e.target.parentNode, true); });
-  if (!row) return; const to = (x, smooth) => row.scrollTo({ left: x, behavior: smooth && !reduced() ? 'smooth' : 'auto' }), middle = (t, smooth) => to(t.offsetLeft - (row.clientWidth - t.offsetWidth) / 2, smooth), T = [...row.children];
-  const lay = () => { const mid = row.scrollLeft + row.clientWidth / 2, end = row.scrollLeft + row.clientWidth > row.scrollWidth - 8, t = row.scrollLeft < 8 ? T[0] : end ? T.at(-1) : T.reduce((p, x) => Math.abs(x.offsetLeft + x.offsetWidth / 2 - mid) < Math.abs(p.offsetLeft + p.offsetWidth / 2 - mid) ? x : p), k = t.firstChild.value; K.forEach((b, i) => b.setAttribute('aria-pressed', GROUPS[i][1].includes(k))); };
-  let raf = 0; row.addEventListener('scroll', () => { raf ||= requestAnimationFrame(() => { raf = 0; lay(); }); }, { passive: true });
-  K.forEach((b, i) => { b.onclick = () => { const t = T.find(x => x.firstChild.value === GROUPS[i][1][0]); to(i ? t.offsetLeft - 16 : 0, true); }; });
+  if (!row) return; const to = (x, smooth) => row.scrollTo({ left: x, behavior: smooth && !reduced() ? 'smooth' : 'auto' }), middle = (t, smooth) => to(t.offsetLeft - (row.clientWidth - t.offsetWidth) / 2, smooth);
   row.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && row.scrollWidth > row.clientWidth) { e.preventDefault(); row.scrollLeft += e.deltaY; } }, { passive: false });
   row.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button) return; const x0 = e.clientX, s0 = row.scrollLeft; let moved = false; const move = m => { if (Math.abs(m.clientX - x0) > 5) moved = true; if (moved) row.scrollLeft = s0 - (m.clientX - x0); }, up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); if (moved) { const stop = c => { c.preventDefault(); c.stopPropagation(); }; row.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => row.removeEventListener('click', stop, { capture: true }), 60); } }; addEventListener('pointermove', move); addEventListener('pointerup', up); });
-  middle($('input:checked', row).parentNode); lay();
+  middle($('input:checked', row).parentNode);
 }
 /* The new look opens out from the place that was touched. A browser that cannot do this just changes at once. */
 let shift = null, shiftAt = -1e4;
@@ -119,12 +125,12 @@ const PAGE = { comic: ['#d3e5f0', '#fffdf6', '#17171c', '#c62820'], mewar: ['#f1
 const LOCAL_ART = { comic: { art: 'cinema', zone: 'fort' }, mewar: { art: 'csmt', zone: 'town' }, patta: { art: 'gateway', zone: 'town' }, truck: { art: 'sealink', zone: 'creek' }, print: { art: 'howrah', zone: 'creek' }, pop: { art: 'market', zone: 'town' }, ink: { art: 'csmt', zone: 'fort' }, glide: { art: 'necklace', zone: 'deco' } };
 /* The home screen in small: header or picture, the sign with two stations, the button, two trains. */
 function mini(c, k, day) {
-  const W = 104, H = 140, d = Math.min(3, Math.max(2, devicePixelRatio || 1)), g = c.getContext('2d'), C = CLEAN[k], box = (x, y, w, h, f, q = 0) => { g.fillStyle = f; g.beginPath(); g.roundRect(x, y, w, h, q); g.fill(); };
+  const W = 104, H = 140, d = Math.min(4, Math.max(2, (devicePixelRatio || 1) * (c.clientWidth || W) / W)), g = c.getContext('2d', STILL), C = CLEAN[k], box = (x, y, w, h, f, q = 0) => { g.fillStyle = f; g.beginPath(); g.roundRect(x, y, w, h, q); g.fill(); };
   c.width = W * d; c.height = H * d; g.scale(d, d); const [head, on, page, card, ink, quiet, act, q] = C ? C.c : ['#ffcf1f', '#17130a', ...PAGE[k].slice(0, 3), '', PAGE[k][3], 3]; box(0, 0, W, H, page);
   if (!C) { const o = document.createElement('canvas'); picture(o, LOCAL_ART[k], bestLight(day, k), k, { w: W, h: 62, d }); g.drawImage(o, 0, 0, W, 62); }
   const sign = (x, y, w) => { for (const [i, n] of [[0, 44], [1, 32]]) { g.fillStyle = on; g.beginPath(); g.arc(x + 7, y + 8 + i * 13, 2.600, 0, 7); g.fill(); box(x + 15, y + 5.500 + i * 13, Math.min(n, w - 26), 5, on, 1.500); } g.globalAlpha = .5; box(x + 6.300, y + 10, 1.400, 9, on); g.globalAlpha = 1; };
   let y; if (!C) { box(6, 40, W - 12, 30, head, 4); g.strokeStyle = on; g.lineWidth = 1; g.beginPath(); g.roundRect(7.500, 41.500, W - 15, 27, 3); g.stroke(); sign(9, 41.500, W - 18); y = 76; }
-  else { box(0, 0, W, 46, k === 'calm' ? page : head); box(8, 7, 30, 4, k === 'calm' ? ink : on, 2); if (k === 'calm') { box(6, 16, W - 12, 32, '#fff', 7); } sign(8, 17, W - 14); y = k === 'calm' ? 54 : 52; const B = CLOTH[k]; if (B) { const m = new Image(); m.onload = () => { const h = 9, w = m.width * h / m.height; for (let x = 0; x < W; x += w) g.drawImage(m, x, 44, w, h); }; m.src = B.band; y = 59; } }
-  box(6, y, W - 12, 13, act, Math.min(q, 6)); box(W / 2 - 14, y + 4.500, 28, 4, k === 'board' ? '#ffd23f' : k === 'ops' ? '#0b0f12' : '#fff', 2); y += 19;
-  const row = k === 'ops' ? 15 : 22, flat = k === 'grid'; for (; y < H; y += row + (flat ? 0 : 4)) { if (flat) box(0, y, W, 1.200, ink); else box(6, y, W - 12, row, card, Math.min(q, 5)); const t = y + row / 2 - 3.500; if (k === 'board') box(9, t - 2, 21, 11, '#17181b', 2); box(11, t, 17, 6.500, k === 'board' ? '#ffd23f' : ink, 1); box(35, t - 1, 30, 3.500, ink, 1.500); g.globalAlpha = .45; box(35, t + 5, 22, 3, ink, 1.500); g.globalAlpha = 1; box(W - 22, t - 1.500, 11, 10, C ? quiet : head, 2); }
+  else { box(0, 0, W, 46, k === 'calm' ? '#bcd2f5' : head); box(8, 7, 30, 4, k === 'calm' ? ink : on, 2); if (k === 'calm') { box(6, 16, W - 12, 32, '#fff', 7); } sign(8, 17, W - 14); y = k === 'calm' ? 54 : 52; const B = CLOTH[k]; if (B) { const m = new Image(); m.onload = () => { const h = 9, w = m.width * h / m.height; for (let x = 0; x < W; x += w) g.drawImage(m, x, 44, w, h); }; m.src = B.band; y = 59; } }
+  box(6, y, W - 12, 13, act, Math.min(q, 6)); box(W / 2 - 14, y + 4.500, 28, 4, k === 'board' ? on : '#fff', 2); y += 19;
+  const row = k === 'ops' ? 15 : 22, flat = k === 'grid'; for (; y < H; y += row + (flat ? 0 : 4)) { if (flat) box(0, y, W, 1.200, ink); else box(6, y, W - 12, row, card, Math.min(q, 5)); const t = y + row / 2 - 3.500; if (k === 'board') box(9, t - 2, 21, 11, head, 2); box(11, t, 17, 6.500, k === 'board' ? on : ink, 1); box(35, t - 1, 30, 3.500, ink, 1.500); g.globalAlpha = .45; box(35, t + 5, 22, 3, ink, 1.500); g.globalAlpha = 1; box(W - 22, t - 1.500, 11, 10, C ? quiet : head, 2); }
 }
